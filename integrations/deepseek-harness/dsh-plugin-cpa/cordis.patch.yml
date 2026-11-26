@@ -1,4 +1,0 @@
-# dsh bundle patch: inserts this plugin into profile layer stack
-- insert:
-    - id: cpa-squad
-      name: dsh-plugin-cpa

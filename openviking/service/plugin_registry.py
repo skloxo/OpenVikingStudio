@@ -127,8 +127,6 @@ class PluginRegistry:
             target_pkg = "dsh-plugin-openviking-fleet"
         elif pid in ("keepass-vault", "keepass", "vault"):
             target_pkg = "dsh-plugin-keepass-vault"
-        elif pid in ("cpa-squad", "cpa"):
-            target_pkg = "dsh-plugin-cpa"
         elif pid in ("agent-circuit-breaker", "circuit-breaker", "circuit_breaker"):
             target_pkg = "agent-circuit-breaker"
         elif pid in ("network-search", "search-gateway", "search"):

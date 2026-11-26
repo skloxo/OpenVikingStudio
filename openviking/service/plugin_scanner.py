@@ -269,15 +269,6 @@ def resolve_builtin_tools(plugin_id: str) -> List[ToolDefinition]:
                     return p.tools
         except Exception as e:
             logger.warning("解析 fleet-mesh 内置算子失败: %s", e)
-    elif pid in ("cpa-squad", "cpa"):
-        try:
-            from openviking.service.builtin_plugins_eco import create_ecosystem_plugins
-            eco_plugins = create_ecosystem_plugins({}, {})
-            for p in eco_plugins:
-                if p.plugin_id == "cpa-squad":
-                    return p.tools
-        except Exception as e:
-            logger.warning("解析 cpa-squad 内置算子失败: %s", e)
     elif pid in ("openviking-ops", "ops"):
         try:
             from openviking.service.builtin_plugins_core import create_core_and_ops_plugins
@@ -303,11 +294,11 @@ def resolve_builtin_tools(plugin_id: str) -> List[ToolDefinition]:
 def resolve_builtin_hooks(plugin_id: str) -> List[HookDefinition]:
     """当插件目录未配置 hooks.json 时，回填内置生态中定义的 Hooks (SSOT)。"""
     pid = plugin_id.strip().lower()
-    if pid in ("fleet-mesh", "fleet", "openviking-fleet", "cpa-squad", "cpa"):
+    if pid in ("fleet-mesh", "fleet", "openviking-fleet"):
         try:
             from openviking.service.builtin_plugins_eco import create_ecosystem_plugins
             eco_plugins = create_ecosystem_plugins({}, {})
-            canonical_id = "fleet-mesh" if "fleet" in pid else "cpa-squad"
+            canonical_id = "fleet-mesh"
             for p in eco_plugins:
                 if p.plugin_id == canonical_id:
                     return p.hooks

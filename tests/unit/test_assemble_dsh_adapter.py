@@ -89,5 +89,5 @@ def test_assemble_all_ecosystem():
     assert "dsh-plugin-openviking-ops" in pkg_names
     assert "dsh-plugin-openviking-fleet" in pkg_names
     assert "dsh-plugin-keepass-vault" in pkg_names
-    assert "dsh-plugin-cpa" in pkg_names
+    assert "dsh-plugin-cpa" not in pkg_names
     assert "dsh-plugin-search-gateway" in pkg_names

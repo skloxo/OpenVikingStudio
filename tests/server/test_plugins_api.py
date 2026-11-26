@@ -39,13 +39,12 @@ def test_plugin_registry_singleton_and_builtins():
     assert len(mem_plug.hooks) == 3
     assert len(mem_plug.tools) >= 35
 
-    # 验证解耦独立插件 cpa-squad、fleet-mesh 与 agent-circuit-breaker
-    assert "cpa-squad" in plugin_ids
+    # 验证解耦独立插件 fleet-mesh 与 agent-circuit-breaker（cpa-squad 已退役下沉为技能脚本）
+    assert "cpa-squad" not in plugin_ids
     assert "fleet-mesh" in plugin_ids
     assert "openviking-ops" in plugin_ids
     assert "agent-circuit-breaker" in plugin_ids
     assert reg1.get_plugin("agent-circuit-breaker").version == "1.3.3"
-    assert len(reg1.get_plugin("cpa-squad").tools) == 2
     assert len(reg1.get_plugin("fleet-mesh").tools) == 2
     assert len(reg1.get_plugin("openviking-ops").tools) == 16
 
@@ -53,7 +52,6 @@ def test_plugin_registry_singleton_and_builtins():
     assert reg1.get_plugin_id_by_tool("find") == "openviking-memory"
     assert reg1.get_plugin_id_by_tool("keepass_get") == "keepass-vault"
     assert reg1.get_plugin_id_by_tool("web_search") == "network-search"
-    assert reg1.get_plugin_id_by_tool("openviking_cpa_consult") == "cpa-squad"
     assert reg1.get_plugin_id_by_tool("openviking_fleet_check") == "fleet-mesh"
 
     # 验证客户端桥梁元数据
@@ -120,11 +118,9 @@ def test_get_plugin_detail_and_bridge_endpoints(client):
     assert data["version"].startswith("2.0.")
     assert len(data["tools"]) >= 35
 
-    # 验证获取解耦独立插件详情
+    # 已退役插件返回 404，保留独立插件返回 200
     resp_cpa = client.get("/api/v1/plugins/cpa-squad")
-    assert resp_cpa.status_code == 200
-    assert resp_cpa.json()["plugin_id"] == "cpa-squad"
-    assert len(resp_cpa.json()["tools"]) == 2
+    assert resp_cpa.status_code == 404
 
     resp_fleet = client.get("/api/v1/plugins/fleet-mesh")
     assert resp_fleet.status_code == 200
@@ -153,18 +149,17 @@ def test_get_plugins_health_summary_endpoint(client):
     assert data["overall_status"] in ("healthy", "degraded", "down")
     assert "healthy_count" in data
     assert "total_count" in data
-    assert data["total_count"] == 8
+    assert data["total_count"] == 7
     assert "healthy_rate" in data
     assert "average_latency_ms" in data
     assert "probes" in data
     
-    # 验证全系 8 款插件探针 100% 覆盖，绝无盲区
+    # 验证全系 7 款现役插件探针 100% 覆盖，绝无盲区
     for pid in [
         "openviking-memory",
         "openviking-ops",
         "keepass-vault",
         "network-search",
-        "cpa-squad",
         "fleet-mesh",
         "agent-circuit-breaker",
     ]:
@@ -174,7 +169,7 @@ def test_get_plugins_health_summary_endpoint(client):
     # 验证 /health 别名路由同频
     resp_alias = client.get("/api/v1/plugins/health")
     assert resp_alias.status_code == 200
-    assert resp_alias.json()["total_count"] == 8
+    assert resp_alias.json()["total_count"] == 7
 
 
 def test_search_usage_endpoints_removed_and_bridge_package(client):

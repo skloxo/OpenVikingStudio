@@ -34,27 +34,10 @@ def client(registry):
 
 
 def test_cpa_and_fleet_are_registered_as_independent_quad_plugins(registry):
-    """验证 cpa-squad 与 fleet-mesh 作为独立 Quad 插件注册，且具备完整的四位一体规范。"""
+    """验证 fleet-mesh 作为独立 Quad 插件注册，且已退役的 cpa-squad 不再作为冗余插件暴露。"""
     plugin_ids = {p.plugin_id for p in registry.list_plugins()}
-    assert "cpa-squad" in plugin_ids
+    assert "cpa-squad" not in plugin_ids
     assert "fleet-mesh" in plugin_ids
-
-    # 1. 验证 cpa-squad 四位一体
-    cpa = registry.get_plugin("cpa-squad")
-    assert cpa is not None
-    assert cpa.name in ("CPA 跨模型算力协同", "OpenViking CPA Squad")
-    assert cpa.category == "user"
-    assert len(cpa.tools) == 2
-    assert {t.name for t in cpa.tools} == {"openviking_cpa_consult", "openviking_cpa_fanout"}
-    assert len(cpa.hooks) == 2
-    hook_ids = {h.hook_id for h in cpa.hooks}
-    assert "cpa_fallback_failover_hook" in hook_ids
-    assert "cpa_cost_telemetry_hook" in hook_ids
-    assert cpa.skill is not None
-    assert cpa.skill.skill_id == "cpa-squad"
-    assert cpa.gui is not None
-    assert cpa.gui.dashboard_route == "/plugins"
-    assert cpa.health.status == "healthy"
 
     # 2. 验证 fleet-mesh 四位一体
     fleet = registry.get_plugin("fleet-mesh")
@@ -73,11 +56,9 @@ def test_cpa_and_fleet_are_registered_as_independent_quad_plugins(registry):
 
 
 def test_tool_to_plugin_mapping_decoupled(registry):
-    """验证工具反查插件 ID 正确映射到 cpa-squad 与 fleet-mesh，且不再属于 openviking-memory。"""
-    assert registry.get_plugin_id_by_tool("openviking_cpa_consult") == "cpa-squad"
-    assert registry.get_plugin_id_by_tool("openviking_cpa_fanout") == "cpa-squad"
-    assert registry.get_plugin_id_by_tool("cpa_consult") == "cpa-squad"
-    assert registry.get_plugin_id_by_tool("cpa_fanout") == "cpa-squad"
+    """验证工具反查插件 ID 正确映射到 fleet-mesh，且已退役的 CPA 工具不再注册。"""
+    assert registry.get_plugin_id_by_tool("openviking_cpa_consult") is None
+    assert registry.get_plugin_id_by_tool("openviking_cpa_fanout") is None
 
     assert registry.get_plugin_id_by_tool("openviking_fleet_check") == "fleet-mesh"
     assert registry.get_plugin_id_by_tool("openviking_fleet_sync") == "fleet-mesh"
@@ -96,11 +77,11 @@ def test_tool_to_plugin_mapping_decoupled(registry):
 
 
 def test_plugins_rest_api_returns_cpa_and_fleet(client):
-    """验证 GET /api/v1/plugins 接口能正常返回独立拆解后的 cpa-squad 与 fleet-mesh 插件。"""
+    """验证 GET /api/v1/plugins 接口正常返回独立拆解后的 fleet-mesh 插件且 cpa-squad 已下线。"""
     resp = client.get("/api/v1/plugins")
     assert resp.status_code == 200
     data = resp.json()
     plugin_ids = [p["plugin_id"] for p in data["plugins"]]
-    assert "cpa-squad" in plugin_ids
+    assert "cpa-squad" not in plugin_ids
     assert "fleet-mesh" in plugin_ids
-    assert data["total"] >= 5  # openviking-memory, keepass-vault, network-search, cpa-squad, fleet-mesh
+    assert data["total"] >= 4

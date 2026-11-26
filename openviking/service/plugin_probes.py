@@ -47,7 +47,6 @@ class PluginProbeRunner:
             results["openviking-ops"] = await cls.probe_ops()
             results["keepass-vault"] = await cls.probe_keepass()
             results["network-search"] = await cls.probe_search()
-            results["cpa-squad"] = await cls.probe_cpa()
             results["fleet-mesh"] = await cls.probe_fleet()
             results["agent-circuit-breaker"] = await cls.probe_circuit_breaker()
 

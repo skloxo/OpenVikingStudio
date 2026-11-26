@@ -144,60 +144,6 @@ def create_ecosystem_plugins(
 
 
     # -------------------------------------------------------------
-    # 4. CPA 跨模型算力协同中枢 (cpa-squad)
-    # -------------------------------------------------------------
-    cpa_tools = [
-        ToolDefinition(name="openviking_cpa_consult", description="CPA 专家模型异步咨询与决策协同", category="cpa"),
-        ToolDefinition(name="openviking_cpa_fanout", description="CPA 任务批量扇出并行调度", category="cpa"),
-    ]
-    for t in cpa_tools:
-        tool_to_plugin_map[t.name] = "cpa-squad"
-
-    cpa_plugin = QuadPluginDefinition(
-        plugin_id="cpa-squad",
-        name="CPA 跨模型算力协同",
-        version=resolve_package_version("dsh-plugin-cpa", "1.0.1"),
-        category="user",
-        description="CPA 多模型智囊协同与工兵批量调度中枢 (独立微服务 · 物理宿主 2080Ti WSL2 虚拟服务器)",
-        skill=SkillDefinition(
-            skill_id="cpa-squad",
-            name="CPA 算力与工兵协同认知导轨",
-            description="Claude/GPT 专家决策咨询，Gemini/DeepSeek 工兵批量扇出，MIMO 限速避坑与故障无感转移规约",
-            sop_summary="研判任务复杂度 -> 高难决策调 consult 问专家 -> 批量重复任务调 fanout 扇出工兵 -> 自动记账",
-            rules=[
-                "专家模型(Claude/GPT)严格用于高难推演与决策，严禁用于机械体力活",
-                "工兵模型(Flash/V3)负责批量吞吐，遇429自动触发MIMO冷却避坑",
-                "CPA 服务宕机或网络中断时，本地业务核心100%自主运行不受阻断",
-            ],
-        ),
-        hooks=[
-            HookDefinition(
-                hook_id="cpa_fallback_failover_hook",
-                name="429 智能降级与熔断转移",
-                trigger_event="before_cpa_dispatch",
-                description="专家模型遭遇 429 限流或网络超时时，毫秒级无感降级到工兵集群，杜绝调用挂死",
-            ),
-            HookDefinition(
-                hook_id="cpa_cost_telemetry_hook",
-                name="Token 消耗与成本审计",
-                trigger_event="after_cpa_response",
-                description="自动提取请求输入/输出真实 Token 数与耗时，沉淀结构化记账日志",
-            ),
-        ],
-        tools=cpa_tools,
-        gui=GuiSchemaDefinition(
-            settings_fields={
-                "cpaHost": "http://127.0.0.1:18000",
-                "workerNode": "2080Ti WSL2 (Dedicated Server)",
-                "expertModel": "claude-3-5-sonnet / gpt-4o",
-                "workerModels": "gemini-2.5-flash / deepseek-v3 / qwen-max",
-            },
-            dashboard_route="/plugins",
-        ),
-        health=PluginHealthProbe(status="healthy", latency_ms=1.2, message="CPA squad ready & workers active"),
-    )
-
-    # -------------------------------------------------------------
     # 5. 卫星集群同频运维中枢 (fleet-mesh)
     # -------------------------------------------------------------
     fleet_tools = [
@@ -315,22 +261,17 @@ def create_ecosystem_plugins(
 
     # 注册别名映射
     aliases["dsh-plugin-openviking"] = "openviking-memory"
-    aliases["cpa"] = "cpa-squad"
     aliases["fleet"] = "fleet-mesh"
     aliases["ops"] = "openviking-ops"
     aliases["circuit-breaker"] = "agent-circuit-breaker"
     aliases["circuit_breaker"] = "agent-circuit-breaker"
-    aliases["cpa_consult"] = "openviking_cpa_consult"
-    aliases["cpa_fanout"] = "openviking_cpa_fanout"
     aliases["fleet_check"] = "openviking_fleet_check"
     aliases["fleet_sync"] = "openviking_fleet_sync"
     tool_to_plugin_map["searxng_search"] = "network-search"
     tool_to_plugin_map["crawl4ai_extract"] = "network-search"
-    tool_to_plugin_map["cpa_consult"] = "cpa-squad"
-    tool_to_plugin_map["cpa_fanout"] = "cpa-squad"
     tool_to_plugin_map["fleet_check"] = "fleet-mesh"
     tool_to_plugin_map["fleet_sync"] = "fleet-mesh"
     tool_to_plugin_map["circuit_breaker_status"] = "agent-circuit-breaker"
     tool_to_plugin_map["circuit_breaker_reset"] = "agent-circuit-breaker"
 
-    return [keepass_plugin, search_plugin, cpa_plugin, fleet_plugin, circuit_breaker_plugin]
+    return [keepass_plugin, search_plugin, fleet_plugin, circuit_breaker_plugin]

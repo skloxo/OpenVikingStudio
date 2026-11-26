@@ -29,6 +29,8 @@ PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
 DIST_DIR.mkdir(parents=True, exist_ok=True)
 
 RETIRED_PACKAGE_PREFIXES = (
+    "cpa-squad",
+    "dsh-plugin-cpa",
     "dsh-plugin-nubia-operator",
     "nubia-mobile-operator",
     "nubia-operator",

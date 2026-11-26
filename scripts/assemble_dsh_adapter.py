@@ -42,7 +42,6 @@ KERNEL_TO_DSH_MAP: Dict[str, str] = {
     "openviking-ops": "dsh-plugin-openviking-ops",
     "fleet-mesh": "dsh-plugin-openviking-fleet",
     "keepass-vault": "dsh-plugin-keepass-vault",
-    "cpa-squad": "dsh-plugin-cpa",
     "network-search": "dsh-plugin-search-gateway",
     "agent-circuit-breaker": "agent-circuit-breaker",
     "tududi": "dsh-plugin-tududi",
