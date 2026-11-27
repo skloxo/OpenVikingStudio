@@ -56,6 +56,15 @@ def default_target_directories(
     if not ctx or ctx.role == Role.ROOT:
         return []
 
+    if getattr(ctx, "shared_brain", False):
+        if context_type == ContextType.MEMORY:
+            return ["viking://user"]
+        if context_type == ContextType.RESOURCE:
+            return ["viking://resources", "viking://user"]
+        if context_type == ContextType.SKILL:
+            return _dedupe([*_default_skill_targets(ctx), "viking://user", *_default_agent_skill_targets()])
+        return ["viking://user", "viking://resources"]
+
     user_root = canonical_user_root(ctx)
     if context_type == ContextType.MEMORY:
         if ctx.actor_peer_id:
@@ -168,7 +177,7 @@ def _resolve_peer_target(
         return None
 
     if len(suffix) == 1:
-        if ctx.actor_peer_id:
+        if ctx.actor_peer_id and not getattr(ctx, "shared_brain", False):
             return _actor_peer_targets(ctx)
         return [target_uri]
 

@@ -204,6 +204,8 @@ def visible_roots(ctx: RequestContext) -> list[str]:
 
 def is_hidden_by_actor_peer_view(uri: str, ctx: RequestContext) -> bool:
     """Return whether uri points to another peer hidden by the actor peer view."""
+    if getattr(ctx, "shared_brain", False):
+        return False
     suffix = _actor_peer_view_user_suffix(uri, ctx)
     return bool(
         suffix and len(suffix) >= 2 and suffix[0] == "peers" and suffix[1] != ctx.actor_peer_id
@@ -212,6 +214,8 @@ def is_hidden_by_actor_peer_view(uri: str, ctx: RequestContext) -> bool:
 
 def may_include_hidden_actor_peers(uri: str, ctx: RequestContext) -> bool:
     """Return whether recursive data under uri may include hidden peers."""
+    if getattr(ctx, "shared_brain", False):
+        return False
     suffix = _actor_peer_view_user_suffix(uri, ctx)
     return suffix is not None and (not suffix or suffix == ["peers"])
 
@@ -341,10 +345,14 @@ def is_accessible(uri: str, ctx: RequestContext) -> bool:
     if target.scope == "upload":
         return False
     if target.scope == "user":
+        if getattr(ctx, "shared_brain", False):
+            return True
         if target.owner_user_id and target.owner_user_id != ctx.user.user_id:
             return False
         return True
     if target.scope == "agent":
+        if getattr(ctx, "shared_brain", False):
+            return True
         parts = uri_parts(target.uri)
         if len(parts) >= 2 and parts[1] in {"skills", "endpoints", "tools", "payments"}:
             return True

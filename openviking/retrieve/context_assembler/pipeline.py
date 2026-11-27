@@ -77,7 +77,12 @@ async def assemble_context(
 ) -> AssembleResult:
     """Run the full assembly pipeline for one request."""
     quotas = normalize_quotas(params.quotas, params.purpose)
-    penalties = normalize_penalties(params.other_peer_penalty)
+    penalty_input = (
+        0.0
+        if (getattr(ctx, "shared_brain", False) and params.other_peer_penalty is None)
+        else params.other_peer_penalty
+    )
+    penalties = normalize_penalties(penalty_input)
 
     intent_checker = getattr(service.search, "is_intent_enabled", None)
     intent_enabled = intent_checker() if callable(intent_checker) else True

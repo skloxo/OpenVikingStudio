@@ -431,6 +431,15 @@ class _IdentityASGIMiddleware:
             account_id=effective_account_id,
             user_id=effective_user_id,
         )
+        shared_brain = False
+        try:
+            from openviking_cli.utils.config import get_openviking_config
+
+            shared_brain = bool(
+                getattr(getattr(get_openviking_config(), "server", None), "shared_brain_mode", False)
+            )
+        except Exception:
+            shared_brain = False
         ctx = RequestContext(
             user=UserIdentifier(
                 effective_account_id,
@@ -440,6 +449,7 @@ class _IdentityASGIMiddleware:
             actor_peer_id=actor_peer_id,
             from_oauth=identity.from_oauth,
             api_key=_extract_api_key(x_api_key, authorization),
+            shared_brain=shared_brain,
         )
         url_info = {
             "x_forwarded_proto": request.headers.get("x-forwarded-proto"),

@@ -87,6 +87,8 @@ def _extract(result: Any, bucket: str) -> List[Any]:
 
 
 def memory_target_roots(ctx: RequestContext) -> List[str]:
+    if getattr(ctx, "shared_brain", False):
+        return ["viking://user"]
     user_root = canonical_user_root(ctx)
     targets = [f"{user_root}/memories"]
     if ctx.actor_peer_id:

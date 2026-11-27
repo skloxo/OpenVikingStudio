@@ -79,6 +79,7 @@ class ServerConfig(BaseModel):
     timeout_keep_alive: int = 5
     auth_mode: Optional[str] = None  # If None, auto-detect based on root_api_key
     root_api_key: Optional[str] = None
+    shared_brain_mode: bool = False  # Allow all agents/users in the space to share R/W access without isolation penalties
     # OIDC/LDAP authentication configuration
     oidc: Optional[OIDCConfig] = None
     ldap: Optional[LDAPConfig] = None
