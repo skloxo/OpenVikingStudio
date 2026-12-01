@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 
-from openviking.message import Message, ToolPart
+from openviking.message import ContextPart, Message, TextPart, ToolPart
 from openviking.server.identity import RequestContext, Role
 from openviking.session.memory.dataclass import ResolvedOperation, ResolvedOperations
 from openviking.session.memory.experience_lineage import (
@@ -274,3 +274,81 @@ def test_trajectory_outcome_tag_normalizes_unknown_values():
     assert trajectory_outcome_tag(" SUCCESS ") == "trajectory_outcome=success"
     assert trajectory_outcome_tag("unexpected") == "trajectory_outcome=unknown"
     assert normalize_trajectory_outcome(None) == "unknown"
+
+
+def test_collect_read_experience_uris_supports_smart_read():
+    uri = "viking://user/alice/memories/experiences/smart-read.md"
+    messages = [
+        Message(
+            id="smart",
+            role="user",
+            parts=[
+                ToolPart(
+                    tool_id="sr-1",
+                    tool_name="openviking_smart_read",
+                    tool_input={"uri": uri},
+                    tool_status="completed",
+                )
+            ],
+        )
+    ]
+    assert collect_read_experience_uris(messages, ctx=_ctx()) == [uri]
+
+
+def test_collect_read_experience_uris_attributes_cited_search_hook_and_context_channels():
+    cited_lesson = "viking://resources/master_memory/evolution_lessons/20261201_shared_brain.md"
+    ignored_lesson = "viking://resources/master_memory/evolution_lessons/20261101_noise.md"
+    cited_search_exp = "viking://user/alice/memories/experiences/search-hit.md"
+    ignored_search_exp = "viking://user/alice/memories/experiences/search-noise.md"
+    cited_ctx_exp = "viking://user/alice/memories/experiences/ctx-hit.md"
+
+    messages = [
+        Message(
+            id="hook-and-ctx",
+            role="user",
+            parts=[
+                TextPart(
+                    text=(
+                        "【OpenViking 核心记忆预取 (https://vk.tide.red)】\n"
+                        f"- [{cited_lesson}]: 必须走 get_server_config()\n"
+                        f"- [{ignored_lesson}]: 无关历史背景\n"
+                    )
+                ),
+                ContextPart(uri=cited_ctx_exp, context_type="memory"),
+            ],
+        ),
+        Message(
+            id="search-call",
+            role="user",
+            parts=[
+                ToolPart(
+                    tool_id="find-1",
+                    tool_name="openviking_find",
+                    tool_input={"query": "shared brain"},
+                    tool_status="completed",
+                    tool_output=(
+                        f'{{"results":[{{"uri":"{cited_search_exp}"}},'
+                        f'{{"uri":"{ignored_search_exp}"}}]}}'
+                    ),
+                )
+            ],
+        ),
+        Message(
+            id="assistant-reply",
+            role="assistant",
+            parts=[
+                TextPart(
+                    text=(
+                        f"按 20261201_shared_brain.md 的规约处理，并参考 {cited_search_exp} "
+                        "以及 ctx-hit.md 完成修复。"
+                    )
+                )
+            ],
+        ),
+    ]
+
+    assert collect_read_experience_uris(messages, ctx=_ctx()) == [
+        cited_lesson,
+        cited_ctx_exp,
+        cited_search_exp,
+    ]

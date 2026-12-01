@@ -10,7 +10,7 @@ import re
 from typing import Any, Iterable
 
 from openviking.core.namespace import resolve_request_uri, uri_parts
-from openviking.message import Message, ToolPart
+from openviking.message import ContextPart, Message, TextPart, ToolPart
 from openviking.server.identity import RequestContext
 from openviking.utils.tags import normalize_search_tag
 
@@ -18,15 +18,31 @@ _EXPERIENCE_SIDECAR_FILENAMES = {".abstract.md", ".overview.md", ".relations.jso
 _READ_TOOL_OPERATIONS = {
     "read": "read",
     "multi_read": "multi_read",
+    "smart_read": "read",
     "openviking_read": "read",
     "openviking_multi_read": "multi_read",
+    "openviking_smart_read": "read",
     "ov_read": "read",
     "ov_multi_read": "multi_read",
+    "ov_smart_read": "read",
 }
 _MCP_OPENVIKING_READ_RE = re.compile(
-    r"^mcp__(?:openviking|plugin_.+_openviking)__(read|multi_read)$",
+    r"^mcp__(?:openviking|plugin_.+_openviking)__(read|multi_read|smart_read)$",
     re.IGNORECASE,
 )
+_SEARCH_TOOL_NAMES = {
+    "find",
+    "search",
+    "openviking_find",
+    "openviking_search",
+    "ov_find",
+    "ov_search",
+}
+_MCP_OPENVIKING_SEARCH_RE = re.compile(
+    r"^mcp__(?:openviking|plugin_.+_openviking)__(find|search)$",
+    re.IGNORECASE,
+)
+_PREFETCH_URI_RE = re.compile(r"-\s*\[(viking://[^\]]+)\]:")
 TRAJECTORY_OUTCOMES = ("success", "failure", "partial", "unknown", "unfinished")
 
 
@@ -202,7 +218,64 @@ def collect_read_experience_uris(
                     continue
                 seen.add(canonical_uri)
                 result.append(canonical_uri)
+
+    citation_text = _collect_assistant_citation_text(message_list)
+    if citation_text:
+        for raw_uri in _collect_exposed_experience_uris(message_list):
+            uri = str(raw_uri or "").strip()
+            if "?" in uri or "#" in uri:
+                continue
+            try:
+                canonical_uri = canonical_experience_uri(resolve_request_uri(uri, ctx), ctx)
+            except ValueError:
+                continue
+            if not canonical_uri or canonical_uri in seen:
+                continue
+            if _is_uri_cited(canonical_uri, citation_text):
+                seen.add(canonical_uri)
+                result.append(canonical_uri)
     return result
+
+
+def _is_search_tool(tool_name: str) -> bool:
+    name = str(tool_name or "").strip()
+    return name in _SEARCH_TOOL_NAMES or _MCP_OPENVIKING_SEARCH_RE.fullmatch(name) is not None
+
+
+def _collect_assistant_citation_text(messages: list[Message]) -> str:
+    chunks: list[str] = []
+    for message in messages:
+        if str(getattr(message, "role", "") or "").lower() != "assistant":
+            continue
+        for part in message.parts:
+            if isinstance(part, TextPart) and part.text:
+                chunks.append(part.text)
+    return "\n".join(chunks)
+
+
+def _collect_exposed_experience_uris(messages: list[Message]) -> list[str]:
+    candidates: list[str] = []
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, ContextPart) and part.uri:
+                candidates.append(part.uri)
+            elif isinstance(part, TextPart) and part.text and "OpenViking" in part.text:
+                candidates.extend(_PREFETCH_URI_RE.findall(part.text))
+            elif (
+                isinstance(part, ToolPart)
+                and part.tool_status == "completed"
+                and _is_search_tool(part.tool_name)
+            ):
+                output = _load_value(part.tool_output)
+                candidates.extend(_iter_named_uris(output))
+    return candidates
+
+
+def _is_uri_cited(canonical_uri: str, citation_text: str) -> bool:
+    if canonical_uri in citation_text:
+        return True
+    basename = canonical_uri.rsplit("/", 1)[-1]
+    return len(basename) >= 5 and basename in citation_text
 
 
 def _read_operation(tool_name: str) -> str | None:
