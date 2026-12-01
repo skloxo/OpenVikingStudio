@@ -117,8 +117,8 @@ router = APIRouter(prefix="/api/v1/content", tags=["content"])
 
 
 def _authorize_reindex_uri(uri: str, ctx: RequestContext) -> str:
-    """Allow users to reindex only their own private namespace."""
-    if ctx.role != Role.USER:
+    """Allow users to reindex only their own private namespace (or all in shared_brain)."""
+    if ctx.role != Role.USER or getattr(ctx, "shared_brain", False):
         return uri
 
     target = resolve_uri(uri)

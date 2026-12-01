@@ -66,6 +66,10 @@ def canonical_experience_uri(uri: str, ctx: RequestContext) -> str | None:
         return None
     if is_experience_uri_for_user(canonical_uri, ctx.user.user_id):
         return canonical_uri
+    if getattr(ctx, "shared_brain", False):
+        parts = uri_parts(canonical_uri)
+        if len(parts) >= 5 and parts[0] == "user" and is_experience_uri_for_user(canonical_uri, parts[1]):
+            return canonical_uri
     if is_evolution_lesson_uri(canonical_uri):
         return canonical_uri
     return None

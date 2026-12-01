@@ -38,19 +38,21 @@ def load_plugin_config():
     return api.rstrip("/"), key
 
 
-def extract_transcript_path() -> str:
+def extract_hook_context() -> tuple[str, str]:
     try:
         if not sys.stdin.isatty():
             raw = sys.stdin.readline()
             if raw and raw.strip():
                 data = json.loads(raw.strip())
-                return str(data.get("transcriptPath") or data.get("transcript_path") or "").strip()
+                tp = str(data.get("transcriptPath") or data.get("transcript_path") or "").strip()
+                cwd = str(data.get("cwd") or data.get("workspacePath") or data.get("workspace_path") or "").strip()
+                return tp, cwd
     except Exception:
         pass
-    return ""
+    return "", ""
 
 
-def spawn_async_miner(transcript_path: str) -> None:
+def spawn_async_miner(transcript_path: str, cwd: str = "") -> None:
     miner_script = Path(__file__).resolve().parent / "async_session_miner.py"
     if not miner_script.exists() or not transcript_path or not os.path.exists(transcript_path):
         return
@@ -59,9 +61,13 @@ def spawn_async_miner(transcript_path: str) -> None:
     if sys.platform == "win32":
         flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
 
+    cmd = [sys.executable, str(miner_script), "--transcript", str(transcript_path)]
+    if cwd:
+        cmd.extend(["--cwd", cwd])
+
     try:
         subprocess.Popen(
-            [sys.executable, str(miner_script), "--transcript", str(transcript_path)],
+            cmd,
             creationflags=flags,
             close_fds=True,
             stdin=subprocess.DEVNULL,
@@ -73,9 +79,9 @@ def spawn_async_miner(transcript_path: str) -> None:
 
 
 def main():
-    transcript_path = extract_transcript_path()
+    transcript_path, hook_cwd = extract_hook_context()
     if transcript_path:
-        spawn_async_miner(transcript_path)
+        spawn_async_miner(transcript_path, hook_cwd)
 
     api, key = load_plugin_config()
     try:

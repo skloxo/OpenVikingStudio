@@ -24,6 +24,7 @@ export const sessions = {
       filterInteractive: '对话交互',
       filterAll: '全部会话',
       filterHeartbeat: '巡检心跳',
+      filterOwnerAll: '全部节点',
       filterBadge: '-{{rate}}% 减熵脱水',
       entropyReductionTitle: '减熵脱水已过滤 {{count}} 个无记忆变更的自动化周期心跳/巡检探针 (减熵率 {{rate}})',
       emptyInteractiveTitle: '暂无交互对话',

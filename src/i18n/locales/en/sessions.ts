@@ -24,6 +24,7 @@ export const sessions = {
       filterInteractive: 'Interactive',
       filterAll: 'All',
       filterHeartbeat: 'Heartbeats',
+      filterOwnerAll: 'All Agents',
       filterBadge: '-{{rate}}% Dehydrated',
       entropyReductionTitle: 'Anti-entropy filter excluded {{count}} automated zero-mutation heartbeat/cron probes ({{rate}} noise reduction)',
       emptyInteractiveTitle: 'No interactive sessions',

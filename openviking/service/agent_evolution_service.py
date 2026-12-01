@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from openviking.server.identity import RequestContext
+from openviking.service.session_shared_brain import list_shared_user_ids
 from openviking.session.memory.experience_lineage import (
     _EXPERIENCE_SIDECAR_FILENAMES,
     EVOLUTION_LESSONS_ROOT,
@@ -18,7 +19,7 @@ from openviking.session.memory.experience_lineage import (
     is_evolution_lesson_uri,
     trajectory_outcome_tag,
 )
-from openviking.storage.expr import And, Eq, PathScope, TimeRange
+from openviking.storage.expr import And, Eq, Or, PathScope, TimeRange
 from openviking.storage.viking_fs import VikingFS
 from openviking_cli.exceptions import InvalidArgumentError, NotInitializedError
 
@@ -75,14 +76,20 @@ def _trajectory_created_at_range(
     return TimeRange("created_at", start=start_time, end=end_time)
 
 
+def _trajectory_scope_expr(trajectory_roots: list[str]) -> Any:
+    if len(trajectory_roots) == 1:
+        return PathScope("uri", trajectory_roots[0], depth=1)
+    return Or([PathScope("uri", root, depth=1) for root in trajectory_roots])
+
+
 def _experience_trajectory_conditions(
     *,
-    trajectory_root: str,
+    trajectory_roots: list[str],
     experience_uri: str,
     created_at_range: Optional[TimeRange],
 ) -> list[Any]:
     conditions: list[Any] = [
-        PathScope("uri", trajectory_root, depth=1),
+        _trajectory_scope_expr(trajectory_roots),
         Eq("context_type", "memory"),
         Eq("level", 2),
         Eq("search_tags", experience_source_tag(experience_uri)),
@@ -112,12 +119,24 @@ class AgentEvolutionService:
             raise NotInitializedError("VikingFS")
         return self._viking_fs
 
+    async def _trajectory_roots(self, ctx: RequestContext) -> list[str]:
+        if getattr(ctx, "shared_brain", False) and self._viking_fs is not None:
+            user_ids = await list_shared_user_ids(self._viking_fs, ctx)
+            return [f"viking://user/{uid}/memories/trajectories" for uid in user_ids]
+        return [f"viking://user/{ctx.user.user_id}/memories/trajectories"]
+
+    async def _experience_roots(self, ctx: RequestContext) -> list[str]:
+        if getattr(ctx, "shared_brain", False) and self._viking_fs is not None:
+            user_ids = await list_shared_user_ids(self._viking_fs, ctx)
+            return [f"viking://user/{uid}/memories/experiences" for uid in user_ids]
+        return [f"viking://user/{ctx.user.user_id}/memories/experiences"]
+
     async def _prepare_experience_query(
         self,
         *,
         experience_uri: str,
         ctx: RequestContext,
-    ) -> tuple[str, str, VikingDBManager]:
+    ) -> tuple[str, list[str], VikingDBManager]:
         canonical_uri = canonical_experience_uri(experience_uri, ctx)
         if canonical_uri is None:
             raise InvalidArgumentError(
@@ -132,8 +151,8 @@ class AgentEvolutionService:
         if self._vikingdb is None:
             raise NotInitializedError("VikingDB")
 
-        trajectory_root = f"viking://user/{ctx.user.user_id}/memories/trajectories"
-        return canonical_uri, trajectory_root, self._vikingdb
+        trajectory_roots = await self._trajectory_roots(ctx)
+        return canonical_uri, trajectory_roots, self._vikingdb
 
     async def list_trajectories_by_experience(
         self,
@@ -152,17 +171,17 @@ class AgentEvolutionService:
             raise InvalidArgumentError("offset must be greater than or equal to 0")
         created_at_range = _trajectory_created_at_range(start_date, end_date)
 
-        trajectory_root = f"viking://user/{ctx.user.user_id}/memories/trajectories"
+        trajectory_roots = await self._trajectory_roots(ctx)
         if self._vikingdb is None:
             raise NotInitializedError("VikingDB")
 
         if experience_uri:
-            canonical_uri, trajectory_root, vikingdb = await self._prepare_experience_query(
+            canonical_uri, trajectory_roots, vikingdb = await self._prepare_experience_query(
                 experience_uri=experience_uri,
                 ctx=ctx,
             )
             conditions = _experience_trajectory_conditions(
-                trajectory_root=trajectory_root,
+                trajectory_roots=trajectory_roots,
                 experience_uri=canonical_uri,
                 created_at_range=created_at_range,
             )
@@ -170,7 +189,7 @@ class AgentEvolutionService:
             canonical_uri = None
             vikingdb = self._vikingdb
             conditions = [
-                PathScope("uri", trajectory_root, depth=1),
+                _trajectory_scope_expr(trajectory_roots),
                 Eq("context_type", "memory"),
                 Eq("level", 2),
             ]
@@ -213,17 +232,17 @@ class AgentEvolutionService:
     ) -> dict[str, Any]:
         """Count application trajectories by outcome, optionally for an Experience."""
         created_at_range = _trajectory_created_at_range(start_date, end_date)
-        trajectory_root = f"viking://user/{ctx.user.user_id}/memories/trajectories"
+        trajectory_roots = await self._trajectory_roots(ctx)
         if self._vikingdb is None:
             raise NotInitializedError("VikingDB")
 
         if experience_uri:
-            canonical_uri, trajectory_root, vikingdb = await self._prepare_experience_query(
+            canonical_uri, trajectory_roots, vikingdb = await self._prepare_experience_query(
                 experience_uri=experience_uri,
                 ctx=ctx,
             )
             base_conditions = _experience_trajectory_conditions(
-                trajectory_root=trajectory_root,
+                trajectory_roots=trajectory_roots,
                 experience_uri=canonical_uri,
                 created_at_range=created_at_range,
             )
@@ -231,7 +250,7 @@ class AgentEvolutionService:
             canonical_uri = None
             vikingdb = self._vikingdb
             base_conditions = [
-                PathScope("uri", trajectory_root, depth=1),
+                _trajectory_scope_expr(trajectory_roots),
                 Eq("context_type", "memory"),
                 Eq("level", 2),
             ]
@@ -270,12 +289,12 @@ class AgentEvolutionService:
         if self._vikingdb is None:
             raise NotInitializedError("VikingDB")
 
-        trajectory_root = f"viking://user/{ctx.user.user_id}/memories/trajectories"
-        experience_root = f"viking://user/{ctx.user.user_id}/memories/experiences"
+        trajectory_roots = await self._trajectory_roots(ctx)
+        scope_expr = _trajectory_scope_expr(trajectory_roots)
 
         base_filter = And(
             [
-                PathScope("uri", trajectory_root, depth=1),
+                scope_expr,
                 Eq("context_type", "memory"),
                 Eq("level", 2),
             ]
@@ -286,7 +305,7 @@ class AgentEvolutionService:
         one_day_ago = (now - timedelta(days=1)).isoformat()
         active_24h_filter = And(
             [
-                PathScope("uri", trajectory_root, depth=1),
+                scope_expr,
                 Eq("context_type", "memory"),
                 Eq("level", 2),
                 TimeRange("created_at", start=one_day_ago),
@@ -340,7 +359,7 @@ class AgentEvolutionService:
         ctx: RequestContext,
     ) -> list[dict[str, Any]]:
         """Merge user experiences and Master Memory evolution lessons, deduped by filename."""
-        experience_root = f"viking://user/{ctx.user.user_id}/memories/experiences"
+        experience_roots = await self._experience_roots(ctx)
 
         async def _safe_ls(root: str) -> list[dict[str, Any]]:
             try:
@@ -357,26 +376,28 @@ class AgentEvolutionService:
                 and entry.get("name", "") not in _EXPERIENCE_SIDECAR_FILENAMES
             ]
 
-        exp_entries, lesson_entries = await asyncio.gather(
-            _safe_ls(experience_root),
+        *exp_batches, lesson_entries = await asyncio.gather(
+            *[_safe_ls(root) for root in experience_roots],
             _safe_ls(EVOLUTION_LESSONS_ROOT),
         )
+        lesson_names = {str(e.get("name") or "").strip() for e in lesson_entries}
         seen_names: set[str] = set()
         merged: list[dict[str, Any]] = []
-        for entry in exp_entries:
-            name = str(entry.get("name") or "").strip()
-            uri = str(entry.get("uri") or f"{experience_root}/{name}").strip()
-            if name:
-                seen_names.add(name)
-            merged.append(
-                {
-                    "uri": uri,
-                    "name": name or uri.rsplit("/", 1)[-1],
-                    "updated_at": entry.get("updated_at") or entry.get("modTime") or entry.get("mtime") or None,
-                    "size": entry.get("size", 0),
-                    "source": "evolution_lesson" if name in {str(e.get("name") or "").strip() for e in lesson_entries} else "experience",
-                }
-            )
+        for root, exp_entries in zip(experience_roots, exp_batches, strict=True):
+            for entry in exp_entries:
+                name = str(entry.get("name") or "").strip()
+                uri = str(entry.get("uri") or f"{root}/{name}").strip()
+                if name:
+                    seen_names.add(name)
+                merged.append(
+                    {
+                        "uri": uri,
+                        "name": name or uri.rsplit("/", 1)[-1],
+                        "updated_at": entry.get("updated_at") or entry.get("modTime") or entry.get("mtime") or None,
+                        "size": entry.get("size", 0),
+                        "source": "evolution_lesson" if name in lesson_names else "experience",
+                    }
+                )
         for entry in lesson_entries:
             name = str(entry.get("name") or "").strip()
             if not name or name in seen_names:
@@ -412,6 +433,7 @@ class AgentEvolutionService:
         paged_entries = valid_entries[offset : offset + limit]
 
         items = []
+        trajectory_roots = await self._trajectory_roots(ctx)
         for entry in paged_entries:
             uri = entry["uri"]
             name = entry["name"]
@@ -419,10 +441,9 @@ class AgentEvolutionService:
             traj_count = 0
             if self._vikingdb is not None:
                 try:
-                    trajectory_root = f"viking://user/{ctx.user.user_id}/memories/trajectories"
                     lineage_filter = And(
                         _experience_trajectory_conditions(
-                            trajectory_root=trajectory_root,
+                            trajectory_roots=trajectory_roots,
                             experience_uri=uri,
                             created_at_range=None,
                         )

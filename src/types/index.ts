@@ -41,6 +41,7 @@ export interface SystemStatus {
   is_admin: boolean;
   is_root: boolean;
   account_id: string;
+  shared_brain_mode?: boolean;
 }
 
 export interface SystemMetrics {

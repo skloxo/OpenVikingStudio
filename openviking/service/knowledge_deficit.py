@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 import threading
 import time
@@ -39,7 +40,36 @@ __all__ = [
     "compute_query_similarity",
     "extract_entity_and_category",
     "render_scaffold_markdown",
+    "sanitize_blindspot_query",
 ]
+
+_XML_ADDITIONAL_METADATA_RE = re.compile(
+    r"<ADDITIONAL_METADATA>[\s\S]*?(?:</ADDITIONAL_METADATA>|$)",
+    re.IGNORECASE,
+)
+_XML_USER_REQUEST_TAG_RE = re.compile(r"</?USER_REQUEST>", re.IGNORECASE)
+_ARTIFACT_COMMENT_RE = re.compile(
+    r"Comments on artifact URI:[^\n]*",
+    re.IGNORECASE,
+)
+_OV_PREFETCH_RE = re.compile(r"【OpenViking\s*核心记忆预取[^】]*】")
+_PURE_METADATA_RE = re.compile(
+    r"^(?:The current local time is:.*|/(?:learn|swarm|compact|plan|goal|grill-me|schedule)\s*)$",
+    re.IGNORECASE,
+)
+
+
+def sanitize_blindspot_query(query: str) -> str:
+    """Strip IDE/hook XML wrappers and metadata; return '' for pure wrapper noise."""
+    text = str(query or "")
+    text = _XML_ADDITIONAL_METADATA_RE.sub(" ", text)
+    text = _XML_USER_REQUEST_TAG_RE.sub(" ", text)
+    text = _ARTIFACT_COMMENT_RE.sub(" ", text)
+    text = _OV_PREFETCH_RE.sub(" ", text)
+    clean = normalize_query(text)
+    if not clean or _PURE_METADATA_RE.match(clean):
+        return ""
+    return clean
 
 
 class BlindspotLedger:
@@ -198,7 +228,7 @@ class BlindspotLedger:
         force_promote: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Record a retrieval zero-hit or low-score miss and promote when count >= threshold."""
-        clean = normalize_query(query)
+        clean = sanitize_blindspot_query(query)
         if len(clean) < 2 or clean.lower() in IGNORED_PING_QUERIES:
             return None
 
@@ -387,7 +417,7 @@ class BlindspotLedger:
             else:
                 rows = conn.execute(
                     "SELECT * FROM blindspot_deficits ORDER BY updated_at DESC LIMIT ?",
-                    (max(1, min(limit, 500))),
+                    (max(1, min(limit, 500)),),
                 ).fetchall()
             return [self._row_to_dict(r) for r in rows]
 

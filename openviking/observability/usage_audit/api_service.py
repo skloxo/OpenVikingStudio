@@ -39,13 +39,13 @@ class UsageAuditQueryService:
 
     @staticmethod
     def _usage_user_id(ctx: RequestContext) -> str | None:
-        if ctx.role in (Role.ROOT, Role.ADMIN):
+        if ctx.role in (Role.ROOT, Role.ADMIN) or getattr(ctx, "shared_brain", False):
             return None
         return ctx.user.user_id
 
     @staticmethod
     def _audit_user_id(ctx: RequestContext) -> str | None:
-        if ctx.role in (Role.ROOT, Role.ADMIN):
+        if ctx.role in (Role.ROOT, Role.ADMIN) or getattr(ctx, "shared_brain", False):
             return None
         return ctx.user.user_id
 

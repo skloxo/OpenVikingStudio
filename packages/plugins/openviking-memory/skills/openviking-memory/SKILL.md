@@ -34,7 +34,9 @@ openviking_find    openviking_read    openviking_write /
 
 ### 3. 永久沉淀回写 (`openviking_write` / `openviking_record_evolution_lesson`)
 - **架构决策与规范（防信息孤岛铁律）**：必须写入公共共享域 `viking://resources/master_memory/...`；**严禁**将跨 Agent 通用知识调用 `openviking_store`（会自动创建 `user/<user_id>/sessions/mcp-store-*` 并默认沉淀至按 `user_id` 隔离的 `memories/`）或写入 `viking://~/memories/`，避免同空间其他 Agent 检索不到而形成孤岛；
-- **踩坑与故障反思**：调用 `openviking_record_evolution_lesson`，系统自动写入本地技能与 Master Memory 双写存盘，形成智力复利。
+- **踩坑与故障反思 (`openviking_record_evolution_lesson`)**：
+  - 当会话中遇到非显而易见的报错、参数极限、跨机路径/编码陷阱并成功自愈时，**必须在结案前调用 `openviking_record_evolution_lesson`**（传入 `skill_name`、`title`/`lesson`、`context`、`reflection` 等字段），实现本地技能与 `viking://resources/master_memory/` 双写存盘；
+  - 若 Stop 钩子后台 `async_session_miner.py` 检测到自愈报错但未显式回写，会在 `~/.gemini/config/plugins/openviking-memory/pending_harvest/harvest_<session_id>.json` 生成待结晶候选，结案或交接时应一并清理沉淀。
 
 ### 4. 目录级规则检索与外部 MCP 动态路由 (`openviking_rule_search` / `openviking_find_mcp_tools` / `openviking_invoke_mcp_tool`)
 - **规则上下文检索**：在执行目录操作前调用 `openviking_rule_search(task_context=...)`，获取并逐条评估适用规则约束；

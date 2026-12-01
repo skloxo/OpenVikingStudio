@@ -13,9 +13,24 @@ import type {
 /** Directory (relative to the user space root) that stores experience memories. */
 export const EXPERIENCES_DIRECTORY = 'memories/experiences'
 
+/** Root URI covering all user/agent namespaces in shared brain mode. */
+export const ALL_USERS_EXPERIENCES_ROOT = 'viking://user/'
+
 /** Shared Master Memory directory storing explicit evolution lessons. */
 export const EVOLUTION_LESSONS_URI =
   'viking://resources/master_memory/evolution_lessons'
+
+const USER_EXPERIENCE_OWNER_RE = /^viking:\/\/user\/([^/]+)\//
+
+export function extractExperienceOwner(uri: string): string | null {
+  const match = USER_EXPERIENCE_OWNER_RE.exec(uri)
+  if (!match?.[1]) return null
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
 
 export const TRAJECTORY_OUTCOMES: readonly TrajectoryOutcome[] = [
   'success',

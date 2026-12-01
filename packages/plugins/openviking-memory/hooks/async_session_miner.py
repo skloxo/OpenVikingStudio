@@ -105,6 +105,26 @@ def save_cache(cache: Dict[str, Any]) -> None:
         pass
 
 
+def extract_session_id(transcript_path: Path) -> str:
+    """Extract conversation-id from brain/<id>/.system_generated/logs/transcript.jsonl."""
+    if (
+        transcript_path.parent.name == "logs"
+        and transcript_path.parent.parent.name == ".system_generated"
+        and transcript_path.parent.parent.parent.name
+    ):
+        return transcript_path.parent.parent.parent.name
+    return transcript_path.parent.name
+
+
+def _entry_recorded_experience(entry: Dict[str, Any]) -> bool:
+    for tc in entry.get("tool_calls") or entry.get("toolCalls") or []:
+        if isinstance(tc, dict):
+            name = str(tc.get("name") or "")
+            if any(k in name for k in ("record_evolution_lesson", "openviking_write", "openviking_store")):
+                return True
+    return False
+
+
 def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
     """脱水分析 transcript.jsonl，提取对账单、工具报错及自愈事实"""
     if not transcript_path.exists():
@@ -130,13 +150,17 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
     error_summary = []
     resolved_in_turn = False
     green_violations = []
+    detected_cwd = ""
 
     for entry in lines:
+        if not detected_cwd and isinstance(entry.get("cwd"), str) and entry["cwd"].strip():
+            detected_cwd = entry["cwd"].strip()
         content = str(entry.get("content") or "")
-        # 1. 检查是否有对账单
-        if "体外大脑对账单" in content or "Master Memory Ledger" in content:
+        # 1. 检查是否有对账单或显式调用了经验/记忆写入工具
+        if "体外大脑对账单" in content or "Master Memory Ledger" in content or _entry_recorded_experience(entry):
             has_ledger = True
-            ledger_content = content
+            if not ledger_content:
+                ledger_content = content
 
         # 2. 检查是否有执行报错
         status = entry.get("status")
@@ -161,17 +185,24 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
         "resolved_in_turn": resolved_in_turn,
         "green_violations_count": len(green_violations),
         "last_step_index": lines[-1].get("step_index", 0) if lines else 0,
+        "detected_cwd": detected_cwd,
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description="OpenViking Async Session Miner")
     parser.add_argument("--transcript", type=str, required=True, help="Path to transcript.jsonl")
+    parser.add_argument("--cwd", type=str, default="", help="Workspace cwd from hook payload")
     args = parser.parse_args()
 
     transcript_path = Path(args.transcript).resolve()
     api, key = load_config()
-    ws_state = _resolve_workspace_state()
+    result = analyze_transcript(transcript_path)
+    if "error" in result:
+        log(f"跳过处理: {result['error']} ({transcript_path})")
+        return
+
+    ws_state = _resolve_workspace_state(args.cwd or result.get("detected_cwd", ""))
     if not ws_state.get("capture_enabled", True):
         log(f"跳过处理: Workspace 已关闭 capture.enabled ({ws_state.get('workspace_root')})")
         return
@@ -179,11 +210,6 @@ def main():
     cache = load_cache()
     cached_session = cache.get(str(transcript_path), {})
     last_processed = cached_session.get("last_step_index", -1)
-
-    result = analyze_transcript(transcript_path)
-    if "error" in result:
-        log(f"跳过处理: {result['error']} ({transcript_path})")
-        return
 
     current_last_step = result["last_step_index"]
     if current_last_step <= last_processed:
@@ -214,7 +240,7 @@ def main():
     if result["had_error"] and result["resolved_in_turn"] and not result["has_ledger"]:
         pending_dir = PLUGIN_DIR / "pending_harvest"
         pending_dir.mkdir(parents=True, exist_ok=True)
-        session_id = transcript_path.parent.name
+        session_id = extract_session_id(transcript_path)
         record_file = pending_dir / f"harvest_{session_id}.json"
         try:
             with open(record_file, "w", encoding="utf-8") as f:

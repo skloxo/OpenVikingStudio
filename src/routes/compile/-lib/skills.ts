@@ -37,14 +37,13 @@ export function skillGuide(skill: CompileSkill, t: TFunction<'compile'>) {
 }
 
 export function useCompileSkills() {
-  const { identityScopeKey, connection } = useAppConnection()
+  const { identityScopeKey } = useAppConnection()
   const mine = useQuery({
     queryKey: ['compile-skills', identityScopeKey, 'mine'],
-    queryFn: ({ signal }) =>
-      fetchCompileSkills(
-        signal,
-        `viking://user/${connection.userId || 'default'}/skills`,
-      ),
+    queryFn: async ({ signal }) => {
+      const skills = await fetchCompileSkills(signal)
+      return skills.filter((skill) => skillScope(skill.uri) === 'mySkills')
+    },
     staleTime: 30_000,
   })
   const shared = useQuery({

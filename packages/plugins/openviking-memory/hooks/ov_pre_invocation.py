@@ -65,15 +65,18 @@ def is_hook_enabled_in_cloud(api: str, key: str, plugin_dir: Path) -> bool:
             data = json.loads(resp.read().decode("utf-8"))
             hooks = data.get("hooks", [])
             is_enabled = True
+            hooks_state = {}
             for h in hooks:
-                if h.get("id") == "ov_pre_invocation":
+                hid = h.get("id")
+                if hid:
+                    hooks_state[hid] = bool(h.get("enabled", True))
+                if hid == "ov_pre_invocation":
                     is_enabled = bool(h.get("enabled", True))
-                    break
             
             # 写入轻量快照
             try:
                 with open(cache_file, "w", encoding="utf-8") as f:
-                    json.dump({"timestamp": now, "enabled": is_enabled}, f)
+                    json.dump({"timestamp": now, "enabled": is_enabled, "hooks_state": hooks_state}, f)
             except Exception:
                 pass
             return is_enabled
@@ -145,6 +148,19 @@ def _resolve_workspace_state(plugin_dir: Path, hook_cwd: str) -> dict:
         return {"peer_id": "", "peer_scope": "all", "recall_enabled": True}
 
 
+def clean_query(query: str) -> str:
+    """Strip Antigravity/OpenViking XML, metadata, prefetch, and mention wrappers."""
+    if not query:
+        return ""
+    text = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", " ", query, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"</?USER_REQUEST\b[^>]*>", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"【OpenViking 核心记忆预取[^】]*】(?:\s*\n\s*-\s*\[[^\]]+\]:[^\n]*)*", " ", text)
+    text = re.sub(r"Comments on artifact URI:[^\n]*", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"@\[[^\]]*\]", " ", text)
+    text = re.sub(r"^\s*@[a-zA-Z0-9_-]+\s*", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def main():
     api, key, plugin_dir = load_plugin_config()
     
@@ -159,11 +175,8 @@ def main():
     if not ws_state.get("recall_enabled", True):
         emit_json({})
         return
-    # 核心：剥离 @[Quote] / @[...] 引用标记，提取真实提问文本防误杀
-    cleaned_query = re.sub(r"@\[[^\]]*\]", " ", query)
-    cleaned_query = re.sub(r"^\s*@[a-zA-Z0-9_-]+\s*", " ", cleaned_query)
-    cleaned_query = re.sub(r"\s+", " ", cleaned_query).strip()
-    target_query = cleaned_query if cleaned_query else query.strip()
+    # 核心：剥离 XML 元数据、预取回显、artifact 注释与 @[Quote] 引用，提取真实提问文本
+    target_query = clean_query(query)
 
     if not target_query or len(target_query) < 2:
         emit_json({})

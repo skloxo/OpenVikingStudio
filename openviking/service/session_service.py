@@ -12,6 +12,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from openviking.core.namespace import canonical_session_uri
+from openviking.service.session_shared_brain import (
+    list_all_shared_sessions,
+    list_sessions_for_user,
+    resolve_session_owner_ctx,
+)
 from openviking.server.agent_evolution_config import AgentEvolutionConfigProvider
 from openviking.server.config import AgentEvolutionConfig, ToolOutputExternalizationConfig
 from openviking.server.identity import RequestContext
@@ -341,15 +346,20 @@ class SessionService:
         readers only need a validated Session URI. Creation defaults live here
         so those callers do not duplicate provisioning rules.
         """
+        self._ensure_initialized()
+        owner_ctx = await resolve_session_owner_ctx(
+            self._viking_fs, self.session, session_id, ctx
+        )
+        if owner_ctx is not None:
+            return self.session(owner_ctx, session_id)
+        if not auto_create:
+            raise NotFoundError(session_id, "session")
         session = self.session(ctx, session_id)
-        if not await session.exists():
-            if not auto_create:
-                raise NotFoundError(session_id, "session")
-            if self._default_user_auto_commit_policy is not None:
-                session.meta.auto_commit_policy = dict(self._default_user_auto_commit_policy)
-            elif self._session_auto_commit_config.default_enabled:
-                session.meta.auto_commit_policy = AutoCommitPolicy.from_dict(None).to_dict()
-            await session.ensure_exists()
+        if self._default_user_auto_commit_policy is not None:
+            session.meta.auto_commit_policy = dict(self._default_user_auto_commit_policy)
+        elif self._session_auto_commit_config.default_enabled:
+            session.meta.auto_commit_policy = AutoCommitPolicy.from_dict(None).to_dict()
+        await session.ensure_exists()
         return session
 
     async def get(
@@ -378,7 +388,7 @@ class SessionService:
         *,
         category: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """Get all sessions for the current user.
+        """Get all sessions for the current user (or all users in shared_brain mode).
 
         Args:
             ctx: Request context
@@ -388,40 +398,22 @@ class SessionService:
             List of session info dicts
         """
         self._ensure_initialized()
-        session_base_uri = canonical_session_uri(ctx)
-        sessions_by_id: Dict[str, Dict[str, Any]] = {}
-
-        try:
-            entries = await self._viking_fs.ls(
-                session_base_uri,
-                sort_by="mtime",
-                sort_order="desc",
-                ctx=ctx,
+        if getattr(ctx, "shared_brain", False):
+            return await list_all_shared_sessions(
+                self._viking_fs,
+                ctx,
+                category=category,
+                is_heartbeat_fn=self._is_heartbeat_session,
             )
-            for entry in entries:
-                name = entry.get("name", "")
-                if name in [".", ".."]:
-                    continue
-                is_hb = self._is_heartbeat_session(name)
-
-                # Filter by category if requested
-                if category == "interactive" and is_hb:
-                    continue
-                if category == "heartbeat" and not is_hb:
-                    continue
-
-                sessions_by_id[name] = {
-                    "session_id": name,
-                    "uri": f"{session_base_uri}/{name}",
-                    "is_dir": entry.get("isDir", False),
-                    "mod_time": entry.get("modTime", ""),
-                    "category": "heartbeat" if is_hb else "interactive",
-                    "is_heartbeat": is_hb,
-                }
-        except Exception:
-            logger.debug("Failed to list sessions", exc_info=True)
-
-        return list(sessions_by_id.values())
+        return await list_sessions_for_user(
+            self._viking_fs,
+            ctx,
+            ctx.user.user_id,
+            category=category,
+            is_heartbeat_fn=self._is_heartbeat_session,
+            include_user_id=False,
+            log=logger,
+        )
 
     async def delete(self, session_id: str, ctx: RequestContext) -> bool:
         """Delete a session.
@@ -434,13 +426,15 @@ class SessionService:
         """
         self._ensure_initialized()
 
-        session_uri = canonical_session_uri(ctx, session_id)
-        session = self.session(ctx, session_id)
-        if not await session.exists():
+        owner_ctx = await resolve_session_owner_ctx(
+            self._viking_fs, self.session, session_id, ctx
+        )
+        if owner_ctx is None:
             self._record_lifecycle_metric("delete", "error")
             raise NotFoundError(session_id, "session")
 
-        await self._viking_fs.rm(session_uri, recursive=True, ctx=ctx, no_vector=True)
+        session_uri = canonical_session_uri(owner_ctx, session_id)
+        await self._viking_fs.rm(session_uri, recursive=True, ctx=owner_ctx, no_vector=True)
         expiry_adapter = getattr(self, "_session_expiry_adapter", None)
         if expiry_adapter is not None:
             try:
@@ -448,8 +442,8 @@ class SessionService:
 
                 await expiry_adapter.cancel_item_async(
                     ItemIdentity(
-                        account_id=getattr(ctx, "account_id", ""),
-                        user_id=ctx.user.user_id,
+                        account_id=getattr(owner_ctx, "account_id", ""),
+                        user_id=owner_ctx.user.user_id,
                         item_type=SESSION_ITEM_TYPE,
                         item_id=session_id,
                     )
@@ -541,7 +535,7 @@ class SessionService:
         task = await get_task_tracker().get(
             task_id,
             account_id=ctx.account_id,
-            user_id=ctx.user.user_id,
+            user_id=None if getattr(ctx, "shared_brain", False) else ctx.user.user_id,
         )
         return task.to_dict() if task else None
 

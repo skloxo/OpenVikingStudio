@@ -61,7 +61,21 @@ class PersistentTaskStore:
         account_id: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        if not account_id or not user_id:
+        if not account_id:
+            return None
+        if not user_id:
+            task_root = self._task_root_dir(account_id)
+            try:
+                items = await self._agfs.ls(task_root)
+            except (AGFSNotFoundError, FileNotFoundError):
+                return None
+            for item in items:
+                u_name = item.get("name")
+                if not u_name or u_name.startswith("."):
+                    continue
+                found = await self.get(task_id, account_id=account_id, user_id=u_name)
+                if found is not None:
+                    return found
             return None
         path = self._task_path(account_id, user_id, task_id)
         try:

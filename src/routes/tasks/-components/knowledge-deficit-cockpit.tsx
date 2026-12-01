@@ -28,6 +28,13 @@ import type { DeficitStatus, KnowledgeDeficitItem } from '#/routes/tasks/-lib/kn
 
 type FilterTab = DeficitStatus | 'all'
 
+const DEFICIT_STATUS_LABELS: Record<DeficitStatus, string> = {
+  observing: '低频观察',
+  pending_fulfillment: '待补全',
+  fulfilled: '已补全',
+  dismissed: '已忽略',
+}
+
 export function KnowledgeDeficitCockpit() {
   const queryClient = useQueryClient()
   const [tab, setTab] = React.useState<FilterTab>('pending_fulfillment')
@@ -227,10 +234,12 @@ export function KnowledgeDeficitCockpit() {
                           ? 'border-rose-500/40 bg-rose-500/10 text-rose-400 text-xs'
                           : item.status === 'fulfilled'
                           ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-400 text-xs'
+                          : item.status === 'dismissed'
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-400 text-xs'
                           : 'border-border/60 bg-muted/30 text-muted-foreground text-xs'
                       }
                     >
-                      {item.status}
+                      {DEFICIT_STATUS_LABELS[item.status] ?? item.status}
                     </Badge>
                   </td>
                   <td className="py-2 px-3">

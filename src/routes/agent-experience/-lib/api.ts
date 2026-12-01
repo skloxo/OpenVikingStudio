@@ -2,6 +2,7 @@ import i18n from '#/i18n'
 import { getOvResult, isOvClientError, ovClient } from '#/lib/ov-client'
 
 import {
+  ALL_USERS_EXPERIENCES_ROOT,
   DEFAULT_TRAJECTORY_PAGE_SIZE,
   EVOLUTION_LESSONS_URI,
   normalizeExperienceFiles,
@@ -112,6 +113,9 @@ export async function fetchExperiences(options: {
   }
 }
 
+const ALL_USERS_EXPERIENCE_URI_RE =
+  /^viking:\/\/user\/[^/]+\/memories\/experiences\/([^/]+\.md)$/
+
 function collectSearchMatches(
   result: unknown,
   rootUri: string,
@@ -123,13 +127,19 @@ function collectSearchMatches(
   const matches = Array.isArray(bucket)
     ? bucket
     : [...(Array.isArray(record.memories) ? record.memories : []), ...(Array.isArray(record.resources) ? record.resources : [])]
-  const prefix = `${rootUri.replace(/\/$/, '')}/`
+  const normalizedRoot = rootUri.replace(/\/$/, '')
+  const isAllUsersRoot = normalizedRoot === ALL_USERS_EXPERIENCES_ROOT.replace(/\/$/, '')
+  const prefix = `${normalizedRoot}/`
 
   return matches.flatMap((match) => {
     if (!match || typeof match !== 'object' || typeof match.uri !== 'string') {
       return []
     }
     const uri = match.uri as string
+    if (isAllUsersRoot) {
+      const m = ALL_USERS_EXPERIENCE_URI_RE.exec(uri)
+      return m?.[1] ? [{ name: m[1], uri, source }] : []
+    }
     const name = uri.startsWith(prefix) ? uri.slice(prefix.length) : ''
     return name && !name.includes('/') && name.endsWith('.md')
       ? [{ name, uri, source }]
@@ -137,19 +147,20 @@ function collectSearchMatches(
   })
 }
 
-/** Search indexed experience files and Master Memory evolution lessons. */
+/** Search indexed experience files across all users and Master Memory evolution lessons. */
 export async function searchExperiences(options: {
-  experiencesUri: string
+  experiencesUri?: string
   keyword: string
   signal?: AbortSignal
 }): Promise<ExperiencePage> {
-  const { experiencesUri, keyword, signal } = options
+  const { keyword, signal } = options
+  const searchRoot = ALL_USERS_EXPERIENCES_ROOT
   const [userRes, lessonsRes] = await Promise.allSettled([
     getOvResult<unknown>(
       ovClient.client.post({
         body: {
           query: keyword,
-          target_uri: experiencesUri,
+          target_uri: searchRoot,
           context_type: 'memory',
           level: 2,
           limit: 100,
@@ -175,14 +186,14 @@ export async function searchExperiences(options: {
     throw userRes.reason
   }
 
-  const byName = new Map<string, ExperienceFileItem>()
+  const byKey = new Map<string, ExperienceFileItem>()
   if (userRes.status === 'fulfilled') {
     for (const item of collectSearchMatches(
       userRes.value,
-      experiencesUri,
+      searchRoot,
       'experience',
     )) {
-      byName.set(item.name, item)
+      byKey.set(item.uri, item)
     }
   }
   if (lessonsRes.status === 'fulfilled') {
@@ -191,13 +202,13 @@ export async function searchExperiences(options: {
       EVOLUTION_LESSONS_URI,
       'evolution_lesson',
     )) {
-      if (!byName.has(item.name)) {
-        byName.set(item.name, item)
+      if (!Array.from(byKey.values()).some((existing) => existing.name === item.name)) {
+        byKey.set(item.uri, item)
       }
     }
   }
 
-  const items = Array.from(byName.values())
+  const items = Array.from(byKey.values())
   return { items, hasMore: false, page: 1, pageSize: items.length }
 }
 

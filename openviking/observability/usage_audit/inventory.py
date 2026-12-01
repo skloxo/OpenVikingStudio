@@ -12,6 +12,7 @@ from typing import Any
 from openviking.core.namespace import canonical_user_root
 from openviking.pyagfs.exceptions import AGFSNotFoundError
 from openviking.server.identity import RequestContext
+from openviking.service.session_shared_brain import list_shared_user_ids
 from openviking_cli.exceptions import NotFoundError
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,8 @@ class ContextInventoryProvider:
 
     async def get_counts(self, ctx: RequestContext) -> dict[str, int]:
         """Return current context counts for the caller's tenant scope."""
-        key = (ctx.account_id, ctx.user.user_id)
+        scope_key = "__shared_brain__" if getattr(ctx, "shared_brain", False) else ctx.user.user_id
+        key = (ctx.account_id, scope_key)
         now = time.monotonic()
         cached = self._cache.get(key)
         if cached and now - cached[0] < self._ttl_seconds:
@@ -43,13 +45,28 @@ class ContextInventoryProvider:
             return dict(counts)
 
     async def _read_counts(self, ctx: RequestContext) -> dict[str, int]:
-        user_root = canonical_user_root(ctx)
-
-        files, memories, skills = await asyncio.gather(
-            self._stat_count("viking://resources", ctx=ctx),
-            self._stat_count(f"{user_root}/memories", ctx=ctx),
-            self._count_skills(ctx=ctx, user_root=user_root),
-        )
+        if getattr(ctx, "shared_brain", False):
+            viking_fs = getattr(self._service, "viking_fs", None)
+            user_ids = (
+                await list_shared_user_ids(viking_fs, ctx)
+                if viking_fs is not None
+                else [ctx.user.user_id]
+            )
+            user_roots = [f"viking://user/{uid}" for uid in user_ids]
+            files, *mem_and_skill = await asyncio.gather(
+                self._stat_count("viking://resources", ctx=ctx),
+                *[self._stat_count(f"{root}/memories", ctx=ctx) for root in user_roots],
+                self._count_skills(ctx=ctx, user_roots=user_roots),
+            )
+            memories = sum(mem_and_skill[:-1])
+            skills = mem_and_skill[-1]
+        else:
+            user_root = canonical_user_root(ctx)
+            files, memories, skills = await asyncio.gather(
+                self._stat_count("viking://resources", ctx=ctx),
+                self._stat_count(f"{user_root}/memories", ctx=ctx),
+                self._count_skills(ctx=ctx, user_roots=[user_root]),
+            )
         return {
             "files": files,
             "skills": skills,
@@ -57,12 +74,12 @@ class ContextInventoryProvider:
             "total": files + skills + memories,
         }
 
-    async def _count_skills(self, *, ctx: RequestContext, user_root: str) -> int:
+    async def _count_skills(self, *, ctx: RequestContext, user_roots: list[str]) -> int:
         fs_service = getattr(self._service, "fs", None)
         if fs_service is None:
             return 0
         total = 0
-        for root_uri in (f"{user_root}/skills", "viking://agent/skills"):
+        for root_uri in (*[f"{ur}/skills" for ur in user_roots], "viking://agent/skills"):
             try:
                 entries = await fs_service.ls(
                     root_uri,

@@ -35,6 +35,12 @@ from openviking_cli.exceptions import (
 router = APIRouter(prefix="/api/v1", tags=["tasks"])
 
 
+def _scoped_user_id(ctx: RequestContext) -> Optional[str]:
+    if ctx.role == Role.ROOT or getattr(ctx, "shared_brain", False):
+        return None
+    return ctx.user.user_id
+
+
 class BusinessJobPayload(BaseModel):
     task_id: Optional[str] = None
     human_title: str
@@ -308,7 +314,7 @@ async def get_task(
         task = await tracker.get(
             task_id,
             account_id=_ctx.account_id,
-            user_id=_ctx.user.user_id,
+            user_id=_scoped_user_id(_ctx),
         )
     if not task:
         raise OpenVikingError(
@@ -332,7 +338,7 @@ async def cancel_task(
         task = await tracker.cancel(
             task_id,
             account_id=_ctx.account_id,
-            user_id=_ctx.user.user_id,
+            user_id=_scoped_user_id(_ctx),
         )
     except ValueError as exc:
         raise FailedPreconditionError(str(exc)) from exc
@@ -410,7 +416,7 @@ async def list_tasks(
             resource_id=resource_id,
             limit=fetch_limit,
             account_id=_ctx.account_id,
-            user_id=_ctx.user.user_id,
+            user_id=_scoped_user_id(_ctx),
         )
         system_tasks = await tracker.list_tasks(
             task_type=task_type,
@@ -449,7 +455,7 @@ async def delete_task_endpoint(
     """Delete a single terminal (completed/failed/cancelled) task record."""
     tracker = get_task_tracker()
     account_id = None if _ctx.role == Role.ROOT else _ctx.account_id
-    user_id = None if _ctx.role == Role.ROOT else _ctx.user.user_id
+    user_id = _scoped_user_id(_ctx)
     try:
         deleted = await tracker.delete_task(
             task_id,
@@ -474,7 +480,7 @@ async def clear_failed_tasks(
     """Batch delete all failed and cancelled task records."""
     tracker = get_task_tracker()
     account_id = None if _ctx.role == Role.ROOT else _ctx.account_id
-    user_id = None if _ctx.role == Role.ROOT else _ctx.user.user_id
+    user_id = _scoped_user_id(_ctx)
     deleted_count = await tracker.clear_terminal_tasks(
         account_id=account_id,
         user_id=user_id,
@@ -552,7 +558,7 @@ async def retry_task_endpoint(
     """Retry a failed or cancelled background task."""
     tracker = get_task_tracker()
     account_id = None if _ctx.role == Role.ROOT else _ctx.account_id
-    user_id = None if _ctx.role == Role.ROOT else _ctx.user.user_id
+    user_id = _scoped_user_id(_ctx)
     reason = payload.reason if payload else "manual_retry"
     try:
         updated = await tracker.retry_task(

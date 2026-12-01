@@ -1,7 +1,9 @@
 ---
 name: session-handover
-description: 会话总结、经验沉淀与跨会话无缝接力技能 (Session Handover & Distillation SOP) — 当用户提到 "总结会话", "交接本次会话", "开新的会话接续任务", "整理会话", "会话交接", "生成接力提示词", "无缝接力", "handoff", "handover session", "交接任务", "会话总结", "结晶会话" 等意图时自动触发。负责脱水战地现场、提取 Evolution Lessons 与 Recipes 入 OpenViking 记忆中枢、审查演进技能库，并输出供全新冷启动会话 0 秒满血接续的标准化 Handover Prompt。
+description: "Session summary & cross-session handover SOP. Triggers: 总结会话, 交接会话/任务, 整理会话, 接力提示词, 无缝接力, handoff, handover session, 结晶会话. Distill lessons/recipes to OpenViking & output Handover Prompt."
 ---
+
+> **Original Scope / Triggers**: 会话总结、经验沉淀与跨会话无缝接力技能 (Session Handover & Distillation SOP) — 当用户提到 "总结会话", "交接本次会话", "开新的会话接续任务", "整理会话", "会话交接", "生成接力提示词", "无缝接力", "handoff", "handover session", "交接任务", "会话总结", "结晶会话" 等意图时自动触发。负责脱水战地现场、提取 Evolution Lessons 与 Recipes 入 OpenViking 记忆中枢、审查演进技能库，并输出供全新冷启动会话 0 秒满血接续的标准化 Handover Prompt。
 
 # 🔄 会话脱水结晶、经验沉淀与无缝接力技能 (session-handover)
 

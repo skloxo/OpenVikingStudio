@@ -1040,6 +1040,8 @@ class _AccessMixin:
         if scope == "_system":
             return False
         if scope == "agent":
+            if getattr(ctx, "shared_brain", False):
+                return True
             # New format: agent/skills/..., agent/endpoints/... — globally readable (account scope)
             if len(parts) >= 2 and parts[1] in {"skills", "endpoints", "tools", "payments"}:
                 return True

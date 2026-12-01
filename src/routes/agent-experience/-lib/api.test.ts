@@ -89,12 +89,13 @@ describe('agent-experience route api', () => {
     expect(page.hasMore).toBe(false)
   })
 
-  it('searchExperiences merges user experiences and master_memory lessons', async () => {
-    vi.spyOn(ovClient.client, 'post')
+  it('searchExperiences merges all-user experiences and master_memory lessons', async () => {
+    const postSpy = vi.spyOn(ovClient.client, 'post')
       .mockResolvedValueOnce(
         okResp({
           memories: [
             { uri: 'viking://user/default/memories/experiences/shared.md' },
+            { uri: 'viking://user/agent-3070/memories/experiences/remote.md' },
           ],
         }) as never,
       )
@@ -116,8 +117,15 @@ describe('agent-experience route api', () => {
       keyword: 'pitfall',
     })
 
+    expect(postSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        body: expect.objectContaining({ target_uri: 'viking://user/' }),
+      }),
+    )
     expect(res.items.map((item) => item.name)).toEqual([
       'shared.md',
+      'remote.md',
       'pitfall.md',
     ])
   })

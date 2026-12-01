@@ -1,9 +1,11 @@
 ---
 name: openviking-plugin-ops
-description: "OpenViking (VK) 插件中心与 Agent 生态制作与运维中枢：三大官方标杆插件(记忆/凭据/搜索)、四位一体全息模型(Skill+Hook+MCP+GUI)、零信任单轨鉴权铁律与私有封闭堡垒公理、空间用户双轴防碰撞物理契约、异构客户端(DSH) stdio 桥接与 pre-step 隐藏 runtime-context 注入闭环、SPA 路由先于通配注册铁律、用户消息气泡零污染铁律、新节点接入六阶闭环验收及四大反模式避坑指南 (SSOT)"
+description: "OpenViking (VK) plugin ecosystem & ops SSOT: memory/vault/search plugins, Skill+Hook+MCP+GUI, zero-trust auth, user/peer isolation, DSH stdio bridge & runtime-context, SPA routing, clean chat bubbles, 6-step verification."
 version: 3.2.0
 author: Antigravity
 ---
+
+> **Original Scope / Triggers**: OpenViking (VK) 插件中心与 Agent 生态制作与运维中枢：三大官方标杆插件(记忆/凭据/搜索)、四位一体全息模型(Skill+Hook+MCP+GUI)、零信任单轨鉴权铁律与私有封闭堡垒公理、空间用户双轴防碰撞物理契约、异构客户端(DSH) stdio 桥接与 pre-step 隐藏 runtime-context 注入闭环、SPA 路由先于通配注册铁律、用户消息气泡零污染铁律、新节点接入六阶闭环验收及四大反模式避坑指南 (SSOT)
 
 # 🏛️ OpenViking 插件中心与 Agent 生态工程研发与运维中枢 (Plugin Master Spec)
 

@@ -31,6 +31,7 @@ import {
 import { useSessionTitles } from '#/lib/sessions/use-session-titles'
 import { cn } from '#/lib/utils'
 import { useQuarantineSummary } from '../-lib/quarantine-api'
+import { collectSessionOwners, extractSessionOwner } from './session-owner'
 
 interface ThreadListProps {
   activeSessionId?: string
@@ -89,6 +90,7 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
   const [filterMode, setFilterMode] = useState<
     'interactive' | 'all' | 'heartbeat'
   >('interactive')
+  const [ownerFilter, setOwnerFilter] = useState<string>('all')
   const [sessionToDelete, setSessionToDelete] = useState<{
     id: string
     title: string
@@ -135,30 +137,37 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
     t,
   ])
 
+  const owners = useMemo(() => collectSessionOwners(sessions), [sessions])
+
+  const ownerScopedSessions = useMemo(() => {
+    if (ownerFilter === 'all') return sessions
+    return sessions.filter((s) => extractSessionOwner(s) === ownerFilter)
+  }, [sessions, ownerFilter])
+
   const { heartbeatCount, interactiveCount, entropyReductionRate } = useMemo(() => {
     let hb = 0
-    for (const s of sessions) {
+    for (const s of ownerScopedSessions) {
       if (isHeartbeatSession(s, getTitle(s.session_id))) {
         hb++
       }
     }
-    const total = sessions.length
+    const total = ownerScopedSessions.length
     const interactive = total - hb
     const rate = total > 0 ? Math.round((hb / total) * 100) : 0
     return { heartbeatCount: hb, interactiveCount: interactive, entropyReductionRate: rate }
-  }, [sessions, getTitle])
+  }, [ownerScopedSessions, getTitle])
 
   const filteredSessions = useMemo(() => {
-    if (filterMode === 'all') return sessions
+    if (filterMode === 'all') return ownerScopedSessions
     if (filterMode === 'heartbeat') {
-      return sessions.filter((session) =>
+      return ownerScopedSessions.filter((session) =>
         isHeartbeatSession(session, getTitle(session.session_id)),
       )
     }
-    return sessions.filter(
+    return ownerScopedSessions.filter(
       (session) => !isHeartbeatSession(session, getTitle(session.session_id)),
     )
-  }, [sessions, filterMode, getTitle])
+  }, [ownerScopedSessions, filterMode, getTitle])
 
   const visibleSessions = filteredSessions.slice(0, visibleCount)
   const hasMore = filteredSessions.length > visibleCount
@@ -173,10 +182,10 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
           {!isLoading ? (
             <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {filterMode === 'interactive'
-                ? `${interactiveCount} / ${sessions.length}`
+                ? `${interactiveCount} / ${ownerScopedSessions.length}`
                 : filterMode === 'heartbeat'
-                  ? `${heartbeatCount} / ${sessions.length}`
-                  : t('threadList.count', { count: sessions.length })}
+                  ? `${heartbeatCount} / ${ownerScopedSessions.length}`
+                  : t('threadList.count', { count: ownerScopedSessions.length })}
             </p>
           ) : null}
         </div>
@@ -246,7 +255,7 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
               )}
             >
               <span>{t('threadList.filterAll')}</span>
-              <span className="text-xs opacity-70">({sessions.length})</span>
+              <span className="text-xs opacity-70">({ownerScopedSessions.length})</span>
             </button>
             <button
               type="button"
@@ -274,6 +283,25 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
             </span>
           )}
         </div>
+        {owners.length > 1 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {(['all', ...owners] as const).map((owner) => (
+              <button
+                key={owner}
+                type="button"
+                onClick={() => setOwnerFilter(owner)}
+                className={cn(
+                  'rounded border px-1.5 py-0.5 font-mono text-xs transition-colors',
+                  ownerFilter === owner
+                    ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 font-medium'
+                    : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {owner === 'all' ? t('threadList.filterOwnerAll') : owner}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -315,6 +343,7 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
               const isActive = activeSessionId === session.session_id
               const title = getTitle(session.session_id)
               const isHb = isHeartbeatSession(session, title)
+              const owner = extractSessionOwner(session)
 
               return (
                 <div
@@ -346,10 +375,17 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground/70">
-                        {formatSessionTime(
-                          session.mod_time,
-                          i18n.resolvedLanguage,
+                      <span className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-xs text-muted-foreground/70">
+                        <span className="truncate">
+                          {formatSessionTime(
+                            session.mod_time,
+                            i18n.resolvedLanguage,
+                          )}
+                        </span>
+                        {owner && (owners.length > 1 || owner !== 'default') && (
+                          <span className="shrink-0 rounded border border-sky-500/30 bg-sky-500/10 px-1 text-xs text-sky-700 dark:text-sky-300">
+                            {owner}
+                          </span>
                         )}
                       </span>
                     </span>

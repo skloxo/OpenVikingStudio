@@ -237,7 +237,30 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-sidebar-border/70 p-2">
+        <SidebarFooter className="border-t border-sidebar-border/70 p-2 gap-1.5">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              {isAdminWorkspacePath(pathname) ? (
+                <SidebarMenuButton
+                  render={<Link to="/" />}
+                  tooltip={t('backToWorkspace', { ns: 'adminConsole' })}
+                  className="h-8 border border-border/70 bg-background/60 hover:bg-muted text-xs font-medium"
+                >
+                  <LayoutGridIcon className="size-3.5 text-cyan-500" />
+                  <span>{t('backToWorkspace', { ns: 'adminConsole' })}</span>
+                </SidebarMenuButton>
+              ) : (
+                <SidebarMenuButton
+                  render={<Link to="/admin" />}
+                  tooltip={t('enterAdmin', { ns: 'adminConsole' })}
+                  className="h-8 border border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/10 text-xs font-medium"
+                >
+                  <ShieldCheckIcon className="size-3.5 text-cyan-500" />
+                  <span>{t('enterAdmin', { ns: 'adminConsole' })}</span>
+                </SidebarMenuButton>
+              )}
+            </SidebarMenuItem>
+          </SidebarMenu>
           <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
             <SidebarMenuButton
               onClick={() =>
@@ -271,8 +294,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </Sidebar>
 
       <SidebarInset className="min-h-0 flex-1 overflow-hidden rounded-none border-0 bg-background shadow-none ring-0 md:m-0 md:ml-0">
-        {/* 统一顶栏（工作台 ↔ 管理后台切换与移动端菜单触发器） */}
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border/60 bg-background/95 backdrop-blur-md px-3 md:px-5 sticky top-0 z-30">
+        {/* 统一顶栏（仅移动端展示菜单触发器与版本状态） */}
+        <header className="flex md:hidden h-12 shrink-0 items-center justify-between border-b border-border/60 bg-background/95 backdrop-blur-md px-3 sticky top-0 z-30">
           <div className="flex items-center gap-2">
             <SidebarTrigger className="h-8 w-8 rounded text-foreground hover:bg-muted font-mono md:hidden" />
             <span className="font-semibold text-xs tracking-tight text-foreground flex items-center gap-1.5 md:hidden">
@@ -281,23 +304,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </span>
           </div>
           <div className="flex items-center gap-2 ml-auto">
-            {isAdminWorkspacePath(pathname) ? (
-              <Link
-                to="/"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                <LayoutGridIcon className="size-3.5 text-cyan-500" />
-                <span>{t('backToWorkspace', { ns: 'adminConsole' })}</span>
-              </Link>
-            ) : (
-              <Link
-                to="/admin"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/5 px-3 text-xs font-medium text-foreground transition-colors hover:bg-cyan-500/10"
-              >
-                <ShieldCheckIcon className="size-3.5 text-cyan-500" />
-                <span>{t('enterAdmin', { ns: 'adminConsole' })}</span>
-              </Link>
-            )}
             <span
               className="flex md:hidden text-xs font-mono text-muted-foreground bg-muted/40 px-1.5 py-0.5 rounded border border-border/40 cursor-pointer"
               title={

@@ -112,12 +112,19 @@ def _uses_local_account_store(plugin) -> bool:
     return plugin.auth_mode in (AuthMode.API_KEY.value, AuthMode.TRUSTED.value)
 
 
-def _is_shared_brain_enabled() -> bool:
+def _is_shared_brain_enabled(request: Optional[Request] = None) -> bool:
     try:
-        from openviking_cli.utils.config import get_openviking_config
+        if request is not None:
+            state = getattr(getattr(request, "app", None), "state", None)
+            app_cfg = getattr(state, "config", None)
+            if app_cfg is not None:
+                return bool(getattr(app_cfg, "shared_brain_mode", False))
+        from openviking.server.dependencies import get_server_config
 
-        cfg = get_openviking_config()
-        return bool(getattr(getattr(cfg, "server", None), "shared_brain_mode", False))
+        cfg = get_server_config()
+        if cfg is not None:
+            return bool(getattr(cfg, "shared_brain_mode", False))
+        return False
     except Exception:
         return False
 
@@ -147,7 +154,7 @@ def _build_request_context(
         actor_peer_id=actor_peer_id,
         from_oauth=identity.from_oauth,
         api_key=api_key,
-        shared_brain=_is_shared_brain_enabled(),
+        shared_brain=_is_shared_brain_enabled(request),
     )
     manager = getattr(request.app.state, "api_key_manager", None)
     is_user_deleting = getattr(manager, "is_user_deleting", None)
@@ -254,7 +261,7 @@ async def get_upload_request_context(
                 # context), never from this upload request's headers, so server-side
                 # auto-ingest keeps the caller's peer scope for reason-memory routing.
                 actor_peer_id=consumed.actor_peer_id or None,
-                shared_brain=_is_shared_brain_enabled(),
+                shared_brain=_is_shared_brain_enabled(request),
             )
         except ValueError as exc:
             raise HTTPException(

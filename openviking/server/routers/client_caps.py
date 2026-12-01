@@ -181,14 +181,21 @@ async def _run_full_probes(
     if target_plugin is None or target_plugin in ("openviking-memory", "memory"):
         t0 = time.perf_counter()
         try:
+            from openviking.server.auth import _is_shared_brain_enabled
             from openviking.server.dependencies import get_service_or_none
-            from openviking.server.identity import RequestContext
+            from openviking.server.identity import RequestContext, Role
+            from openviking_cli.session.user_id import UserIdentifier
+
             service = get_service_or_none()
             if service:
-                ctx = RequestContext(user_id=auth_info["user_id"], account_id=auth_info["account_id"])
-                await service.search_service.find(
+                ctx = RequestContext(
+                    user=UserIdentifier(auth_info["account_id"], auth_info["user_id"]),
+                    role=Role.USER,
+                    shared_brain=_is_shared_brain_enabled(),
+                )
+                await service.search.find(
                     query="system_probe_healthcheck",
-                    target_uris=["viking://resources"],
+                    target_uri="viking://resources",
                     limit=1,
                     ctx=ctx,
                 )

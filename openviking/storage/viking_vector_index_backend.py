@@ -2165,7 +2165,7 @@ class VikingVectorIndexBackend:
             return None
 
         account_filter = Eq("account_id", ctx.account_id)
-        if not self._acl_enabled(ctx):
+        if not self._acl_enabled(ctx) or getattr(ctx, "shared_brain", False):
             return And(
                 [
                     account_filter,

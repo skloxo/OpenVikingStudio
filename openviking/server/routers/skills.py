@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from openviking.core.namespace import canonical_user_root
 from openviking.core.path_variables import resolve_path_variables
+from openviking.service.session_shared_brain import list_shared_user_ids
 from openviking.core.skill_loader import validate_skill_format
 from openviking.core.uri_validation import validate_request_viking_uri
 from openviking.server.auth import get_request_context
@@ -100,9 +101,19 @@ async def list_skills(
         )
     # 核心公理：技能为公共能力资产，唯一真相源为 viking://agent/skills
     agent_skills = await _list_skills_from_root(service, _ctx, "viking://agent/skills")
-    user_skills = await _list_skills_from_root(
-        service, _ctx, f"{canonical_user_root(_ctx)}/skills"
-    )
+    if getattr(_ctx, "shared_brain", False) and getattr(service, "viking_fs", None) is not None:
+        user_ids = await list_shared_user_ids(service.viking_fs, _ctx)
+        user_skill_lists = await asyncio.gather(
+            *[
+                _list_skills_from_root(service, _ctx, f"viking://user/{uid}/skills")
+                for uid in user_ids
+            ]
+        )
+        user_skills = [s for batch in user_skill_lists for s in batch]
+    else:
+        user_skills = await _list_skills_from_root(
+            service, _ctx, f"{canonical_user_root(_ctx)}/skills"
+        )
     # 按技能名称强制全局唯一去重，彻底消除双作用域 404 幽灵重复
     seen_names = set()
     deduped_skills = []
@@ -159,7 +170,11 @@ async def find_skills(
             telemetry=execution.telemetry,
         ).model_dump(exclude_none=True)
 
-    user_root = f"{canonical_user_root(_ctx)}/skills"
+    user_root = (
+        "viking://user"
+        if getattr(_ctx, "shared_brain", False)
+        else f"{canonical_user_root(_ctx)}/skills"
+    )
     agent_root = "viking://agent/skills"
 
     user_execution, agent_execution = await asyncio.gather(

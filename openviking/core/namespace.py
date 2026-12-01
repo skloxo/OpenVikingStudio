@@ -195,6 +195,12 @@ AGENT_SHARED_ROOTS: tuple[str, ...] = ("viking://agent/skills",)
 
 
 def visible_roots(ctx: RequestContext) -> list[str]:
+    if getattr(ctx, "shared_brain", False):
+        return [
+            "viking://resources",
+            "viking://agent",
+            "viking://user",
+        ]
     return [
         "viking://resources",
         *AGENT_SHARED_ROOTS,
@@ -423,6 +429,7 @@ def content_owner_context_for_uri(uri: str, ctx: RequestContext) -> RequestConte
         from_oauth=ctx.from_oauth,
         api_key=ctx.api_key,
         bypass_acl=ctx.bypass_acl,
+        shared_brain=ctx.shared_brain,
     )
 
 

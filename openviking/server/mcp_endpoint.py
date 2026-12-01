@@ -433,11 +433,9 @@ class _IdentityASGIMiddleware:
         )
         shared_brain = False
         try:
-            from openviking_cli.utils.config import get_openviking_config
-
-            shared_brain = bool(
-                getattr(getattr(get_openviking_config(), "server", None), "shared_brain_mode", False)
-            )
+            state = getattr(getattr(request, "app", None), "state", None)
+            cfg = getattr(state, "config", None) or get_server_config()
+            shared_brain = bool(getattr(cfg, "shared_brain_mode", False))
         except Exception:
             shared_brain = False
         ctx = RequestContext(

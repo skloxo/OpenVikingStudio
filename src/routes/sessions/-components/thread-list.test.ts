@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isHeartbeatSession } from './thread-list'
+import { collectSessionOwners, extractSessionOwner } from './session-owner'
 import type { SessionListItem } from '@ov-server/api/v1/sessions'
 
 describe('isHeartbeatSession anti-entropy detection', () => {
@@ -72,5 +73,34 @@ describe('isHeartbeatSession anti-entropy detection', () => {
       is_heartbeat: true,
     }
     expect(isHeartbeatSession(taggedSession)).toBe(true)
+  })
+})
+
+describe('session owner extraction for shared brain mode', () => {
+  it('prefers explicit user_id over URI and falls back to viking://user/<id>/', () => {
+    expect(
+      extractSessionOwner({
+        uri: 'viking://user/default/sessions/s1',
+        user_id: 'agent-3070',
+      }),
+    ).toBe('agent-3070')
+
+    expect(
+      extractSessionOwner({
+        uri: 'viking://user/hermes-node/sessions/s2',
+      }),
+    ).toBe('hermes-node')
+
+    expect(extractSessionOwner({ uri: 'viking://resources/other' })).toBeNull()
+  })
+
+  it('collects unique owners with default first', () => {
+    const owners = collectSessionOwners([
+      { uri: 'viking://user/hermes/sessions/s1' },
+      { uri: 'viking://user/default/sessions/s2' },
+      { uri: 'viking://user/agent-3070/sessions/s3', user_id: 'agent-3070' },
+      { uri: 'viking://user/hermes/sessions/s4' },
+    ])
+    expect(owners).toEqual(['default', 'agent-3070', 'hermes'])
   })
 })

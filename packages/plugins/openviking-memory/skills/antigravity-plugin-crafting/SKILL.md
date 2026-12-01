@@ -1,9 +1,6 @@
 ---
 name: antigravity-plugin-crafting
-description: >-
-  Google Antigravity 与 Antigravity IDE 原生插件标准工程工法、脚手架构建、编码规范、接入规范与全自动版本级联迭代指南。
-  涵盖官方六大构件标准、芒格逆向 12 大避坑铁律、反重力双端（Desktop vs IDE）自适应、双轨 MCP 注册、5 大生命周期 Hooks 工业级防爆、
-  以及单一真相源 (SSOT) 自动级联更新 (plugin.json ➔ README.md ➔ 端侧安装 ➔ config.json 注册表 ➔ .tgz 打包) SOP。
+description: "Antigravity / IDE native plugin engineering & release guide: 6-component standard, 12 pitfalls, Desktop/IDE adaptation, dual MCP registration, 5 lifecycle hooks, SSOT cascade (plugin.json -> README -> install -> config -> .tgz)."
 triggers:
   - 打造反重力插件
   - 反重力插件开发
@@ -27,6 +24,8 @@ allowed-tools:
   - openviking_find
   - openviking_read
 ---
+
+> **Original Scope / Triggers**: Google Antigravity 与 Antigravity IDE 原生插件标准工程工法、脚手架构建、编码规范、接入规范与全自动版本级联迭代指南。 涵盖官方六大构件标准、芒格逆向 12 大避坑铁律、反重力双端（Desktop vs IDE）自适应、双轨 MCP 注册、5 大生命周期 Hooks 工业级防爆、 以及单一真相源 (SSOT) 自动级联更新 (plugin.json ➔ README.md ➔ 端侧安装 ➔ config.json 注册表 ➔ .tgz 打包) SOP。
 
 # Google Antigravity 原生插件开发与工程工法指南 (Antigravity Plugin Crafting v2.0)
 
@@ -61,6 +60,7 @@ allowed-tools:
 | **死穴 17** | **工作区随地拉屎与凭据污染 (Workspace Pollution)** | 插件运行时在用户项目工作区根目录下创建 `.cache`、`state.json` 或 `debug.log`，污染用户 Git 状态，甚至意外将敏感 Key 推至公开仓库。 | **私有状态隔离飞地 (State Enclave)**：插件运行时数据绝对严禁写入用户工作区！所有状态、缓存与日志只能且必须保存在插件私有目录（`~/.gemini/config/plugins/<name>/data/`）或系统 `$TEMP` 中。 |
 | **死穴 18** | **伪隔离削足适履与因噎废食 (Procrustean Self-Check)** | 因插件自检缺失关键字段导致模型代偿性调用 Shell 翻找磁盘，就提议“切换到空目录”或“剥夺 Agent Shell 执行权限”。把系统设计的脆弱性转嫁为用户的运维成本，或把工业机器人砍断双腿防止跌倒。 | **环境正交性与数据闭环公理 (Orthogonal Invariant)**：插件自检必须在脏工作区、高特权环境下 100% 确定性跑通。不许要求空工作区，不许削弱任何系统执行特权，自检必须下沉为 1-step 纯 MCP 原子闭环。 |
 | **死穴 19** | **分发包空配置硬跑导致跨机 401 假死** | 分发包为保安全剥离了 `config.json`，但 `setup.py` 又不支持传参写入，远端新机解压安装后既无配置又无报错，发起工具请求因空 Token 全量报 401。 | **端侧动态注密与多级嗅探自愈**：`setup.py` 必须支持 `--token`/`--key` 显式写入；同时按序嗅探 环境变量 -> 本地快照 -> KeePass；VK 安装引导必须闭环指示凭据来源。 |
+| **死穴 20** | **跨机硬编码解释器路径或裸调 `python.exe`** | 将 2080Ti 的 `C:/Python311/python.exe` 直接同步至 3070（实际为 `Python312`），或在无全局 `PATH` 机器裸写 `python.exe`，导致 `PreToolUse` (`*`) 钩子全量 `exit status 1`，整机工具链瘫痪。 | **目标宿主动态路径渲染 + 干跑验真**：`setup.py` 必须以目标机 `sys.executable` 动态重写 `hooks.json` 与 `mcp_config.json`；跨机改完 `hooks.json` 后必须在目标机用测试载荷 `cmd /c` 干跑 `PreToolUse` 并核验 `ExitCode=0`。 |
 
 ---
 

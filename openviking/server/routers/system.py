@@ -237,6 +237,7 @@ async def system_status(
         result={
             "initialized": service._initialized,
             "user": ctx.user.user_id,
+            "shared_brain_mode": bool(getattr(ctx, "shared_brain", False)),
         },
     )
 

@@ -14,6 +14,7 @@ from openviking.service.knowledge_deficit import (
     classify_deficit_route,
     compute_query_similarity,
     extract_entity_and_category,
+    sanitize_blindspot_query,
 )
 from openviking.service.search_service import SearchService
 
@@ -108,3 +109,35 @@ async def test_search_service_captures_zero_hit_miss_fail_open(tmp_path: Path):
     items = ledger.list_deficits(status="observing")
     assert len(items) == 1
     assert items[0]["canonical_query"] == "华庭安防NVR密码规范"
+
+
+def test_sanitize_blindspot_query_strips_xml_and_discards_pure_wrappers(tmp_path: Path):
+    assert sanitize_blindspot_query(
+        "<USER_REQUEST> </USER_REQUEST> <ADDITIONAL_METADATA> The current local time is: 2026-11-27 </ADDITIONAL_METADATA>"
+    ) == ""
+    assert sanitize_blindspot_query(
+        'Comments on artifact URI: https://vk.tide.red/studio/compile?status=&q= (page title: "OpenViking")'
+    ) == ""
+    assert sanitize_blindspot_query("【OpenViking 核心记忆预取 · 命中 3 条】") == ""
+    assert sanitize_blindspot_query("<USER_REQUEST> /learn </USER_REQUEST> <ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>") == ""
+    assert (
+        sanitize_blindspot_query(
+            "<USER_REQUEST> 华庭安防NVR密码规范 </USER_REQUEST> <ADDITIONAL_METADATA> The current local time is: 2026-11-27 </ADDITIONAL_METADATA>"
+        )
+        == "华庭安防NVR密码规范"
+    )
+
+    ledger = BlindspotLedger(
+        db_path=tmp_path / "clean_deficits.db",
+        deliverables_dir=tmp_path / "wiki",
+        miss_threshold=3,
+    )
+    assert ledger.record_miss("<USER_REQUEST></USER_REQUEST><ADDITIONAL_METADATA>meta</ADDITIONAL_METADATA>") is None
+    assert ledger.record_miss("Comments on artifact URI: https://example.com/a") is None
+    assert ledger.record_miss("【OpenViking 核心记忆预取】") is None
+    rec = ledger.record_miss(
+        "<USER_REQUEST> 华庭安防NVR密码规范 </USER_REQUEST> <ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>"
+    )
+    assert rec is not None
+    assert rec["canonical_query"] == "华庭安防NVR密码规范"
+    assert len(ledger.list_deficits(status="all")) == 1

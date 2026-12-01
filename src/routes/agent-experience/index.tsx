@@ -39,6 +39,7 @@ import { ExperienceSetupGuide } from './-components/experience-setup-guide'
 import { fetchExperiences, searchExperiences } from './-lib/api'
 import {
   buildExperiencesUri,
+  extractExperienceOwner,
   formatTimestamp,
   isExperienceUpdatedSinceLastSeen,
   markExperiencesSeen,
@@ -307,6 +308,7 @@ export function AgentExperienceRoute() {
                     i18n.language,
                   )
                   const isUpdated = updatedUris.has(experience.uri)
+                  const owner = extractExperienceOwner(experience.uri)
 
                   return (
                     <TableRow
@@ -335,6 +337,14 @@ export function AgentExperienceRoute() {
                                   text={experience.name}
                                 />
                               </button>
+                              {owner && owner !== 'default' ? (
+                                <Badge
+                                  variant="secondary"
+                                  className="shrink-0 bg-sky-500/15 text-sky-600 dark:text-sky-400 font-mono text-xs"
+                                >
+                                  {owner}
+                                </Badge>
+                              ) : null}
                               {isUpdated ? (
                                 <Badge
                                   variant="secondary"
