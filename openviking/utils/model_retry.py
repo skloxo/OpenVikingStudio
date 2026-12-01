@@ -354,6 +354,29 @@ def _compute_delay(
     return delay
 
 
+def _retry_delay(
+    error: BaseException,
+    attempt: int,
+    *,
+    base_delay: float,
+    max_delay: float,
+    jitter: bool,
+) -> float:
+    """Pick the backoff to wait before the next attempt.
+
+    Rate-limit errors use the dedicated LLM backoff (5s -> 120s) instead of
+    the generic 0.5s -> 8s backoff so quota windows can recover.
+    """
+    if is_retryable_rate_limit_error(error):
+        return rate_limit_retry_delay(attempt + 1)
+    return _compute_delay(
+        attempt,
+        base_delay=base_delay,
+        max_delay=max_delay,
+        jitter=jitter,
+    )
+
+
 def retry_sync(
     func: Callable[[], T],
     *,
@@ -377,7 +400,8 @@ def retry_sync(
             if max_retries <= 0 or attempt >= max_retries or not is_retryable(e):
                 raise
 
-            delay = _compute_delay(
+            delay = _retry_delay(
+                e,
                 attempt,
                 base_delay=base_delay,
                 max_delay=max_delay,
@@ -419,7 +443,8 @@ async def retry_async(
             if max_retries <= 0 or attempt >= max_retries or not is_retryable(e):
                 raise
 
-            delay = _compute_delay(
+            delay = _retry_delay(
+                e,
                 attempt,
                 base_delay=base_delay,
                 max_delay=max_delay,
