@@ -125,21 +125,36 @@ def _entry_recorded_experience(entry: Dict[str, Any]) -> bool:
     return False
 
 
-def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
-    """脱水分析 transcript.jsonl，提取对账单、工具报错及自愈事实"""
-    if not transcript_path.exists():
+def _resolve_full_transcript(transcript_path: Path) -> Path:
+    shared_dir = PLUGIN_DIR / "shared"
+    if str(shared_dir) not in sys.path:
+        sys.path.insert(0, str(shared_dir))
+    try:
+        from antigravity_transcript import resolve_transcript_path
+        return resolve_transcript_path(transcript_path)
+    except Exception:
+        return transcript_path
+
+
+_IN_PROGRESS_STATUSES = {"PENDING", "QUEUED", "WAITING", "RUNNING", "GENERATING"}
+
+
+def analyze_transcript(transcript_path: Path, after_step: int = -1) -> Dict[str, Any]:
+    """脱水分析 transcript.jsonl（优先 transcript_full.jsonl），提取对账单、工具报错及游标进度"""
+    effective_path = _resolve_full_transcript(transcript_path)
+    if not effective_path.exists():
         return {"error": "transcript_not_found"}
 
     lines: List[Dict[str, Any]] = []
     try:
-        with open(transcript_path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(effective_path, "r", encoding="utf-8", errors="ignore") as f:
             for raw_line in f:
                 raw_line = raw_line.strip()
                 if raw_line:
                     try:
                         lines.append(json.loads(raw_line))
                     except Exception:
-                        continue
+                        break
     except Exception as e:
         return {"error": f"read_error: {e}"}
 
@@ -151,10 +166,34 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
     resolved_in_turn = False
     green_violations = []
     detected_cwd = ""
+    cursor_step = after_step
+    last_terminal_status = ""
 
-    for entry in lines:
+    for idx, entry in enumerate(lines):
         if not detected_cwd and isinstance(entry.get("cwd"), str) and entry["cwd"].strip():
             detected_cwd = entry["cwd"].strip()
+
+        step_index = entry.get("step_index")
+        index = step_index if isinstance(step_index, int) else idx
+        if index <= after_step:
+            continue
+
+        step_type = entry.get("type")
+        source = entry.get("source")
+        status = str(entry.get("status") or "")
+        is_turn_step = (
+            (step_type == "USER_INPUT" and source in ("USER_EXPLICIT", None, ""))
+            or step_type == "PLANNER_RESPONSE"
+        )
+        # 后台命令(RUNNING)或失败工具步骤不阻塞后续轮次采集游标
+        if not is_turn_step:
+            cursor_step = index
+            continue
+        if status in _IN_PROGRESS_STATUSES:
+            break
+        cursor_step = index
+        last_terminal_status = status
+
         content = str(entry.get("content") or "")
         # 1. 检查是否有对账单或显式调用了经验/记忆写入工具
         if "体外大脑对账单" in content or "Master Memory Ledger" in content or _entry_recorded_experience(entry):
@@ -163,7 +202,6 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
                 ledger_content = content
 
         # 2. 检查是否有执行报错
-        status = entry.get("status")
         if status in ("ERROR", "FAILED") or "Command exited with code 1" in content:
             had_error = True
             if len(error_summary) < 3:
@@ -172,9 +210,9 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
 
         # 3. 检查是否有 NO GREEN EVER 违规词 (脏记忆扫描)
         if re.search(r"#4ade80|Terminal Neon Green|荧光绿", content):
-            green_violations.append(entry.get("step_index", 0))
+            green_violations.append(index)
 
-    if had_error and lines and lines[-1].get("status") in ("DONE", "OK"):
+    if had_error and last_terminal_status in ("DONE", "OK"):
         resolved_in_turn = True
 
     return {
@@ -184,7 +222,7 @@ def analyze_transcript(transcript_path: Path) -> Dict[str, Any]:
         "error_summary": error_summary,
         "resolved_in_turn": resolved_in_turn,
         "green_violations_count": len(green_violations),
-        "last_step_index": lines[-1].get("step_index", 0) if lines else 0,
+        "last_step_index": cursor_step,
         "detected_cwd": detected_cwd,
     }
 
@@ -197,7 +235,11 @@ def main():
 
     transcript_path = Path(args.transcript).resolve()
     api, key = load_config()
-    result = analyze_transcript(transcript_path)
+    cache = load_cache()
+    cached_session = cache.get(str(transcript_path), {})
+    last_processed = cached_session.get("last_step_index", -1)
+
+    result = analyze_transcript(transcript_path, after_step=last_processed)
     if "error" in result:
         log(f"跳过处理: {result['error']} ({transcript_path})")
         return
@@ -206,10 +248,6 @@ def main():
     if not ws_state.get("capture_enabled", True):
         log(f"跳过处理: Workspace 已关闭 capture.enabled ({ws_state.get('workspace_root')})")
         return
-
-    cache = load_cache()
-    cached_session = cache.get(str(transcript_path), {})
-    last_processed = cached_session.get("last_step_index", -1)
 
     current_last_step = result["last_step_index"]
     if current_last_step <= last_processed:

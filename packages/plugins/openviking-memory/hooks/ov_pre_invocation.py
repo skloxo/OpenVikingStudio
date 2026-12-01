@@ -88,15 +88,29 @@ def is_hook_enabled_in_cloud(api: str, key: str, plugin_dir: Path) -> bool:
 def extract_hook_context():
     query = ""
     hook_cwd = ""
+    stdin_payload = {}
     try:
         if not sys.stdin.isatty():
             line = sys.stdin.readline()
             if line and line.strip():
                 data = json.loads(line.strip())
+                if isinstance(data, dict):
+                    stdin_payload = data
                 hook_cwd = str(
                     data.get("cwd") or data.get("workspacePath") or data.get("workspace_path") or ""
                 ).strip()
-                transcript_path = data.get("transcriptPath") or data.get("transcript_path")
+                raw_tp = data.get("transcriptPath") or data.get("transcript_path")
+                if raw_tp:
+                    shared_dir = Path(__file__).resolve().parent.parent / "shared"
+                    if str(shared_dir) not in sys.path:
+                        sys.path.insert(0, str(shared_dir))
+                    try:
+                        from antigravity_transcript import resolve_transcript_path
+                        transcript_path = str(resolve_transcript_path(raw_tp))
+                    except Exception:
+                        transcript_path = raw_tp
+                else:
+                    transcript_path = ""
                 if transcript_path and os.path.exists(transcript_path):
                     with open(transcript_path, "r", encoding="utf-8", errors="ignore") as f:
                         lines = f.readlines()
@@ -112,11 +126,13 @@ def extract_hook_context():
                                 pass
     except Exception:
         pass
-    return query, hook_cwd or os.environ.get("OPENVIKING_WORKSPACE", "") or os.getcwd()
+    if not query and isinstance(stdin_payload.get("lastUserInput"), str):
+        query = stdin_payload["lastUserInput"].strip()
+    return query, hook_cwd or os.environ.get("OPENVIKING_WORKSPACE", "") or os.getcwd(), stdin_payload
 
 
 def extract_query_from_stdin():
-    query, _ = extract_hook_context()
+    query, _, _ = extract_hook_context()
     return query
 
 
@@ -170,7 +186,7 @@ def main():
         emit_json({})
         return
 
-    query, hook_cwd = extract_hook_context()
+    query, hook_cwd, stdin_payload = extract_hook_context()
     ws_state = _resolve_workspace_state(plugin_dir, hook_cwd)
     if not ws_state.get("recall_enabled", True):
         emit_json({})
@@ -181,6 +197,15 @@ def main():
     if not target_query or len(target_query) < 2:
         emit_json({})
         return
+
+    try:
+        from antigravity_transcript import should_skip_pre_invocation_wakeup
+        tp = stdin_payload.get("transcriptPath") or stdin_payload.get("transcript_path")
+        if should_skip_pre_invocation_wakeup(stdin_payload, tp, target_query, clean_fn=clean_query):
+            emit_json({})
+            return
+    except Exception:
+        pass
 
     lowered = target_query.lower()
     if lowered in {"ok", "yes", "好", "好的", "收到", "继续", "同意"}:
