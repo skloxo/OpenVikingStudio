@@ -72,7 +72,7 @@ def _resolve_search_limit(limit: int, node_limit: Optional[int]) -> int:
     return node_limit if node_limit is not None else limit
 
 
-def _resolve_search_filter(
+def resolve_search_filter(
     request_filter: Optional[Dict[str, Any]],
     context_type: Optional[SearchContextTypeInput],
     since: Optional[str],
@@ -98,6 +98,9 @@ def _resolve_search_filter(
         return tag_filter
     except ValueError as exc:
         raise InvalidArgumentError(str(exc)) from exc
+
+
+_resolve_search_filter = resolve_search_filter
 
 
 def _resolve_uri_or_uris(uri: Union[str, List[str]], ctx: RequestContext) -> Union[str, List[str]]:
