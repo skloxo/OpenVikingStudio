@@ -220,7 +220,7 @@ def keepass_get(
     show_protected: bool = False,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """读取指定条目的详情。默认隐藏受保护属性，显式声明 show_protected=True 时方输出明文密码。"""
+    """读取指定条目的详情（默认包含全部自定义高级属性与 Tags）。显式声明 show_protected=True 时输出受保护属性明文。"""
     target = _get_target_db(db_path)
     cmd = ["show", target, entry_path]
     if show_protected:
@@ -228,6 +228,8 @@ def keepass_get(
     if attributes:
         for attr in attributes:
             cmd.extend(["-a", attr])
+    else:
+        cmd.append("--all")
 
     res = _run_cli(cmd)
     if not res["success"]:
@@ -254,9 +256,12 @@ def keepass_add(
     url: Optional[str] = None,
     notes: Optional[str] = None,
     generate_password_length: Optional[int] = None,
+    custom_attributes: Optional[Dict[str, str]] = None,
+    protect_custom: bool = True,
+    tags: Optional[List[str]] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """在数据库中新增凭据条目。自动递归创建缺失分组，并在写入前自动执行物理安全备份。"""
+    """在数据库中新增凭据条目，支持写入受保护高级属性与标签。自动递归创建缺失分组，写前自动物理安全备份。"""
     target = _get_target_db(db_path)
     backup = _auto_backup(target)
     _ensure_parent_group(target, entry_path)
@@ -292,7 +297,15 @@ def keepass_add(
         if notes:
             _run_cli(["edit", "-q", target, entry_path, "--notes", notes])
 
-        return {"status": "success", "entry": entry_path, "backup": backup}
+        extra_res: Dict[str, Any] = {}
+        if custom_attributes or tags is not None:
+            from kp_pykeepass import apply_custom_and_tags
+            extra_res = apply_custom_and_tags(
+                target, DEFAULT_MASTER_KEY, DEFAULT_KEY_FILE,
+                entry_path, custom_attributes, protect_custom, tags,
+            )
+
+        return {"status": "success", "entry": entry_path, "backup": backup, **extra_res}
     except Exception as e:
         return {"error": str(e), "backup": backup}
 
@@ -305,41 +318,80 @@ def keepass_edit(
     url: Optional[str] = None,
     notes: Optional[str] = None,
     title: Optional[str] = None,
+    custom_attributes: Optional[Dict[str, str]] = None,
+    protect_custom: bool = True,
+    tags: Optional[List[str]] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """更新已存在的凭据条目。写入前自动执行物理安全备份。"""
+    """更新已存在的凭据条目（含基础字段、受保护高级属性与标签）。写入前自动执行物理安全备份。"""
     target = _get_target_db(db_path)
     backup = _auto_backup(target)
 
-    cmd = ["edit", "-q", target, entry_path]
-    if username is not None:
-        cmd.extend(["-u", username])
-    if url is not None:
-        cmd.extend(["--url", url])
-    if notes is not None:
-        cmd.extend(["--notes", notes])
+    has_std = any(x is not None for x in (username, password, url, notes, title))
+    if has_std:
+        cmd = ["edit", "-q", target, entry_path]
+        if username is not None:
+            cmd.extend(["-u", username])
+        if url is not None:
+            cmd.extend(["--url", url])
+        if notes is not None:
+            cmd.extend(["--notes", notes])
+        if title is not None:
+            cmd.extend(["-t", title])
+
+        input_text = DEFAULT_MASTER_KEY + "\n"
+        if password is not None:
+            cmd.extend(["-p"])
+            input_text += password + "\n"
+
+        try:
+            proc = subprocess.Popen(
+                ["keepassxc-cli"] + cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            stdout, stderr = proc.communicate(input=input_text, timeout=15)
+            if proc.returncode != 0:
+                return {"error": stderr.strip(), "backup": backup}
+        except Exception as e:
+            return {"error": str(e), "backup": backup}
+
+    effective_path = entry_path
     if title is not None:
-        cmd.extend(["-t", title])
+        parts = entry_path.strip("/").split("/")
+        effective_path = ("/" + "/".join(parts[:-1] + [title])) if len(parts) > 1 else f"/{title}"
 
-    input_text = DEFAULT_MASTER_KEY + "\n"
-    if password is not None:
-        cmd.extend(["-p"])
-        input_text += password + "\n"
+    extra_res: Dict[str, Any] = {}
+    if custom_attributes or tags is not None:
+        try:
+            from kp_pykeepass import apply_custom_and_tags
+            extra_res = apply_custom_and_tags(
+                target, DEFAULT_MASTER_KEY, DEFAULT_KEY_FILE,
+                effective_path, custom_attributes, protect_custom, tags,
+            )
+        except Exception as e:
+            return {"error": str(e), "backup": backup}
 
+    return {"status": "success", "entry": effective_path, "backup": backup, **extra_res}
+
+
+@mcp.tool()
+def keepass_move(
+    entry_path: str,
+    target_group: str,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """将条目移动到目标分组（缺失分组时自动递归创建）。移动前强制执行物理安全备份。"""
+    target = _get_target_db(db_path)
+    backup = _auto_backup(target)
     try:
-        proc = subprocess.Popen(
-            ["keepassxc-cli"] + cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        stdout, stderr = proc.communicate(input=input_text, timeout=15)
-        if proc.returncode != 0:
-            return {"error": stderr.strip(), "backup": backup}
-        return {"status": "success", "entry": entry_path, "backup": backup}
+        from kp_pykeepass import move_entry_to_group
+        new_path = move_entry_to_group(target, DEFAULT_MASTER_KEY, DEFAULT_KEY_FILE, entry_path, target_group)
+        return {"status": "moved", "old_entry": entry_path, "new_entry": new_path, "backup": backup}
     except Exception as e:
         return {"error": str(e), "backup": backup}
 

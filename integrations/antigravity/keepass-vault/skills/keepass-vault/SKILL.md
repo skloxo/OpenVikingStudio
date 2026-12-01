@@ -51,13 +51,32 @@ flowchart TD
 | :--- | :--- | :--- |
 | **状态巡检** | `keepass_status` | 检查本地数据库路径、连通性及主密钥配置状态 |
 | **检索查询** | `keepass_search` | `query`: 模糊或精确搜索条目，获取 entry_path 清单 |
-| **凭据读取** | `keepass_get` | `entry_path`: 读取条目属性；`show_protected=True` 提取密码 |
-| **安全写入** | `keepass_add` | `entry_path`, `username`, `password`, `url`, `notes` (强制高熵) |
-| **凭据更新** | `keepass_edit` | `entry_path`, 更新指定字段，自动写前备份 |
+| **凭据读取** | `keepass_get` | `entry_path`: 默认带 `--all` 读取全部高级属性与 Tags；`show_protected=True` 提取受保护明文 |
+| **安全写入** | `keepass_add` | `entry_path`, `username`, `password`, `url`, `notes`, `custom_attributes`, `tags` |
+| **凭据更新** | `keepass_edit` | `entry_path`, 更新基础字段、受保护高级属性 (`api_key` 等) 与 `tags` |
+| **分组迁移** | `keepass_move` | `entry_path`, `target_group`: 移动条目至目标分组（自动递归建组） |
 | **安全删除** | `keepass_rm` | `entry_path`, 物理删除条目，高危二次确认 |
 | **分组遍历** | `keepass_list_tree` | `group="/"`, `recursive=True` 遍历分组结构 |
 | **安全体检** | `keepass_analyze` | 审计弱密码、重复口令与密码过期状态 |
 | **附件导出** | `keepass_export_attachment` | 导出 SSH 私钥、PEM 证书或配置文件至本地隔离目录 |
+
+### 目录分层、字段专责与高级属性约定
+* **顶级 5 分组架构**：`/个人/`（多账号服务建二级目录如 `/个人/ur.io/`）、`/工作/`、`/基础设施/`（VPS/面板/域名/AI节点）、`/金融与证件/`、`/KeePassXC-Browser Passwords/`（废弃入 `/回收站/`），严禁将大量新条目直接堆入根目录 `/`。
+* **正交标签 (`Tags`)**：按凭据类型（`api`、`ssh`、`vps`、`家宽`、`2fa`）与角色（`主号`、`小号`、`生产`）打标，便于跨目录过滤。
+* `Password` **只放登录密码**，绝不混放 API Key；迁移旧条目时若原 `Password` 误存 API Key 或与 `api_key` 重复，必须显式清空；
+* API Key / Token / Auth Code / TOTP 统一存入受保护高级属性（`api_key`、`api_secret`、`auth_code`、`totp_secret`、`api_base`）；
+* `Notes` 只放非敏感说明（角色、额度、登录方式），严禁裸贴明文密钥；
+* 同服务多账号必须采用统一命名模板（如 `[序号]-[主号/小号]-[标识]`），完工后必须全组只读审计 `Password` 净度与标题一致性。
+
+### 全库裸露密钥、废弃核验与多账号合集审计定式
+* **禁止窄前缀盲区**：审计 `Password` 误放或 `Notes` 明文裸露时，严禁只匹配 `sk-`/`urn_` 等少数固定前缀；必须结合通用前缀正则（`\b[a-zA-Z0-9]{2,8}[_-][A-Za-z0-9_-]{18,}\b`，剔除 URL 后）与多账号启发式（单条目含 ≥3 个邮箱或 ≥2 个长随机串）做全库兜底扫描。
+* **存量疑似废弃先实测再求证**：判定本地服务或重复条目“是否已废弃/可进回收站”前，必须先做端口监听探测、HTTP 标题抓取或密码字段比对实证，严禁盲猜删除。
+* **防冒号误切与多账号防丢拆分**：严禁以文本按冒号 `:` 粗暴切分 `Notes` 生成自定义属性；整理含多账号/多密钥的旧条目时，严禁提取首条写入 `api_key` 后直接覆盖清空原 `Notes`，必须先按 `[序号]-[主号/小号]-[标识]` 拆分为独立条目（或 `api_key_2` / `recovery_codes`）落盘后再将旧条目移入 `/回收站/`。
+
+### 批量整理前后双快照零丢失对账 SOP
+* **全库指纹比对**：批量整理前后使用 `keepassxc-cli export -f xml`（输出至内存，不落盘明文 XML）或 `pykeepass` 对比 `.bak` 快照与当前活跃库，核对所有 16+ 位密钥指纹与邮箱地址是否 100% 留存（排除明确移入 `/回收站/` 的条目）；
+* **畸形属性巡检**：扫描活跃条目的自定义属性键名，拦截含空格、中英文冒号（`:`/`：`）、`/` 或长度 `> 25` 的异常属性（排除已知合法业务模板），还原至 `Notes` 或标准蛇形属性；
+* **GUI 并发写盘防覆盖提示**：对 `.kdbx` 执行批量迁移或拆分写盘后，必须在结案回复中明确提醒用户：若本机正打开着 KeePassXC 客户端，请先点击 **`数据库 -> 重新加载数据库`**（严禁在旧窗口直接按 `Ctrl+S` 覆盖）。
 
 ---
 

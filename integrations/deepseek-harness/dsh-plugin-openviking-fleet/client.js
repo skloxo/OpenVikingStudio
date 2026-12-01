@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     const { useState } = React;
 
     const PLUGIN_ID = 'dsh-plugin-openviking-fleet';
-    const CLIENT_VERSION = '1.0.5';
+    const CLIENT_VERSION = '1.0.6';
     const PLUGIN_NAME = 'OpenViking Fleet Mesh';
     const SHORT_NAME = 'fleet-mesh';
     const STORAGE_KEY = `dsh_plugin_${SHORT_NAME.replace(/-/g, '_')}_config`;
@@ -20,9 +20,9 @@ window.__ModuleLoader__.load({
     // 动态插值数据源 (离线兜底 SSOT)
     const TOOL_CATEGORIES = [{"cat": "卫星集群网络与节点同频 (Fleet & Mesh)", "tools": ["openviking_fleet_check", "openviking_fleet_sync"]}];
     const SKILLS = [{"name": "satellite-fleet-ops", "desc": "OpenViking 卫星集群拓扑协同与同频运维专用技能。涵盖多节点体检巡检、健康对齐、版本漂移侦测与一键同频分发 SOP。"}];
-    const HOOKS = [];
+    const HOOKS = [{"name": "集群节点心跳同频探针", "desc": "侦测到跨物理机节点离线超时或新节点上线时，触发同频校验与拓扑自愈", "event": "before_node_probe"}];
     const RULES = [];
-    const README_CONTENT = "# OpenViking 集群同频治理插件 (fleet-mesh)\n\n[![Version](https://img.shields.io/badge/version-1.0.2-cyan.svg)](https://vk.tide.red)\n[![Platform](https://img.shields.io/badge/platform-Google%20Antigravity-blue.svg)](https://antigravity.google)\n\n专为 **OpenViking 多节点算力集群** 打造的集群同频与拓扑治理插件。面向卫星工位机与算力中枢，提供节点巡检、配置同频与跨机同步运维能力。\n\n---\n\n## 🌟 核心特性 (v1.0.2)\n\n1. **卫星拓扑巡检**：\n   - 跨节点网络延迟与健康状态探针探测；\n2. **集群一键同频**：\n   - 配置快照同步与版本基线一致性保障；\n3. **安全穿透互联**：\n   - 内网穿透与安全白名单拓扑管理。\n\n---\n\n## 🚀 极速开箱安装 (One-Line Quickstart)\n\n### 方式一：Windows PowerShell (一键全自动开箱)\n```powershell\npowershell -ExecutionPolicy Bypass -Command \"iwr -Uri 'https://vk.tide.red/studio/fleet-mesh.tgz' -OutFile '$env:TEMP\\fleet.tgz'; New-Item -ItemType Directory -Force -Path \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\\" | Out-Null; tar -xzf '$env:TEMP\\fleet.tgz' -C \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\\"; python \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\setup.py\\\" install\"\n```\n\n### 方式二：Linux / WSL2 (一键全自动开箱)\n```bash\ncurl -fsSL https://vk.tide.red/studio/fleet-mesh.tgz -o /tmp/fleet.tgz && \\\nmkdir -p ~/.gemini/config/plugins/fleet-mesh && \\\ntar -xzf /tmp/fleet.tgz -C ~/.gemini/config/plugins/fleet-mesh && \\\npython3 ~/.gemini/config/plugins/fleet-mesh/setup.py install\n```\n";
+    const README_CONTENT = "# OpenViking 集群同频治理插件 (fleet-mesh)\n\n专为 **OpenViking 多节点算力集群** 打造的独立自内聚集群巡检与拓扑同频插件。面向卫星工位机（如 RTX 3070 / MacBook）与算力中枢（2080Ti / 云端网关），提供节点连通巡检、版本漂移侦测与动态身份对齐能力。\n\n---\n\n## 核心特性\n\n1. **多节点网络自适应 (`127.0.0.1:1933` ➔ `https://vk.tide.red`)**：\n   - 优先探测本机环回中枢健康度，离线时自动切换至环境变量或 `https://vk.tide.red`；\n   - 自动依据宿主主机名推导 `antigravity@{hostname}` 节点标识，消除跨机身份碰撞。\n2. **纯自内聚 Stdio 驱动 (`server.py`)**：\n   - 零外部工作区桌面路径硬编码，精准托管 `openviking_fleet_check` 与 `openviking_fleet_sync` 两项工具；\n   - 自动清洗全局 `mcp_config.json` 中历史残留的 `fleet` / `openviking-fleet` 幽灵别名。\n3. **对称生命周期管理**：\n   - 支持 `--install`、`--inspect` 巡检与 `--uninstall` 清理卸载，凭证文件以 `0600` 权限独立落盘。\n\n---\n\n## 快速安装\n\n### Windows PowerShell\n```powershell\npowershell -ExecutionPolicy Bypass -Command \"iwr -Uri 'https://vk.tide.red/studio/fleet-mesh.tgz' -OutFile '$env:TEMP\\fleet.tgz'; New-Item -ItemType Directory -Force -Path \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\\" | Out-Null; tar -xzf '$env:TEMP\\fleet.tgz' -C \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\\"; python \\\"$env:USERPROFILE\\.gemini\\config\\plugins\\fleet-mesh\\setup.py\\\" --install\"\n```\n\n### Linux / WSL2\n```bash\ncurl -fsSL https://vk.tide.red/studio/fleet-mesh.tgz -o /tmp/fleet.tgz && \\\nmkdir -p ~/.gemini/config/plugins/fleet-mesh && \\\ntar -xzf /tmp/fleet.tgz -C ~/.gemini/config/plugins/fleet-mesh && \\\npython3 ~/.gemini/config/plugins/fleet-mesh/setup.py --install\n```\n";
 
     const totalToolsCount = TOOL_CATEGORIES.reduce((acc, c) => acc + (c.tools ? c.tools.length : 0), 0);
 

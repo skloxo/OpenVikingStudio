@@ -199,6 +199,7 @@ def install_plugin(
         "mcp_config.json",
         "hooks.json",
         "server.py",
+        "kp_pykeepass.py",
         "setup.py",
         "README.md",
         "assets",
