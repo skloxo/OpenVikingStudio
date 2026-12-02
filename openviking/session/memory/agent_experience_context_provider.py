@@ -33,8 +33,8 @@ logger = get_logger(__name__)
 
 EXPERIENCE_MEMORY_TYPE = "experiences"
 SEARCH_TOP_K = 5
-SOURCE_TRAJ_TOP_K = 3  # only attach source_trajectories for the top-3 candidates
-MAX_SOURCE_TRAJS = 3  # max trajectories to load per experience
+SOURCE_TRAJ_TOP_K = 2  # attach compact source_trajectories for the top-2 candidates
+MAX_SOURCE_TRAJS = 2  # max trajectories to load per experience
 # Hide storage bookkeeping only in read-only grounding sent to the model.
 _SOURCE_TRAJECTORY_HIDDEN_FIELDS = frozenset(
     {"backlinks", "source_archive_uri", "last_update_trace_id", "version"}
@@ -96,6 +96,7 @@ The system handles create vs update automatically:
 
 - **One experience per distinct user intent.** If a trajectory covers N different user goals (e.g., cancel + modify + add baggage), output N separate entries — never merge them into one.
 - **Split over merge.** When in doubt whether two patterns belong together, split them. Only merge with an existing experience when it covers the EXACT same user intent and tool sequence.
+- **Evidence-grounded claims.** Use only evidence summarized in the trajectory and candidate experiences; preserve conditions, exceptions, and anti-patterns rather than over-generalizing from a single rollout.
 - **Consistent naming language.** All `experience_name` values in one output must use the same language.
 - **Do NOT use `delete_ids`** for experience operations — use `supersedes` instead.
 - Follow field descriptions in the schema.
@@ -187,12 +188,29 @@ All memory content must be written in {output_language}.
         viking_fs = self._viking_fs
 
         experience_dir = self._render_experience_dir(ctx)
+        search_dirs = [experience_dir] if experience_dir else []
+        if getattr(ctx, "shared_brain", False) and viking_fs is not None:
+            try:
+                from openviking.service.session_shared_brain import list_shared_user_ids
+
+                registry = self._get_registry()
+                schema = registry.get(EXPERIENCE_MEMORY_TYPE)
+                if schema and schema.directory:
+                    user_ids = await list_shared_user_ids(viking_fs, ctx)
+                    shared_dirs = [
+                        TemplateUtils.render(schema.directory, {"user_space": uid})
+                        for uid in user_ids
+                    ]
+                    if shared_dirs:
+                        search_dirs = list(dict.fromkeys(shared_dirs))
+            except Exception:
+                pass
 
         candidate_uris: List[str] = []
-        if experience_dir and viking_fs:
+        if search_dirs and viking_fs:
             candidate_uris = await self.search_files(
                 query=self.trajectory_summary[:500] or "experience",
-                search_uris=[experience_dir],
+                search_uris=search_dirs,
                 limit=SEARCH_TOP_K,
             )
 

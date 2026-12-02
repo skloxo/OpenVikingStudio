@@ -130,6 +130,20 @@ class PatchMergeContextProvider(SessionExtractContextProvider):
 
     def instruction(self) -> str:
         output_language = self._output_language
+        if self.memory_type == "experiences":
+            return f"""Merge new experience proposals with historical experiences using their content and evidence.
+
+All memory content must be written in {output_language}.
+
+Choose only necessary operations:
+- Update: improve an existing experience with compatible applicability, keeping its experience_name.
+- Create: add a distinct method not already covered; consolidate equivalent new proposals.
+- Replace: fully replace a narrower experience under a different name; put the old URI in delete_ids.
+- No change: output no operation when the existing experience remains valid and the proposal adds no useful guidance.
+
+Merge only the same problem with compatible applicability and core method, not merely shared tools or keywords. Preserve valid branches, dependencies, exceptions, and counterexamples; leave unrelated memories unchanged.
+Reconcile conflicting actions using supported applicability or precedence; do not invent either. Correct unsupported claims from a single rollout rather than copying them forward.
+Do not call tools. Output JSON only."""
         return f"""You are a memory patch merge agent.
 
 You are given original memory files and structured memory-file field diffs. Merge them by producing final memory operations that follow the provided JSON schema.

@@ -434,3 +434,17 @@ def test_patch_merge_context_provider_ignores_before_file_language(monkeypatch):
     )
 
     assert provider.get_output_language() == "en"
+
+
+def test_patch_merge_context_provider_uses_evidence_gated_instruction_for_experiences():
+    provider = PatchMergeContextProvider(
+        memory_type="experiences",
+        required_file_uris=[],
+        patches=[],
+        output_language="zh-CN",
+    )
+    instr = provider.instruction()
+    assert "Update:" in instr
+    assert "Replace:" in instr
+    assert "counterexamples" in instr
+    assert "zh-CN" in instr
