@@ -19,12 +19,12 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-import sqlite3
-import threading
 import time
 from typing import Any, Dict, List, Optional
 import uuid
 from pydantic import BaseModel, Field
+
+from openviking.storage.sqlite_base import SQLiteStoreBase
 
 logger = logging.getLogger("openviking.storage.agent_principal_store")
 
@@ -68,43 +68,15 @@ class AgentPrincipal(BaseModel):
     deleted_at: float = Field(0.0, description="Timestamp of soft deletion")
 
 
-class AgentPrincipalStore:
+class AgentPrincipalStore(SQLiteStoreBase):
     """Thread-safe SQLite persistent store for tenant-scoped Agent Principals."""
 
-    _instance: Optional[AgentPrincipalStore] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path] = None) -> None:
-        if db_path is not None:
-            self._db_path = db_path
-        else:
-            self._db_path = Path.home() / ".openviking" / "data" / "agent_principals.db"
-
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._db_lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path] = None) -> AgentPrincipalStore:
-        """Double-checked locking singleton accessor."""
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    @classmethod
-    def reset_instance(cls) -> None:
-        """Reset singleton instance (for test isolation)."""
-        with cls._lock:
-            cls._instance = None
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path="agent_principals.db",
+            timeout=10.0,
+        )
 
     def _init_db(self) -> None:
         """Initialize SQLite table, migrate schema if needed."""

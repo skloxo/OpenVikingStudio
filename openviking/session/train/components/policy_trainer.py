@@ -615,8 +615,11 @@ class _BufferedRolloutTrainingChunk:
     gradients: list[SemanticGradient]
 
 
-_streaming_policy_trainer_registry: dict[Hashable, StreamingPolicyTrainer] = {}
-_streaming_policy_trainer_registry_lock = threading.RLock()
+from openviking.utils.singleton_registry import KeyedSingletonRegistry
+
+_streaming_policy_trainer_registry: KeyedSingletonRegistry[Hashable, StreamingPolicyTrainer] = (
+    KeyedSingletonRegistry()
+)
 
 
 async def get_streaming_policy_trainer(
@@ -632,11 +635,9 @@ async def get_streaming_policy_trainer(
 ) -> StreamingPolicyTrainer:
     """Get or create the process-global streaming trainer for one policy key."""
 
-    with _streaming_policy_trainer_registry_lock:
-        existing = _streaming_policy_trainer_registry.get(key)
-        if existing is not None:
-            return existing
-        trainer = StreamingPolicyTrainer(
+    return _streaming_policy_trainer_registry.get_or_create(
+        key,
+        lambda: StreamingPolicyTrainer(
             policy_set=policy_set,
             rollout_analyzer=rollout_analyzer,
             gradient_estimator=gradient_estimator,
@@ -644,9 +645,8 @@ async def get_streaming_policy_trainer(
             policy_updater=policy_updater,
             context=context,
             config=config or StreamingPolicyTrainerConfig(),
-        )
-        _streaming_policy_trainer_registry[key] = trainer
-        return trainer
+        ),
+    )
 
 
 def make_streaming_policy_trainer_key(

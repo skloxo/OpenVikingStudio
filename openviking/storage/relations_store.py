@@ -13,13 +13,13 @@
 
 from __future__ import annotations
 
-import sqlite3
-import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
+
+from openviking.storage.sqlite_base import SQLiteStoreBase
 
 
 class RelationItem(BaseModel):
@@ -32,45 +32,15 @@ class RelationItem(BaseModel):
     created_at: float = Field(default_factory=time.time)
 
 
-class RelationStore:
+class RelationStore(SQLiteStoreBase):
     """线程安全的 Viking URI 实体关系 SQLite 存储。单例模式。"""
 
-    _instance: Optional[RelationStore] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path] = None):
-        if db_path is None:
-            db_dir = Path.home() / ".openviking" / "data" / "viking" / "default"
-            db_dir.mkdir(parents=True, exist_ok=True)
-            db_path = db_dir / "relations.db"
-        else:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-
-        self._db_path = db_path
-        self._db_lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path] = None) -> RelationStore:
-        """双检锁单例获取。"""
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    @classmethod
-    def reset_instance(cls) -> None:
-        """重置单例（用于单元测试隔离）。"""
-        with cls._lock:
-            cls._instance = None
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path=Path("viking") / "default" / "relations.db",
+            timeout=10.0,
+        )
 
     def _init_db(self) -> None:
         with self._db_lock, self._get_connection() as conn:

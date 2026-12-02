@@ -11,14 +11,14 @@
 from __future__ import annotations
 
 import json
-import sqlite3
-import threading
 import time
 import uuid
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
+
+from openviking.storage.sqlite_base import SQLiteStoreBase
 
 
 class IngestionStatus(str, Enum):
@@ -45,42 +45,19 @@ class IngestionRecord(BaseModel):
     updated_at: float = Field(default_factory=time.time)
 
 
-class SkillIngestionStore:
+class SkillIngestionStore(SQLiteStoreBase):
     """技能准入收件箱暂存存储 (SQLite + WAL)."""
 
-    _instance: Optional[SkillIngestionStore] = None
-    _singleton_lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path] = None):
-        if db_path is None:
-            db_dir = Path.home() / ".openviking" / "data" / "viking" / "default"
-            db_dir.mkdir(parents=True, exist_ok=True)
-            db_path = db_dir / "skill_ingestion_inbox.db"
-        else:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-
-        self._db_path = db_path
-        self._lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path] = None) -> SkillIngestionStore:
-        """双检锁单例。"""
-        if cls._instance is None:
-            with cls._singleton_lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path=Path("viking") / "default" / "skill_ingestion_inbox.db",
+            timeout=10.0,
+        )
+        self._lock = self._db_lock
 
     def _init_db(self) -> None:
-        with self._lock, self._get_connection() as conn:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
+        with self._db_lock, self._connection() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS skill_ingestion_inbox (
                     receipt_id TEXT PRIMARY KEY,

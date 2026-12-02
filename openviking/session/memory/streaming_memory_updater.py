@@ -2140,8 +2140,11 @@ def _first_uri(uris: list[str] | None) -> str | None:
     return uris[0] if uris else None
 
 
-_streaming_memory_updater_registry: dict[Hashable, StreamingMemoryUpdater] = {}
-_streaming_memory_updater_registry_lock = threading.RLock()
+from openviking.utils.singleton_registry import KeyedSingletonRegistry
+
+_streaming_memory_updater_registry: KeyedSingletonRegistry[Hashable, StreamingMemoryUpdater] = (
+    KeyedSingletonRegistry()
+)
 
 
 async def get_streaming_memory_updater(
@@ -2153,23 +2156,23 @@ async def get_streaming_memory_updater(
 ) -> StreamingMemoryUpdater:
     """Get or create the process-global streaming updater for one user key."""
 
-    with _streaming_memory_updater_registry_lock:
-        existing = _streaming_memory_updater_registry.get(key)
-        if existing is not None:
-            # Redo recovery can create the process-global updater before the
-            # service compressor is available, using ``vikingdb=None``.  Do
-            # not let that degraded first caller permanently disable
-            # vectorization for later normal commits with the same user key.
-            if vikingdb is not None and existing.vikingdb is not vikingdb:
-                existing.vikingdb = vikingdb
-            return existing
-        updater = StreamingMemoryUpdater(
+    def _on_existing(existing: StreamingMemoryUpdater) -> None:
+        # Redo recovery can create the process-global updater before the
+        # service compressor is available, using ``vikingdb=None``.  Do
+        # not let that degraded first caller permanently disable
+        # vectorization for later normal commits with the same user key.
+        if vikingdb is not None and existing.vikingdb is not vikingdb:
+            existing.vikingdb = vikingdb
+
+    return _streaming_memory_updater_registry.get_or_create(
+        key,
+        lambda: StreamingMemoryUpdater(
             registry=registry,
             vikingdb=vikingdb,
             config=config or StreamingMemoryUpdaterConfig(),
-        )
-        _streaming_memory_updater_registry[key] = updater
-        return updater
+        ),
+        on_existing=_on_existing,
+    )
 
 
 def make_streaming_memory_updater_key(*, request_context: Any) -> StreamingMemoryUpdaterKey:

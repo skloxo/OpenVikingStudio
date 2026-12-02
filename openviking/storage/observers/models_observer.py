@@ -16,11 +16,19 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from openviking.storage.observers.base_observer import BaseObserver
+from openviking.storage.sqlite_base import resolve_openviking_data_dir
 from openviking_cli.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-_DEFAULT_USAGE_FILE = Path(os.path.expanduser("~/.openviking/models_token_usage.json"))
+
+def _resolve_usage_file() -> Path:
+    """Resolve persistent model usage file path from env or OVConfig data dir."""
+    env_path = os.environ.get("OPENVIKING_MODELS_USAGE_FILE", "").strip()
+    if env_path:
+        return Path(env_path).expanduser()
+    return resolve_openviking_data_dir("models_token_usage.json")
+
 
 # Monotonic clock snapshot cache (SSOT) to eliminate repeated disk and SQLite queries
 _CACHE_TTL = float(os.getenv("OPENVIKING_OBSERVER_CACHE_TTL", "5.0"))
@@ -29,11 +37,12 @@ _CACHE_LOCK = threading.Lock()
 
 
 def _read_persistent_usage() -> Dict[str, Any]:
-    """Read persistent token usage from ~/.openviking/models_token_usage.json."""
-    if not _DEFAULT_USAGE_FILE.is_file():
+    """Read persistent token usage from configured data directory."""
+    usage_file = _resolve_usage_file()
+    if not usage_file.is_file():
         return {}
     try:
-        with open(_DEFAULT_USAGE_FILE, "r", encoding="utf-8") as f:
+        with open(usage_file, "r", encoding="utf-8") as f:
             data = json.load(f)
             return data if isinstance(data, dict) else {}
     except Exception as e:
@@ -81,25 +90,44 @@ class ModelsObserver(BaseObserver):
             model = getattr(instance.config, "model", None)
         return str(model or default_name)
 
+    def _configured_model_fallback(self, section: str) -> str:
+        """Resolve fallback model name from initialized OVConfig without hardcoded defaults."""
+        try:
+            from openviking_cli.utils.config.open_viking_config_singleton import (
+                OpenVikingConfigSingleton,
+            )
+
+            cfg = OpenVikingConfigSingleton._instance
+            if cfg is not None:
+                sec = getattr(cfg, section, None)
+                if sec is not None:
+                    dense = getattr(sec, "dense", None)
+                    model = getattr(dense, "model", None) if dense is not None else getattr(sec, "model", None)
+                    if model:
+                        return str(model)
+        except Exception:
+            pass
+        return "unknown"
+
     def _get_active_identities(self) -> Dict[str, Tuple[str, str]]:
         """Return dict of category -> (model_name, provider) for configured active models."""
         active: Dict[str, Tuple[str, str]] = {}
         if self._vlm_instance:
-            m = self._get_model_name(self._vlm_instance, "mux-flash")
+            m = self._get_model_name(self._vlm_instance, self._configured_model_fallback("vlm"))
             p = getattr(self._vlm_instance, "provider", None) or "openai"
             active["VLM"] = (m, p)
         if self._embedding_instance:
-            m = self._get_model_name(self._embedding_instance, "qwen3-vl-emb")
+            m = self._get_model_name(self._embedding_instance, self._configured_model_fallback("embedding"))
             p = getattr(self._embedding_instance, "provider", None) or "openai"
             active["Embedding"] = (m, p)
         if self._rerank_instance:
-            m = self._get_model_name(self._rerank_instance, "qwen3-vl-rer")
+            m = self._get_model_name(self._rerank_instance, self._configured_model_fallback("rerank"))
             p = getattr(self._rerank_instance, "provider", None) or "openai"
             active["Rerank"] = (m, p)
         if self._compressor_instance is not None:
             m = self._get_model_name(
                 self._compressor_instance,
-                "microsoft/llmlingua-2-xlm-roberta-large-meetingbank",
+                self._configured_model_fallback("compressor"),
             )
             p = getattr(self._compressor_instance, "provider", None) or "local"
             active["Compressor"] = (m, p)
@@ -216,15 +244,7 @@ class ModelsObserver(BaseObserver):
         if domain not in active_map:
             return False
         act_model, _ = active_map[domain]
-        act_lower = act_model.strip().lower()
-        nl = model_name.strip().lower()
-        if nl == act_lower:
-            return True
-        if domain == "Rerank" and act_lower in ("qwen3-vl-rer", "qwen3-vl-reranker") and nl in ("qwen3-vl-rer", "qwen3-vl-reranker"):
-            return True
-        if domain == "Compressor" and ("llmlingua-2" in act_lower and "llmlingua-2" in nl):
-            return True
-        return False
+        return model_name.strip().lower() == act_model.strip().lower()
 
     @classmethod
     def invalidate_cache(cls, signature: Optional[Tuple[Tuple[str, Tuple[str, str]], ...]] = None) -> None:

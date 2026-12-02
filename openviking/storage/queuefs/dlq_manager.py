@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import sqlite3
-import threading
 import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
+
+from openviking.storage.sqlite_base import SQLiteStoreBase
 
 logger = logging.getLogger("openviking.storage.queuefs.dlq_manager")
 
@@ -45,35 +44,17 @@ class DeadLetterRecord(BaseModel):
         return self.model_dump()
 
 
-class DLQManager:
+class DLQManager(SQLiteStoreBase):
     """Thread-safe SQLite persistent manager for QueueFS Dead Letter Queue."""
 
-    _instance: Optional[DLQManager] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[str] = None) -> None:
-        if db_path is None:
-            data_dir = os.path.expanduser("~/.openviking/data")
-            os.makedirs(data_dir, exist_ok=True)
-            db_path = os.path.join(data_dir, "queue_dead_letters.db")
-        self.db_path = db_path
-        self._rw_lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[str] = None) -> DLQManager:
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode = WAL;")
-        conn.execute("PRAGMA synchronous = NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path="queue_dead_letters.db",
+            timeout=15.0,
+        )
+        self.db_path = str(self._db_path)
+        self._rw_lock = self._db_lock
 
     def _init_db(self) -> None:
         with self._get_connection() as conn:

@@ -14,7 +14,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Optional
 
-_DEFAULT_RETRIEVAL_STATS_FILE = Path(os.path.expanduser("~/.openviking/retrieval_stats.json"))
+from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
+
+def _resolve_retrieval_stats_file() -> Path:
+    """Resolve persistent retrieval stats file path from env or OVConfig data dir."""
+    env_path = os.environ.get("OPENVIKING_RETRIEVAL_STATS_FILE", "").strip()
+    if env_path:
+        return Path(env_path).expanduser()
+    return resolve_openviking_data_dir("retrieval_stats.json")
 
 
 @dataclass
@@ -86,7 +94,7 @@ class RetrievalStatsCollector:
     def __init__(self, persistence_file: Optional[Path] = None, auto_load: bool = False) -> None:
         self._lock = threading.Lock()
         self._stats = RetrievalStats()
-        self._persistence_file = persistence_file or _DEFAULT_RETRIEVAL_STATS_FILE
+        self._persistence_file = persistence_file or _resolve_retrieval_stats_file()
         if auto_load:
             self.load_from_disk()
 
