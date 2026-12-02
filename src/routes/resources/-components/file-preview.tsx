@@ -31,6 +31,7 @@ import {
 import { JsonlPreview } from './file-preview/jsonl-preview'
 import { DirectoryPreviewView } from './file-preview/directory-preview'
 import { ImageViewer } from './file-preview/image-viewer'
+import { VideoViewer } from './file-preview/video-viewer'
 import { CodeViewer } from './file-preview/code-viewer'
 import { JsonViewer } from './file-preview/json-viewer'
 
@@ -149,6 +150,7 @@ export function FilePreview({
       setEditing(false)
     } catch (err) {
       console.error('Save failed:', err)
+      void import('#/lib/error-toast').then(({ showErrorToast }) => showErrorToast(err))
     } finally {
       setSaving(false)
     }
@@ -305,7 +307,11 @@ export function FilePreview({
               <ImageViewer file={file} fileType={preview?.fileType} />
             ) : null}
 
-            {previewLoading && preview?.fileType !== 'image' ? (
+            {preview?.fileType === 'video' ? (
+              <VideoViewer file={file} fileType={preview?.fileType} />
+            ) : null}
+
+            {previewLoading && preview?.fileType !== 'image' && preview?.fileType !== 'video' ? (
               <div className="text-sm text-muted-foreground">
                 {t('filePreview.loadingContent')}
               </div>
@@ -315,6 +321,7 @@ export function FilePreview({
             preview &&
             !file.isDir &&
             preview.fileType !== 'image' &&
+            preview.fileType !== 'video' &&
             !hasPreviewContent ? (
               <div className="space-y-3 text-sm text-muted-foreground">
                 <div>
@@ -413,6 +420,7 @@ export function FilePreview({
             {!previewLoading &&
             preview &&
             preview.fileType !== 'image' &&
+            preview.fileType !== 'video' &&
             preview.fileType !== 'markdown' &&
             preview.fileType !== 'jsonl' &&
             preview.fileType !== 'code' &&

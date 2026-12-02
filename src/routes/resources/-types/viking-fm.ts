@@ -1,6 +1,7 @@
 export type VikingFileType =
   | 'directory'
   | 'image'
+  | 'video'
   | 'markdown'
   | 'jsonl'
   | 'code'

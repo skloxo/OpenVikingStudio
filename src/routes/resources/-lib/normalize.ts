@@ -80,6 +80,7 @@ const CODE_EXTS = [
   'graphql',
   'proto',
 ]
+const VIDEO_EXTS = ['mp4', 'mov', 'webm', 'm4v']
 const BINARY_EXTS = [
   'pdf',
   'zip',
@@ -90,8 +91,6 @@ const BINARY_EXTS = [
   'rar',
   'mp3',
   'wav',
-  'mp4',
-  'mov',
   'avi',
   'mkv',
   'woff',
@@ -254,6 +253,9 @@ export function detectFileType(uri: string): VikingFileType {
   if (IMAGE_EXTS.includes(ext)) {
     return 'image'
   }
+  if (VIDEO_EXTS.includes(ext)) {
+    return 'video'
+  }
   if (MARKDOWN_EXTS.includes(ext)) {
     return 'markdown'
   }
@@ -294,7 +296,7 @@ export function shouldAutoRead(
   }
 
   const fileType = detectFileType(entry.uri)
-  if (fileType === 'image' || isLikelyBinary(entry.uri)) {
+  if (fileType === 'image' || fileType === 'video' || isLikelyBinary(entry.uri)) {
     return { shouldRead: false, reason: 'binary' }
   }
 
