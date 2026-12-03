@@ -131,10 +131,13 @@ class AudioParser(BaseParser):
                 f"Invalid audio file: {file_path}. File signature does not match expected format {ext_lower}"
             )
 
-        # Extract audio metadata (placeholder)
-        duration = 0
-        sample_rate = 0
-        channels = 0
+        # Extract real audio metadata via ffprobe / mutagen / stdlib wave
+        from openviking.parse.parsers.media.probe import probe_audio_metadata
+
+        probed = probe_audio_metadata(str(file_path))
+        duration = probed["duration"]
+        sample_rate = probed["sample_rate"]
+        channels = probed["channels"]
         format_str = ext[1:].upper()
 
         # Create ResourceNode - metadata only, no content understanding yet

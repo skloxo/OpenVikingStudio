@@ -265,18 +265,14 @@ class ImageParser(BaseParser):
     async def parse_content(
         self, content: str, source_path: Optional[str] = None, instruction: str = "", **kwargs
     ) -> ParseResult:
-        """
-        Parse image from content string - Not yet implemented.
+        """Parse image from base64 or data-URI content string."""
+        from openviking.parse.parsers.media.probe import parse_base64_media_content
 
-        Args:
-            content: Image content (base64 or binary string)
-            source_path: Optional source path for metadata
-            **kwargs: Additional parsing parameters
-
-        Returns:
-            ParseResult with image content
-
-        Raises:
-            NotImplementedError: This feature is not yet implemented
-        """
-        raise NotImplementedError("Image parsing not yet implemented")
+        return await parse_base64_media_content(
+            self.parse,
+            content,
+            default_suffix=".png",
+            source_path=source_path,
+            instruction=instruction,
+            **kwargs,
+        )

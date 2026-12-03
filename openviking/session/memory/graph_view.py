@@ -12,6 +12,8 @@ Usage:
 
 import hashlib
 import json
+import os
+from pathlib import Path
 from typing import Any, Dict, List
 
 from openviking.server.identity import RequestContext
@@ -262,6 +264,16 @@ def _render_graph_html(nodes: List[Dict], edges: List[Dict]) -> str:
     edges_json = _script_safe_json(vis_edges)
     type_colors_json = _script_safe_json(TYPE_COLORS)
 
+    custom_vis_src = os.environ.get("OPENVIKING_VIS_NETWORK_SRC", "").strip()
+    local_vis_path = Path(__file__).resolve().parent / "static" / "vis-network.min.js"
+    if custom_vis_src:
+        vis_network_tag = f'<script src="{custom_vis_src}"></script>'
+    elif local_vis_path.is_file():
+        vis_js = local_vis_path.read_text(encoding="utf-8").replace("</script", "<\\/script")
+        vis_network_tag = f"<script>{vis_js}</script>"
+    else:
+        vis_network_tag = '<script src="/static/vis-network.min.js"></script>'
+
     return rf"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -299,9 +311,9 @@ def _render_graph_html(nodes: List[Dict], edges: List[Dict]) -> str:
   #tooltip .desc {{ font-size: 12px; line-height: 1.5; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }}
 </style>
 <script>
-window.__OPENVIKING_VIS_NETWORK_SOURCE__ = "external";
+window.__OPENVIKING_VIS_NETWORK_SOURCE__ = "local";
 </script>
-<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+{vis_network_tag}
 </head>
 <body>
 <div id="legend"></div>

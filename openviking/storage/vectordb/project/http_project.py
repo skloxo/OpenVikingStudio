@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from openviking.storage.vectordb.collection.collection import Collection
 from openviking.storage.vectordb.collection.http_collection import (
     HttpCollection,
+    _resolve_base_url,
     get_or_create_http_collection,
     list_vikingdb_collections,
 )
@@ -13,7 +14,10 @@ from openviking_cli.utils.logger import default_logger as logger
 
 
 def get_or_create_http_project(
-    host: str = "127.0.0.1", port: int = 5000, project_name: str = "default"
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    project_name: str = "default",
+    base_url: Optional[str] = None,
 ):
     """
     Get or create an HTTP project
@@ -22,11 +26,12 @@ def get_or_create_http_project(
         host: VikingVectorIndex service host address
         port: VikingVectorIndex service port
         project_name: Project name
+        base_url: Optional unified connection base URL
 
     Returns:
         HttpProject instance
     """
-    project = HttpProject(host=host, port=port, project_name=project_name)
+    project = HttpProject(host=host, port=port, project_name=project_name, base_url=base_url)
     return project
 
 
@@ -37,7 +42,13 @@ class HttpProject:
     Supports all operations on remote VikingVectorIndex service
     """
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 5000, project_name: str = "default"):
+    def __init__(
+        self,
+        host: Optional[str] = None,
+        port: Optional[int] = None,
+        project_name: str = "default",
+        base_url: Optional[str] = None,
+    ):
         """
         Initialize HTTP project
 
@@ -45,9 +56,11 @@ class HttpProject:
             host: VikingVectorIndex service host address
             port: VikingVectorIndex service port
             project_name: Project name
+            base_url: Optional unified connection base URL
         """
         self.host = host
         self.port = port
+        self.base_url = _resolve_base_url(host=host, port=port, base_url=base_url)
         self.project_name = project_name
         self.collections = ThreadSafeDictManager[Collection]()
 
@@ -61,7 +74,10 @@ class HttpProject:
         try:
             # Get remote collections list
             collections_data = list_vikingdb_collections(
-                host=self.host, port=self.port, project_name=self.project_name
+                host=self.host,
+                port=self.port,
+                project_name=self.project_name,
+                base_url=self.base_url,
             )
 
             if not collections_data:
@@ -80,7 +96,10 @@ class HttpProject:
                     }
 
                     http_collection = HttpCollection(
-                        ip=self.host, port=self.port, meta_data=meta_data
+                        ip=self.host,
+                        port=self.port,
+                        meta_data=meta_data,
+                        base_url=self.base_url,
                     )
 
                     # Wrap in Collection interface
@@ -174,7 +193,7 @@ class HttpProject:
 
         logger.info(f"Creating remote collection: {collection_name}")
         collection = get_or_create_http_collection(
-            host=self.host, port=self.port, meta_data=updated_meta
+            host=self.host, port=self.port, meta_data=updated_meta, base_url=self.base_url
         )
 
         self.collections.set(collection_name, collection)

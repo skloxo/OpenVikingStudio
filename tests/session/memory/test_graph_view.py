@@ -156,11 +156,9 @@ def test_render_graph_html_embeds_vis_network_viewer_metadata():
 def test_render_graph_html_embeds_vis_network_load_guard():
     html = _render_graph_html([], [])
 
-    assert 'window.__OPENVIKING_VIS_NETWORK_SOURCE__ = "external";' in html
-    assert (
-        '<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>'
-        in html
-    )
+    assert 'window.__OPENVIKING_VIS_NETWORK_SOURCE__ = "local";' in html
+    assert "unpkg.com" not in html
+    assert "vis-network" in html.lower()
     assert "if (!window.vis || !window.vis.DataSet || !window.vis.Network)" in html
     assert "Graph library failed to load. If you opened this file locally" in html
 

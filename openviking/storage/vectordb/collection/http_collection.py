@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0
 import copy
 import json
+import os
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -35,8 +36,31 @@ def _parse_success_response(response, operation: str) -> Dict[str, Any]:
     return result
 
 
+def _resolve_base_url(
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    base_url: Optional[str] = None,
+) -> str:
+    """Resolve HTTP VectorDB base URL from explicit base_url, host/port, or environment."""
+    if base_url and base_url.strip():
+        return base_url.strip().rstrip("/")
+    env_url = os.environ.get("OPENVIKING_VECTORDB_URL", "").strip()
+    if env_url and host is None and port is None:
+        return env_url.rstrip("/")
+    resolved_host = (
+        host if host is not None else os.environ.get("OPENVIKING_VECTORDB_HOST", "127.0.0.1")
+    )
+    resolved_port = (
+        port if port is not None else int(os.environ.get("OPENVIKING_VECTORDB_PORT", "5000"))
+    )
+    return f"http://{resolved_host}:{resolved_port}"
+
+
 def get_or_create_http_collection(
-    host: str = "127.0.0.1", port: int = 5000, meta_data: Optional[Dict[str, Any]] = None
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    meta_data: Optional[Dict[str, Any]] = None,
+    base_url: Optional[str] = None,
 ):
     """Create or retrieve a Collection via HTTP.
 
@@ -44,6 +68,7 @@ def get_or_create_http_collection(
         host: Host address of the HTTP service.
         port: Port number of the HTTP service.
         meta_data: Collection metadata.
+        base_url: Optional unified connection base URL (e.g. 'http://127.0.0.1:5000').
 
     Returns:
         Collection: The collection instance.
@@ -53,7 +78,8 @@ def get_or_create_http_collection(
     """
     if meta_data is None:
         meta_data = {}
-    url = "http://{}:{}/CreateVikingdbCollection".format(host, port)
+    resolved_base = _resolve_base_url(host=host, port=port, base_url=base_url)
+    url = f"{resolved_base}/CreateVikingdbCollection"
     if "Fields" in meta_data:
         meta_data["Fields"] = json.dumps(meta_data["Fields"])
     if "FullText" in meta_data:
@@ -63,14 +89,19 @@ def get_or_create_http_collection(
     response = requests.post(url, headers=headers, json=meta_data, timeout=DEFAULT_TIMEOUT)
     # logger.info(f"CreateVikingdbCollection response: {response.text}")
     if response.status_code == 200:
-        http_collection = HttpCollection(host, port, meta_data)
+        http_collection = HttpCollection(
+            ip=host, port=port, meta_data=meta_data, base_url=resolved_base
+        )
         return Collection(http_collection)
     else:
         raise Exception(f"Failed to get or create collection: {response.text}")
 
 
 def list_vikingdb_collections(
-    host: str = "127.0.0.1", port: int = 5000, project_name: str = "default"
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    project_name: str = "default",
+    base_url: Optional[str] = None,
 ):
     """List all VikingDB collections.
 
@@ -78,11 +109,13 @@ def list_vikingdb_collections(
         host: Host address of the HTTP service.
         port: Port number of the HTTP service.
         project_name: The name of the project.
+        base_url: Optional unified connection base URL.
 
     Returns:
         List[Dict[str, Any]]: A list of collection information.
     """
-    url = "http://{}:{}/ListVikingdbCollection".format(host, port)
+    resolved_base = _resolve_base_url(host=host, port=port, base_url=base_url)
+    url = f"{resolved_base}/ListVikingdbCollection"
     response = requests.get(
         url,
         headers=headers,
@@ -102,12 +135,17 @@ class HttpCollection(ICollection):
     """HTTP implementation of the ICollection interface."""
 
     def __init__(
-        self, ip: str = "127.0.0.1", port: int = 5000, meta_data: Optional[Dict[str, Any]] = None
+        self,
+        ip: Optional[str] = None,
+        port: Optional[int] = None,
+        meta_data: Optional[Dict[str, Any]] = None,
+        base_url: Optional[str] = None,
     ):
-        self.ip = ip
-        self.port = port
+        resolved_base = _resolve_base_url(host=ip, port=port, base_url=base_url)
+        self.ip = ip if ip is not None else os.environ.get("OPENVIKING_VECTORDB_HOST", "127.0.0.1")
+        self.port = port if port is not None else int(os.environ.get("OPENVIKING_VECTORDB_PORT", "5000"))
         self.meta_data = meta_data if meta_data is not None else {}
-        self.url_prefix = "http://{}:{}/".format(ip, port)
+        self.url_prefix = f"{resolved_base}/"
         self.project_name = self.meta_data.get("ProjectName", "default")
         self.collection_name = self.meta_data.get("CollectionName", "")
 

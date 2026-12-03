@@ -31,6 +31,7 @@ from openviking.parse.base import NodeType, ParseResult, ResourceNode
 from openviking.parse.parsers.base_parser import BaseParser
 from openviking.parse.parsers.media.constants import VIDEO_EXTENSIONS
 from openviking.parse.parsers.media.naming import resolve_media_names
+from openviking.parse.parsers.media.probe import parse_base64_media_content, probe_video_metadata
 from openviking_cli.utils.config.parser_config import VideoConfig
 
 
@@ -124,11 +125,12 @@ class VideoParser(BaseParser):
                 f"Invalid video file: {file_path}. File signature does not match expected format {ext_lower}"
             )
 
-        # Extract video metadata (placeholder)
-        duration = 0
-        width = 0
-        height = 0
-        fps = 0
+        # Extract real video metadata via ffprobe (falls back to 0 when ffprobe is unavailable)
+        probed = probe_video_metadata(str(file_path))
+        duration = probed["duration"]
+        width = probed["width"]
+        height = probed["height"]
+        fps = probed["fps"]
         format_str = ext[1:].upper()
 
         # Create ResourceNode - metadata only, no content understanding yet
@@ -165,18 +167,12 @@ class VideoParser(BaseParser):
     async def parse_content(
         self, content: str, source_path: Optional[str] = None, instruction: str = "", **kwargs
     ) -> ParseResult:
-        """
-        Parse video from content string - Not yet implemented.
-
-        Args:
-            content: Video content (base64 or binary string)
-            source_path: Optional source path for metadata
-            **kwargs: Additional parsing parameters
-
-        Returns:
-            ParseResult with video content
-
-        Raises:
-            NotImplementedError: This feature is not yet implemented
-        """
-        raise NotImplementedError("Video parsing from content not yet implemented")
+        """Parse video from base64 or data-URI content string."""
+        return await parse_base64_media_content(
+            self.parse,
+            content,
+            default_suffix=".mp4",
+            source_path=source_path,
+            instruction=instruction,
+            **kwargs,
+        )
