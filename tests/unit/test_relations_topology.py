@@ -36,8 +36,13 @@ def client():
     return TestClient(app)
 
 
-def test_topology_returns_truthful_structure(client):
-    """Verify that /api/v1/relations/topology returns 9 architectural peers and orchestrated edges."""
+def test_topology_returns_truthful_structure(client, monkeypatch):
+    """Verify that /api/v1/relations/topology returns configured peers and orchestrated edges."""
+    monkeypatch.setenv("OPENVIKING_BASELINE_FLEET", "antigravity@2080ti,antigravity@rtx3070")
+    monkeypatch.setenv(
+        "OPENVIKING_BLACKLISTED_PEERS",
+        "openclaw@2080ti,xiaomimo@2080ti,hermes@2080ti,xiaomimo@rtx3070",
+    )
     response = client.get("/api/v1/relations/topology")
     assert response.status_code == 200
     data = response.json()

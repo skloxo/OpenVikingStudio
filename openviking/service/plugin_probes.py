@@ -113,11 +113,18 @@ class PluginProbeRunner:
         start = time.perf_counter()
         loop = asyncio.get_running_loop()
 
+        import os
+        from urllib.parse import urlparse
+
+        searx_url = os.environ.get("OPENVIKING_SEARXNG_URL", "http://127.0.0.1:8888").strip()
+        parsed = urlparse(searx_url if "://" in searx_url else f"http://{searx_url}")
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 8888
+
         def _check_port() -> bool:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(0.3)
-                # 检查本地 8888 SearXNG 端口
-                return sock.connect_ex(("127.0.0.1", 8888)) == 0
+                return sock.connect_ex((host, port)) == 0
 
         try:
             is_open = await loop.run_in_executor(None, _check_port)
@@ -126,7 +133,7 @@ class PluginProbeRunner:
                 return PluginHealthProbe(
                     status="healthy",
                     latency_ms=round(latency, 2),
-                    message="SearXNG :8888 connected",
+                    message=f"SearXNG {host}:{port} connected",
                     checked_at=time.time(),
                 )
             else:
@@ -175,10 +182,18 @@ class PluginProbeRunner:
         start = time.perf_counter()
         loop = asyncio.get_running_loop()
 
+        import os
+        from urllib.parse import urlparse
+
+        cpa_url = os.environ.get("OPENVIKING_CPA_URL", "http://127.0.0.1:18000").strip()
+        parsed = urlparse(cpa_url if "://" in cpa_url else f"http://{cpa_url}")
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 18000
+
         def _check_port() -> bool:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(0.3)
-                return sock.connect_ex(("127.0.0.1", 18000)) == 0
+                return sock.connect_ex((host, port)) == 0
 
         try:
             is_open = await loop.run_in_executor(None, _check_port)
@@ -187,14 +202,14 @@ class PluginProbeRunner:
                 return PluginHealthProbe(
                     status="healthy",
                     latency_ms=round(latency, 2),
-                    message="CPA microservice :18000 connected",
+                    message=f"CPA microservice {host}:{port} connected",
                     checked_at=time.time(),
                 )
             else:
                 return PluginHealthProbe(
                     status="degraded",
                     latency_ms=round(latency, 2),
-                    message="CPA offline (http://127.0.0.1:18000 unreachable)",
+                    message=f"CPA offline (http://{host}:{port} unreachable)",
                     checked_at=time.time(),
                 )
         except Exception as exc:

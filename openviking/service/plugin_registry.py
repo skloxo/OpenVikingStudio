@@ -218,7 +218,11 @@ class PluginRegistry:
         except Exception as e:
             logger.warning("动态扫描最新客户端通道桥包异常，启用安全保底: %s", e)
 
-        package_url = f"https://vk.tide.red/studio/{latest_filename}"
+        import os
+
+        public_base = os.environ.get("OPENVIKING_PUBLIC_URL", "https://vk.tide.red").strip().rstrip("/")
+        mcp_endpoint = os.environ.get("OPENVIKING_MCP_URL", f"{public_base}/mcp").strip()
+        package_url = f"{public_base}/studio/{latest_filename}"
         return {
             "package_name": target_pkg,
             "version": latest_version,
@@ -246,7 +250,7 @@ class PluginRegistry:
                 "universal_mcp": {
                     "name": "标准通用智能体",
                     "standard": "Universal Model Context Protocol (Streamable-HTTP / Stdio)",
-                    "endpoint_url": "https://vk.tide.red/mcp",
+                    "endpoint_url": mcp_endpoint,
                 },
             },
         }

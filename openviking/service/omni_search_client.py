@@ -175,11 +175,12 @@ class OmniSearchClient:
         if "results" in res_tv and res_tv["results"]:
             return {"engine": "tavily", "results": res_tv["results"][:max_results]}
 
-        # 保底：本地 SearXNG :8888
+        # 保底：本地 SearXNG（可由 OPENVIKING_SEARXNG_URL 配置）
         start_t = time.perf_counter()
+        searxng_url = os.environ.get("OPENVIKING_SEARXNG_URL", "http://127.0.0.1:8888/search").strip()
         try:
             r = await self.client.get(
-                "http://127.0.0.1:8888/search",
+                searxng_url,
                 params={"q": query, "format": "json"},
                 timeout=4.0,
             )
@@ -347,7 +348,8 @@ class OmniSearchClient:
             if token:
                 headers["Authorization"] = f"Bearer {token}"
 
-            r = await self.client.post("http://127.0.0.1:18789/crawl", json=payload, headers=headers, timeout=20.0)
+            crawl4ai_url = os.environ.get("OPENVIKING_CRAWL4AI_URL", "http://127.0.0.1:18789/crawl").strip()
+            r = await self.client.post(crawl4ai_url, json=payload, headers=headers, timeout=20.0)
             lat = (time.perf_counter() - start_t) * 1000.0
             data = r.json()
             self.rotator.record_usage_audit(

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
 from openviking.server.routers.system_models import MatchIntentRequest, WriteDisambiguationRequest
-from openviking.service.harness_catalog import CORE_SKILLS_CATALOG, _get_active_skills_catalog
+from openviking.service.harness_catalog import _get_active_skills_catalog
 from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
@@ -36,15 +36,21 @@ async def match_intent(
     skills_catalog = _get_active_skills_catalog()
     candidate_skills = []
     seen = set()
-    skills_root = Path(os.environ.get("OPENVIKING_SKILLS_DIR") or (Path.home() / ".gemini" / "config" / "skills"))
-    for name, desc in CORE_SKILLS_CATALOG:
-        path = str(skills_root / name / "SKILL.md")
-        candidate_skills.append((name, desc, path))
-        seen.add(name)
     for name, desc, path in skills_catalog:
         if name not in seen:
             candidate_skills.append((name, desc, path))
             seen.add(name)
+    if not candidate_skills:
+        return JSONResponse(status_code=200, content={
+            "status": "ok",
+            "primarySkill": None,
+            "primaryConfidence": 0.0,
+            "secondarySkill": None,
+            "secondaryConfidence": None,
+            "hasCollision": False,
+            "suggestion": "暂无已索引技能目录，请先完成技能扫描或配置 OPENVIKING_SKILLS_DIR。",
+            "targetPath": "",
+        })
     q_tokens = set(re.findall(r"[\w\u4e00-\u9fa5]+", query.lower()))
 
     def pre_rank_score(item: tuple[str, str, str]) -> float:

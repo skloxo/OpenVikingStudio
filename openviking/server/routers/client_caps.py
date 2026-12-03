@@ -119,7 +119,7 @@ from openviking.server.routers.client_caps_constants import (
     MEMORY_3_HOOKS,
     OPS_2_HOOKS,
     FLEET_1_HOOKS,
-    OFFICIAL_7_HOOKS,
+    OFFICIAL_HOOKS,
     get_plugin_manifest_version,
 )
 
@@ -127,7 +127,7 @@ from openviking.server.routers.client_caps_constants import (
 def _load_user_assembly_data(account_id: str, user_id: str) -> Dict[str, Any]:
     """读取指定用户在服务端的真实装配配置 (若无则返回云端默认已授权工具预设)."""
     default_selected = [t["id"] for t in BATTLEFIELD_34_TOOLS] + [t["id"] for t in FLEET_2_TOOLS]
-    default_hooks = {h["id"]: True for h in OFFICIAL_7_HOOKS}
+    default_hooks = {h["id"]: True for h in OFFICIAL_HOOKS}
 
     stored = UserAssemblyStore.get_instance().get_assembly(account_id, user_id)
     if stored is not None:

@@ -11,26 +11,7 @@ from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
 
-CORE_SKILLS_CATALOG = [
-    ("diagnosing-bugs", "Diagnosis loop for hard bugs, performance regressions, crashes, exceptions, errors, memory leaks, slow performance, deadlocks"),
-    ("tdd", "Test-driven development, red-green-refactor, write unit tests, integration tests, failing test first"),
-    ("to-spec", "Turn conversation and requirements into spec and publish to tracker, PRD, specification, roadmap, requirements"),
-    ("to-tickets", "Break a plan or spec into tracer-bullet tickets, task cards, workboard tickets"),
-    ("codebase-design", "Shared vocabulary for designing deep modules, seam placement, architecture decisions, domain modeling"),
-    ("code-review", "Review changes along standards and spec, pull request review, inspect diff, code review"),
-    ("resolving-merge-conflicts", "Resolve in-progress git merge or rebase conflicts, git branch conflicts"),
-    ("research", "Investigate questions against high-trust primary sources, documentation, technical research"),
-    ("prototype", "Build throwaway prototype or demo to answer design question, test UI logic"),
-    ("openviking-studio-dev", "OpenViking Studio frontend and backend development, SSOT, NO GREEN EVER, fastmcp, monitoring"),
-    ("master-dev", "General code development, refactoring, architecture design, and standards enforcement"),
-    ("auto-pr", "Automated PR creation, testing, conflict resolution, git tags, and release SOP"),
-    ("triage", "Move issues and external PRs through a state machine of triage roles, categorize, verify"),
-    ("improve-codebase-architecture", "Scan a codebase for deepening opportunities, architectural report"),
-    ("openviking-memory-benchmark", "Benchmark telemetry and recall rate evaluation for OpenViking memory"),
-    ("openviking-model-evaluator", "Model evaluation and admission benchmarking in thinking separation mode"),
-    ("skill-state-fsm", "Deterministic finite state machine protocol for agent long-horizon execution"),
-    ("wikiskill-evolution", "Knowledge distillation and lessons learned persistence protocol into master memory"),
-]
+CORE_SKILLS_CATALOG: list[tuple[str, str]] = []
 
 
 def _load_all_evolution_lessons() -> list[dict]:
@@ -139,9 +120,27 @@ def _get_active_skills_catalog() -> list[tuple[str, str, str]]:
         except Exception:
             pass
     if not skills:
-        skills_root = Path(os.environ.get("OPENVIKING_SKILLS_DIR") or (Path.home() / ".gemini" / "config" / "skills"))
-        for name, desc in CORE_SKILLS_CATALOG:
-            skills.append((name, desc, str(skills_root / name / "SKILL.md")))
+        from openviking.service.skill_path_resolver import resolve_skills_root
+
+        candidate_dirs = [
+            *(
+                [Path(os.environ["OPENVIKING_SKILLS_DIR"].strip())]
+                if os.environ.get("OPENVIKING_SKILLS_DIR", "").strip()
+                else []
+            ),
+            resolve_skills_root(),
+            Path.home() / ".gemini" / "config" / "skills",
+        ]
+        seen_names: set[str] = set()
+        for sdir in candidate_dirs:
+            if not sdir.is_dir():
+                continue
+            for skill_md in sdir.glob("*/SKILL.md"):
+                sname = skill_md.parent.name
+                if sname in seen_names:
+                    continue
+                seen_names.add(sname)
+                skills.append((sname, f"Skill {sname}", str(skill_md)))
     return skills
 
 

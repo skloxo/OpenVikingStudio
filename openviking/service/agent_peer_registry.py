@@ -76,26 +76,33 @@ class AgentPeerRegistry:
                     cls._instance = cls(registry_file=registry_file)
         return cls._instance
 
-    # Blacklisted or purged legacy peers (explicitly decomissioned or non-agent compute nodes)
-    BLACKLISTED_PEERS = {
-        "openclaw",
-        "openclaw@2080ti",
-        "xiaomimo",
-        "xiaomimo@2080ti",
-        "xiaomimo@rtx3070",
-        "hermes",
-        "hermes@2080ti",
-        "antigravity@macstudio",
-        "macstudio",
-    }
+    BLACKLISTED_PEERS: set[str] = set()
+    BASELINE_FLEET: list[str] = []
 
-    # Cluster baseline fleet (the core legitimate agents of this cluster)
-    BASELINE_FLEET = [
-        "antigravity@2080ti",
-        "deepseek-harness@2080ti",
-        "antigravity@rtx3070",
-        "workbuddy@rtx3070",
-    ]
+    def _load_peer_policies(self) -> tuple[set[str], list[str]]:
+        import os
+
+        blacklisted: set[str] = set()
+        baseline: list[str] = []
+        env_bl = os.environ.get("OPENVIKING_BLACKLISTED_PEERS", "").strip()
+        if env_bl:
+            blacklisted.update(p.strip() for p in env_bl.split(",") if p.strip())
+        env_base = os.environ.get("OPENVIKING_BASELINE_FLEET", "").strip()
+        if env_base:
+            baseline.extend(p.strip() for p in env_base.split(",") if p.strip())
+        try:
+            from openviking.storage.sqlite_base import SQLiteManager
+
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute("SELECT peer_id, policy FROM agent_peer_policies").fetchall()
+                for r in rows:
+                    if r["policy"] == "blacklisted":
+                        blacklisted.add(r["peer_id"])
+                    elif r["policy"] == "baseline" and r["peer_id"] not in baseline:
+                        baseline.append(r["peer_id"])
+        except Exception as e:
+            logger.debug("[AgentPeerRegistry] Policy table read skipped: %s", e)
+        return blacklisted, baseline
 
     def _init_db(self) -> None:
         from openviking.storage.sqlite_base import SQLiteManager
@@ -111,18 +118,27 @@ class AgentPeerRegistry:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_peer_policies (
+                    peer_id TEXT PRIMARY KEY,
+                    policy TEXT NOT NULL
+                )
+                """
+            )
 
     def _load_registry(self) -> None:
         """Load registered peers from SQLite WAL (migrating legacy JSON if present)."""
         from openviking.storage.sqlite_base import SQLiteManager
 
+        blacklisted, _ = self._load_peer_policies()
         try:
             with SQLiteManager.open(self._db_path) as conn:
                 rows = conn.execute("SELECT peer_id, payload_json FROM agent_peers").fetchall()
                 for row in rows:
                     try:
                         meta = PeerMetadata(**json.loads(row["payload_json"]))
-                        if meta.id not in self.BLACKLISTED_PEERS:
+                        if meta.id not in blacklisted:
                             self._peers[meta.id] = meta
                     except Exception as e:
                         logger.warning("[AgentPeerRegistry] Skipping malformed peer row %s: %s", row["peer_id"], e)
@@ -135,7 +151,7 @@ class AgentPeerRegistry:
                     data = json.load(f)
                     for item in data.get("peers", []):
                         meta = PeerMetadata(**item)
-                        if meta.id not in self.BLACKLISTED_PEERS:
+                        if meta.id not in blacklisted:
                             self._peers[meta.id] = meta
                 if self._peers:
                     self._save_registry()
@@ -300,6 +316,8 @@ class AgentPeerRegistry:
             except Exception:
                 pass
 
+        blacklisted, baseline_fleet = self._load_peer_policies()
+
         # 2. Dynamically scan staging directories to discover physical session drops
         if self.staging_base.is_dir():
             for child in self.staging_base.iterdir():
@@ -318,7 +336,7 @@ class AgentPeerRegistry:
                 else:
                     continue
 
-                if staging_peer not in self.BLACKLISTED_PEERS:
+                if staging_peer not in blacklisted:
                     with self._lock:
                         if staging_peer not in self._peers:
                             self._peers[staging_peer] = self._infer_metadata(staging_peer)
@@ -327,13 +345,13 @@ class AgentPeerRegistry:
         # 3. Ingest any newly seen peers from live calls into registry
         with self._lock:
             for raw_peer, count in live_calls.items():
-                if raw_peer and raw_peer not in ("default", "unknown", "system") and raw_peer not in self.BLACKLISTED_PEERS:
+                if raw_peer and raw_peer not in ("default", "unknown", "system") and raw_peer not in blacklisted:
                     # Map legacy unadorned names
                     mapped_id = (
                         "antigravity@2080ti" if raw_peer == "antigravity"
                         else raw_peer
                     )
-                    if mapped_id not in self.BLACKLISTED_PEERS:
+                    if mapped_id not in blacklisted:
                         if mapped_id not in self._peers:
                             self._peers[mapped_id] = self._infer_metadata(mapped_id)
                         self._peers[mapped_id].call_count = max(
@@ -342,10 +360,10 @@ class AgentPeerRegistry:
                         if count > 0:
                             self._peers[mapped_id].last_seen = now
 
-        # 4. Always ensure the canonical cluster baseline fleet is registered
+        # 4. Always ensure the configured baseline fleet is registered
         with self._lock:
-            for base_id in self.BASELINE_FLEET:
-                if base_id not in self._peers and base_id not in self.BLACKLISTED_PEERS:
+            for base_id in baseline_fleet:
+                if base_id not in self._peers and base_id not in blacklisted:
                     self._peers[base_id] = self._infer_metadata(base_id)
 
         # 5. Filter and assemble output format expected by frontend
@@ -354,7 +372,7 @@ class AgentPeerRegistry:
         with self._lock:
             for peer_id, meta in list(self._peers.items()):
                 # Strict exclusion of blacklisted or decommissioned peers
-                if peer_id in self.BLACKLISTED_PEERS or not meta.is_active:
+                if peer_id in blacklisted or not meta.is_active:
                     continue
 
                 # Probe staging directory if configured
@@ -387,12 +405,14 @@ class AgentPeerRegistry:
                         peer_status = "running"
                     else:
                         peer_status = "ready"
-                else:
+                elif peer_id in baseline_fleet:
                     # Baseline fleet agents default to ready
                     peer_status = "ready"
+                else:
+                    peer_status = "standby"
 
                 # Filter out obsolete dynamic peers with 0 messages that are not part of baseline fleet
-                if peer_id not in self.BASELINE_FLEET and total_messages == 0 and peer_status == "standby":
+                if peer_id not in baseline_fleet and total_messages == 0 and peer_status == "standby":
                     continue
 
                 results.append({

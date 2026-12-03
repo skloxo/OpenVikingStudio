@@ -34,8 +34,8 @@ BATTLEFIELD_34_TOOLS: List[Dict[str, str]] = [
     {"id": "openviking_tokenshift_compress", "name": "tokenshift_compress", "description": "TokenShift 源码 AST 折叠压缩"},
     {"id": "openviking_content_reduce", "name": "content_reduce", "description": "通用内容脱水压缩(AST/技能/文本)"},
     {"id": "openviking_tag", "name": "tag", "description": "为指定知识或代码节点打上语义标签"},
-    # 技能中心感知与发布 (6 项 - 锚定 1214 全域技能)
-    {"id": "openviking_skills", "name": "skills", "description": "感知并列出系统全域 1214 个在册技能"},
+    # 技能中心感知与发布 (6 项 - 动态感知全域技能)
+    {"id": "openviking_skills", "name": "skills", "description": "动态感知并列出系统全域在册技能"},
     {"id": "openviking_audit_skills", "name": "audit_skills", "description": "技能 4 维质量评分与冲突审计"},
     {"id": "openviking_auto_onboard_skills", "name": "auto_onboard_skills", "description": "自动感知新技能并提交入籍队列"},
     {"id": "openviking_get_onboard_queue_status", "name": "get_onboard_queue_status", "description": "查看技能自动化入籍队列状态"},
@@ -111,7 +111,8 @@ FLEET_1_HOOKS: List[Dict[str, Any]] = [
 # =========================================================================
 MEMORY_CONSUMER_TOOLS = BATTLEFIELD_34_TOOLS
 MEMORY_OPS_TOOLS = OPS_17_TOOLS
-OFFICIAL_7_HOOKS = MEMORY_3_HOOKS + OPS_2_HOOKS + FLEET_1_HOOKS
+OFFICIAL_HOOKS = MEMORY_3_HOOKS + OPS_2_HOOKS + FLEET_1_HOOKS
+OFFICIAL_7_HOOKS = OFFICIAL_HOOKS  # Backward-compatible alias
 
 
 import json

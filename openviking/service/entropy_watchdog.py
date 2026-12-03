@@ -25,13 +25,30 @@ logger = logging.getLogger("openviking.entropy_watchdog")
 
 _TASK_DIR_FALLBACK = Path.home() / ".openviking" / "data" / "viking" / "default" / "_system" / "tasks" / "default"
 
-GOLD_QUERIES = [
-    "实事求是 伪数据 彻底肃清",
-    "入库门禁 占位符 714",
-    "Mac Studio launchd 远程运维",
-    "NO GREEN EVER 颜色克制",
-    "TaskTracker 任务中心 单例",
-]
+def _load_gold_queries() -> List[str]:
+    """Load golden evaluation queries from OPENVIKING_GOLD_QUERIES env or data-dir JSON."""
+    env_raw = os.environ.get("OPENVIKING_GOLD_QUERIES", "").strip()
+    if env_raw:
+        try:
+            parsed = json.loads(env_raw)
+            if isinstance(parsed, list):
+                return [str(q).strip() for q in parsed if str(q).strip()]
+        except Exception:
+            return [q.strip() for q in env_raw.split(",") if q.strip()]
+    try:
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        q_file = get_openviking_data_dir("entropy/gold_queries.json")
+        if q_file.is_file():
+            data = json.loads(q_file.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(q).strip() for q in data if str(q).strip()]
+    except Exception:
+        pass
+    return []
+
+
+GOLD_QUERIES: List[str] = _load_gold_queries()
 
 
 def _resolve_api_key() -> str:

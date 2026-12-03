@@ -33,7 +33,32 @@ def client() -> TestClient:
         )
 
     app.dependency_overrides[get_request_context] = _mock_ctx
-    return TestClient(app)
+    tc = TestClient(app)
+
+    # Seed test-only fixture pages so tests do not rely on hardcoded production demo data
+    tc.post("/api/v1/capability-pages", json={
+        "skill_id": "docker_inspect_logs",
+        "skill_name": "Docker 容器日志查看",
+        "cluster_id": "container_ops",
+        "positive_triggers": ["查看 Docker 容器运行日志", "检查容器 stdout 输出与报错"],
+        "negative_boundaries": ["DO NOT use for '重启容器' -> Redirect to Docker 容器重启运维"],
+        "summary": "只读检查指定 Docker 容器的标准输出与错误日志流。",
+        "prerequisites": ["docker cli installed"],
+        "inputs": {"container_id": "string"},
+        "outputs": {"logs": "string"},
+    })
+    tc.post("/api/v1/capability-pages", json={
+        "skill_id": "docker_restart_service",
+        "skill_name": "Docker 容器重启运维",
+        "cluster_id": "container_ops",
+        "positive_triggers": ["重启容器", "重新启动挂掉的 Docker 实例"],
+        "negative_boundaries": ["DO NOT use for '查看 Docker 容器运行日志' -> Redirect to Docker 容器日志查看"],
+        "summary": "向 Docker 守护进程发送重启信号。",
+        "prerequisites": ["docker privileges"],
+        "inputs": {"container_id": "string"},
+        "outputs": {"success": "boolean"},
+    })
+    return tc
 
 
 def test_list_capability_pages(client: TestClient) -> None:
