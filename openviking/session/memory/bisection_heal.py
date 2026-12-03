@@ -408,9 +408,6 @@ def safe_chunk_memory_content(
     return operations
 
 
-# Decoupled simulation runner imported for backward compatibility
-from openviking.session.memory.bisection_sim import simulate_bisection_heal_run
-
 __all__ = [
     "MAX_PRE_SLICE_MESSAGES",
     "MAX_PRE_SLICE_CHARS",
@@ -427,5 +424,4 @@ __all__ = [
     "bisect_messages",
     "merge_resolved_operations",
     "safe_chunk_memory_content",
-    "simulate_bisection_heal_run",
 ]

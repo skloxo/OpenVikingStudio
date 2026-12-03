@@ -13,7 +13,10 @@ from openviking.session.memory.bisection_heal import (
 )
 
 
-def simulate_bisection_heal_run(scenario: str = "long_dialogue_truncation") -> Dict[str, Any]:
+def simulate_bisection_heal_run(
+    scenario: str = "long_dialogue_truncation",
+    record_telemetry: bool = False,
+) -> Dict[str, Any]:
     """Simulate a long dialogue truncation scenario and validate the healing flow for tests & UI."""
     fake_messages = [
         {
@@ -28,8 +31,9 @@ def simulate_bisection_heal_run(scenario: str = "long_dialogue_truncation") -> D
     slices = pre_slice_messages(fake_messages, max_msgs=15, max_chars=2000)
 
     # Simulate truncation on a slice and bisection healing
-    record_heal_event("truncations_detected", 1)
-    record_heal_event("bisection_heals_triggered", 1)
+    if record_telemetry:
+        record_heal_event("truncations_detected", 1)
+        record_heal_event("bisection_heals_triggered", 1)
     left, right = bisect_messages(slices[0])
 
     input_tokens = estimate_message_tokens(fake_messages)
@@ -39,7 +43,8 @@ def simulate_bisection_heal_run(scenario: str = "long_dialogue_truncation") -> D
     saved_ratio = f"{round((saved_tokens / max(input_tokens, 1)) * 100.0, 1)}%"
     speedup = round(max(1.0, float(len(fake_messages)) / max(len(left), 1)), 1)
 
-    record_heal_event("bisection_heals_success", 1, metadata={"tokens_saved": saved_tokens, "speedup_factor": speedup})
+    if record_telemetry:
+        record_heal_event("bisection_heals_success", 1, metadata={"tokens_saved": saved_tokens, "speedup_factor": speedup})
 
     return {
         "status": "success",

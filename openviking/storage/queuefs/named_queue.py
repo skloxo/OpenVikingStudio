@@ -78,10 +78,64 @@ class NamedQueue:
         self._errors: List[QueueError] = []
         self._recent_outcomes: collections.deque[bool] = collections.deque(maxlen=100)
         self._dlq_store = DLQStore(queue_name=self.name, max_items=1000)
+        self._load_persisted_stats()
 
         # Inject callbacks to handler
         if self._dequeue_handler:
             self.set_dequeue_handler(self._dequeue_handler)
+
+    def _stats_db_path(self):
+        from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
+        return resolve_openviking_data_dir("queuefs/named_queue_stats.db")
+
+    def _load_persisted_stats(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        try:
+            db_path = self._stats_db_path()
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            with SQLiteManager.open(db_path) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS named_queue_stats (
+                        queue_name TEXT PRIMARY KEY,
+                        processed INTEGER NOT NULL DEFAULT 0,
+                        requeue_count INTEGER NOT NULL DEFAULT 0,
+                        error_count INTEGER NOT NULL DEFAULT 0,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+                row = conn.execute(
+                    "SELECT processed, requeue_count, error_count FROM named_queue_stats WHERE queue_name = ?",
+                    (self.name,),
+                ).fetchone()
+                if row:
+                    self._processed = int(row["processed"])
+                    self._requeue_count = int(row["requeue_count"])
+                    self._error_count = int(row["error_count"])
+        except Exception as e:
+            logger.debug("[NamedQueue:%s] Failed to load persisted stats: %s", self.name, e)
+
+    def _save_persisted_stats(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+        import time as _time
+
+        try:
+            db_path = self._stats_db_path()
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            with SQLiteManager.open(db_path) as conn:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO named_queue_stats (
+                        queue_name, processed, requeue_count, error_count, updated_at
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (self.name, self._processed, self._requeue_count, self._error_count, _time.time()),
+                )
+        except Exception as e:
+            logger.debug("[NamedQueue:%s] Failed to save persisted stats: %s", self.name, e)
 
     def set_dequeue_handler(self, handler: DequeueHandlerBase) -> None:
         """Bind the consumer after its runtime dependencies are initialized."""
@@ -103,11 +157,13 @@ class NamedQueue:
             self._in_progress = max(0, self._in_progress - 1)
             self._processed += 1
             self._recent_outcomes.append(True)
+            self._save_persisted_stats()
 
     def _on_process_requeue(self) -> None:
         """Called when a dequeued message is re-enqueued for later retry."""
         with self._lock:
             self._requeue_count += 1
+            self._save_persisted_stats()
 
     def _on_process_error(self, error_msg: str, data: Optional[Dict[str, Any]] = None) -> None:
         """Called on processing failure."""
@@ -129,6 +185,7 @@ class NamedQueue:
             if len(self._errors) > self.MAX_ERRORS:
                 self._errors = self._errors[-self.MAX_ERRORS :]
             self._dlq_store.record(error_msg, data)
+            self._save_persisted_stats()
 
     def has_errors(self) -> bool:
         """Check if queue currently has an active, unhealthy error condition."""

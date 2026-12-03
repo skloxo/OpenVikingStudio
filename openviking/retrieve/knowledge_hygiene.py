@@ -89,10 +89,6 @@ class KnowledgeHygieneEngine:
             call_count = int(item.get("call_count", item.get("recall_count", 0)))
             status = str(item.get("status", "active")).lower()
 
-            # Ignore unit test sandbox mock paths
-            if uri.startswith("viking://test/") or "legacy_bug_" in uri or "fixed_root_cause_" in uri:
-                continue
-
             delta_days = (now_ts - updated_ts) / 86400.0
 
             # 1. Axioms are always healthy

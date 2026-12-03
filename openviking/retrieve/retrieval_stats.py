@@ -14,15 +14,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Optional
 
-from openviking.storage.sqlite_base import resolve_openviking_data_dir
+from openviking.storage.sqlite_base import SQLiteManager, resolve_openviking_data_dir
 
 
 def _resolve_retrieval_stats_file() -> Path:
-    """Resolve persistent retrieval stats file path from env or OVConfig data dir."""
+    """Resolve persistent retrieval stats SQLite path from env or OVConfig data dir."""
     env_path = os.environ.get("OPENVIKING_RETRIEVAL_STATS_FILE", "").strip()
     if env_path:
-        return Path(env_path).expanduser()
-    return resolve_openviking_data_dir("retrieval_stats.json")
+        return Path(env_path).expanduser().with_suffix(".db")
+    return resolve_openviking_data_dir("telemetry/retrieval_stats.db")
 
 
 @dataclass
@@ -94,41 +94,74 @@ class RetrievalStatsCollector:
     def __init__(self, persistence_file: Optional[Path] = None, auto_load: bool = False) -> None:
         self._lock = threading.Lock()
         self._stats = RetrievalStats()
-        self._persistence_file = persistence_file or _resolve_retrieval_stats_file()
+        if persistence_file is not None:
+            p = Path(persistence_file)
+            self._legacy_json_file: Optional[Path] = p if p.suffix == ".json" else None
+            self._persistence_file = p.with_suffix(".db")
+        else:
+            self._legacy_json_file = resolve_openviking_data_dir("retrieval_stats.json")
+            self._persistence_file = _resolve_retrieval_stats_file()
+        self._init_db(self._persistence_file)
         if auto_load:
             self.load_from_disk()
 
+    @staticmethod
+    def _init_db(db_path: Path) -> None:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS retrieval_stats_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    payload_json TEXT NOT NULL
+                )
+                """
+            )
+
+    def _apply_loaded_dict(self, data: dict) -> None:
+        with self._lock:
+            self._stats.total_queries = data.get("total_queries", 0)
+            self._stats.total_results = data.get("total_results", 0)
+            self._stats.zero_result_queries = data.get("zero_result_queries", 0)
+            self._stats.total_score_sum = data.get("total_score_sum", 0.0)
+            self._stats.max_score = data.get("max_score", 0.0)
+            self._stats.min_score = data.get("min_score", float("inf"))
+            self._stats.queries_by_type = dict(data.get("queries_by_type", {}))
+            self._stats.rerank_used = data.get("rerank_used", 0)
+            self._stats.rerank_fallback = data.get("rerank_fallback", 0)
+            self._stats.total_latency_ms = data.get("total_latency_ms", 0.0)
+            self._stats.max_latency_ms = data.get("max_latency_ms", 0.0)
+
     def load_from_disk(self, file_path: Optional[Path] = None) -> None:
-        """Load persistent retrieval statistics from JSON file."""
-        target_path = file_path or self._persistence_file
-        if not target_path or not target_path.is_file():
-            return
+        """Load persistent retrieval statistics from SQLite WAL (migrating legacy JSON if present)."""
+        target_path = Path(file_path).with_suffix(".db") if file_path else self._persistence_file
+        self._init_db(target_path)
         try:
-            with open(target_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            with self._lock:
-                self._stats.total_queries = data.get("total_queries", 0)
-                self._stats.total_results = data.get("total_results", 0)
-                self._stats.zero_result_queries = data.get("zero_result_queries", 0)
-                self._stats.total_score_sum = data.get("total_score_sum", 0.0)
-                self._stats.max_score = data.get("max_score", 0.0)
-                self._stats.min_score = data.get("min_score", float("inf"))
-                self._stats.queries_by_type = dict(data.get("queries_by_type", {}))
-                self._stats.rerank_used = data.get("rerank_used", 0)
-                self._stats.rerank_fallback = data.get("rerank_fallback", 0)
-                self._stats.total_latency_ms = data.get("total_latency_ms", 0.0)
-                self._stats.max_latency_ms = data.get("max_latency_ms", 0.0)
+            with SQLiteManager.open(target_path) as conn:
+                row = conn.execute("SELECT payload_json FROM retrieval_stats_state WHERE id = 1").fetchone()
+            if row:
+                self._apply_loaded_dict(json.loads(row["payload_json"]))
+                return
         except Exception:
             pass
 
+        legacy = Path(file_path) if (file_path and Path(file_path).suffix == ".json") else self._legacy_json_file
+        if legacy and legacy.is_file():
+            try:
+                with open(legacy, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                self._apply_loaded_dict(data)
+                self.save_to_disk(target_path)
+            except Exception:
+                pass
+
     def save_to_disk(self, file_path: Optional[Path] = None) -> None:
-        """Persist current retrieval statistics to JSON file."""
-        target_path = file_path or self._persistence_file
+        """Persist current retrieval statistics to SQLite WAL."""
+        target_path = Path(file_path).with_suffix(".db") if file_path else self._persistence_file
         if not target_path:
             return
         try:
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = target_path.with_suffix(".tmp")
+            self._init_db(target_path)
             with self._lock:
                 data = {
                     "total_queries": self._stats.total_queries,
@@ -143,9 +176,11 @@ class RetrievalStatsCollector:
                     "total_latency_ms": self._stats.total_latency_ms,
                     "max_latency_ms": self._stats.max_latency_ms,
                 }
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-            tmp_path.replace(target_path)
+            with SQLiteManager.open(target_path) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO retrieval_stats_state (id, payload_json) VALUES (1, ?)",
+                    (json.dumps(data),),
+                )
         except Exception:
             pass
 

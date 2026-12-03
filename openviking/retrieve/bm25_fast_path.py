@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from openviking.storage.bm25_fts_index import BM25FTSIndex, BM25Match
@@ -37,11 +36,7 @@ async def search_bm25_candidates(
     """Run FTS5 BM25 recall without requiring a vector store in bm25_fast mode."""
     resolved = bm25_index
     if resolved is None:
-        in_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
-        if allow_unbounded_singleton:
-            if in_pytest and BM25FTSIndex._instance is None:
-                return [], False, None
-        elif not isinstance(vector_store, VikingDBManager) or in_pytest:
+        if not allow_unbounded_singleton and not isinstance(vector_store, VikingDBManager):
             return [], False, None
         try:
             resolved = BM25FTSIndex.get_instance()

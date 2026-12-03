@@ -37,17 +37,19 @@ _CACHE_LOCK = threading.Lock()
 
 
 def _read_persistent_usage() -> Dict[str, Any]:
-    """Read persistent token usage from configured data directory."""
-    usage_file = _resolve_usage_file()
-    if not usage_file.is_file():
-        return {}
-    try:
-        with open(usage_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, dict) else {}
-    except Exception as e:
-        logger.debug(f"Error reading persistent usage file: {e}")
-        return {}
+    """Read persistent token usage from TelemetryStore SQLite (SSOT), with explicit env-file override."""
+    env_path = os.environ.get("OPENVIKING_MODELS_USAGE_FILE", "").strip()
+    if env_path:
+        usage_file = Path(env_path).expanduser()
+        if usage_file.is_file():
+            try:
+                with open(usage_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        return data
+            except Exception as e:
+                logger.debug(f"Error reading persistent usage file: {e}")
+    return _get_telemetry_model_usage()
 
 
 def _get_telemetry_model_usage() -> Dict[str, Any]:

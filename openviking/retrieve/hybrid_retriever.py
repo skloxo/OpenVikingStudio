@@ -13,10 +13,12 @@ Key Principles:
 import asyncio
 import time
 import threading
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
 from openviking.storage.bm25_fts_index import BM25FTSIndex, BM25Match
+from openviking.storage.sqlite_base import SQLiteManager, resolve_openviking_data_dir
 from openviking.retrieve.rrf_fusion import FusedCandidate, rrf_fuse
 
 
@@ -34,13 +36,18 @@ class HybridTelemetrySnapshot(BaseModel):
 
 
 class HybridRetrievalTelemetry:
-    """Thread-safe telemetry collector for hybrid search metrics."""
+    """Thread-safe SQLite-backed telemetry collector for hybrid search metrics."""
 
     _instance: Optional["HybridRetrievalTelemetry"] = None
     _lock = threading.Lock()
 
-    def __init__(self):
+    def __init__(self, db_path: Optional[Union[str, Path]] = None):
         self._lock = threading.Lock()
+        self._db_path = (
+            Path(db_path).expanduser()
+            if db_path is not None
+            else resolve_openviking_data_dir("telemetry/hybrid_telemetry.db")
+        )
         self.total_queries: int = 0
         self.dense_candidates: int = 0
         self.sparse_candidates: int = 0
@@ -51,13 +58,80 @@ class HybridRetrievalTelemetry:
         self.dense_only_count: int = 0
         self.sparse_only_count: int = 0
         self.hybrid_both_count: int = 0
+        self._init_db()
+        self._load_from_db()
 
     @classmethod
-    def get_instance(cls) -> "HybridRetrievalTelemetry":
+    def get_instance(cls, db_path: Optional[Union[str, Path]] = None) -> "HybridRetrievalTelemetry":
         with cls._lock:
             if cls._instance is None:
-                cls._instance = cls()
+                cls._instance = cls(db_path=db_path)
             return cls._instance
+
+    @classmethod
+    def reset_instance(cls) -> None:
+        with cls._lock:
+            cls._instance = None
+
+    def _init_db(self) -> None:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS hybrid_telemetry_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    total_queries INTEGER NOT NULL DEFAULT 0,
+                    dense_candidates INTEGER NOT NULL DEFAULT 0,
+                    sparse_candidates INTEGER NOT NULL DEFAULT 0,
+                    hybrid_fused INTEGER NOT NULL DEFAULT 0,
+                    overlapping_candidates INTEGER NOT NULL DEFAULT 0,
+                    exact_symbol_boosts INTEGER NOT NULL DEFAULT 0,
+                    total_latency_ms REAL NOT NULL DEFAULT 0.0,
+                    dense_only_count INTEGER NOT NULL DEFAULT 0,
+                    sparse_only_count INTEGER NOT NULL DEFAULT 0,
+                    hybrid_both_count INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+
+    def _load_from_db(self) -> None:
+        with SQLiteManager.open(self._db_path) as conn:
+            row = conn.execute("SELECT * FROM hybrid_telemetry_state WHERE id = 1").fetchone()
+            if row:
+                self.total_queries = int(row["total_queries"])
+                self.dense_candidates = int(row["dense_candidates"])
+                self.sparse_candidates = int(row["sparse_candidates"])
+                self.hybrid_fused = int(row["hybrid_fused"])
+                self.overlapping_candidates = int(row["overlapping_candidates"])
+                self.exact_symbol_boosts = int(row["exact_symbol_boosts"])
+                self.total_latency_ms = float(row["total_latency_ms"])
+                self.dense_only_count = int(row["dense_only_count"])
+                self.sparse_only_count = int(row["sparse_only_count"])
+                self.hybrid_both_count = int(row["hybrid_both_count"])
+
+    def _save_to_db(self) -> None:
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO hybrid_telemetry_state (
+                    id, total_queries, dense_candidates, sparse_candidates, hybrid_fused,
+                    overlapping_candidates, exact_symbol_boosts, total_latency_ms,
+                    dense_only_count, sparse_only_count, hybrid_both_count
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    self.total_queries,
+                    self.dense_candidates,
+                    self.sparse_candidates,
+                    self.hybrid_fused,
+                    self.overlapping_candidates,
+                    self.exact_symbol_boosts,
+                    self.total_latency_ms,
+                    self.dense_only_count,
+                    self.sparse_only_count,
+                    self.hybrid_both_count,
+                ),
+            )
 
     def record(
         self,
@@ -82,6 +156,7 @@ class HybridRetrievalTelemetry:
             if symbol_boost:
                 self.exact_symbol_boosts += 1
             self.total_latency_ms += latency_ms
+            self._save_to_db()
 
     def get_snapshot(self, is_bm25_ready: bool = True) -> HybridTelemetrySnapshot:
         with self._lock:

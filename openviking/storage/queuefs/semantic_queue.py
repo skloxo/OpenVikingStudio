@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0
 """SemanticQueue: Semantic extraction queue."""
 
+import os
 import threading
 import time
 from typing import Optional
 
+from openviking.storage.sqlite_base import SQLiteManager, resolve_openviking_data_dir
 from openviking_cli.utils.logger import get_logger
 
 from .named_queue import NamedQueue
@@ -14,15 +16,61 @@ from .semantic_msg import SemanticMsg
 logger = get_logger(__name__)
 
 # Coalesce rapid re-enqueues for the same memory parent directory (github #769).
-_MEMORY_PARENT_SEMANTIC_DEDUPE_SEC = 45.0
+_MEMORY_PARENT_SEMANTIC_DEDUPE_SEC = float(os.environ.get("OPENVIKING_SEMANTIC_DEDUPE_SEC", "45.0"))
 _SEMANTIC_COALESCE_LOCK = threading.Lock()
 _SEMANTIC_COALESCE_VERSION: dict[str, int] = {}
+_COALESCE_DB_INITIALIZED = False
+
+
+def _coalesce_db_path():
+    return resolve_openviking_data_dir("queuefs/semantic_coalesce.db")
+
+
+def _ensure_coalesce_db() -> None:
+    global _COALESCE_DB_INITIALIZED
+    db_path = _coalesce_db_path()
+    if _COALESCE_DB_INITIALIZED and db_path.exists():
+        return
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with SQLiteManager.open(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semantic_coalesce_versions (
+                coalesce_key TEXT PRIMARY KEY,
+                version INTEGER NOT NULL
+            )
+            """
+        )
+        rows = conn.execute("SELECT coalesce_key, version FROM semantic_coalesce_versions").fetchall()
+        for row in rows:
+            _SEMANTIC_COALESCE_VERSION[row["coalesce_key"]] = max(
+                _SEMANTIC_COALESCE_VERSION.get(row["coalesce_key"], 0),
+                int(row["version"]),
+            )
+    _COALESCE_DB_INITIALIZED = True
+
+
+def _persist_coalesce_version(coalesce_key: str, version: int) -> None:
+    try:
+        _ensure_coalesce_db()
+        with SQLiteManager.open(_coalesce_db_path()) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO semantic_coalesce_versions (coalesce_key, version) VALUES (?, ?)",
+                (coalesce_key, version),
+            )
+    except Exception as e:
+        logger.debug("[SemanticQueue] Failed to persist coalesce version: %s", e)
 
 
 def is_semantic_coalesce_stale(coalesce_key: str, coalesce_version: int) -> bool:
     if not coalesce_key or coalesce_version <= 0:
         return False
     with _SEMANTIC_COALESCE_LOCK:
+        if coalesce_key not in _SEMANTIC_COALESCE_VERSION:
+            try:
+                _ensure_coalesce_db()
+            except Exception:
+                pass
         return coalesce_version < _SEMANTIC_COALESCE_VERSION.get(coalesce_key, 0)
 
 
@@ -33,8 +81,13 @@ def is_semantic_msg_stale(msg: SemanticMsg) -> bool:
 class SemanticQueue(NamedQueue):
     """Semantic extraction queue for async generation of .abstract.md and .overview.md."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, dedupe_window_sec: Optional[float] = None, **kwargs):
         super().__init__(*args, **kwargs)
+        self._dedupe_window_sec = (
+            float(dedupe_window_sec)
+            if dedupe_window_sec is not None
+            else _MEMORY_PARENT_SEMANTIC_DEDUPE_SEC
+        )
         self._memory_parent_semantic_last: dict[str, float] = {}
         self._memory_parent_semantic_lock = threading.Lock()
 
@@ -49,26 +102,32 @@ class SemanticQueue(NamedQueue):
             now = time.monotonic()
             with self._memory_parent_semantic_lock:
                 last = self._memory_parent_semantic_last.get(key, 0.0)
-                if now - last < _MEMORY_PARENT_SEMANTIC_DEDUPE_SEC:
+                if now - last < self._dedupe_window_sec:
                     logger.debug(
                         "[SemanticQueue] Skipping duplicate memory semantic enqueue for %s "
                         "(within %.0fs dedupe window; see #769)",
                         msg.uri,
-                        _MEMORY_PARENT_SEMANTIC_DEDUPE_SEC,
+                        self._dedupe_window_sec,
                     )
                     return "deduplicated"
                 self._memory_parent_semantic_last[key] = now
                 if len(self._memory_parent_semantic_last) > 2000:
-                    cutoff = now - (_MEMORY_PARENT_SEMANTIC_DEDUPE_SEC * 4)
+                    cutoff = now - (self._dedupe_window_sec * 4)
                     stale = [k for k, t in self._memory_parent_semantic_last.items() if t < cutoff]
                     for k in stale[:800]:
                         self._memory_parent_semantic_last.pop(k, None)
 
         if msg.coalesce_key:
             with _SEMANTIC_COALESCE_LOCK:
+                if msg.coalesce_key not in _SEMANTIC_COALESCE_VERSION:
+                    try:
+                        _ensure_coalesce_db()
+                    except Exception:
+                        pass
                 version = _SEMANTIC_COALESCE_VERSION.get(msg.coalesce_key, 0) + 1
                 _SEMANTIC_COALESCE_VERSION[msg.coalesce_key] = version
                 msg.coalesce_version = version
+                _persist_coalesce_version(msg.coalesce_key, version)
 
         return await super().enqueue(msg.to_dict())
 

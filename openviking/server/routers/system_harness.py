@@ -311,10 +311,8 @@ async def bisection_heal_simulation_probe(
     _ctx: RequestContext = Depends(get_request_context),
 ):
     """Execute live Zero-Thinking Bisection Heal simulation drill."""
-    from openviking.session.memory.bisection_heal import (
-        get_extraction_heal_metrics,
-        simulate_bisection_heal_run,
-    )
+    from openviking.session.memory.bisection_heal import get_extraction_heal_metrics
+    from openviking.session.memory.bisection_sim import simulate_bisection_heal_run
 
     res = simulate_bisection_heal_run(scenario=req.scenario or "long_dialogue_truncation")
     res["metrics"] = get_extraction_heal_metrics()
