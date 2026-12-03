@@ -139,21 +139,11 @@ export function normalizeSkills(value: unknown): SkillItem[] {
       description = cleanSkillText(rawContent.slice(0, 1000))
     }
     if (!description || description === '|' || description === '>') {
-      const KNOWN_SKILL_DESCRIPTIONS: Record<string, string> = {
-        'computer-use':
-          '桌面后台自动化操作 — 支持后台静默点击、打字、滚动与跨平台 GUI 驱动。',
-        'hermes-config-audit':
-          'Hermes 配置自检与优化 — 检查 memory/session/fallback/toolset 配置。',
-        'skill-governance':
-          'Hermes 技能治理规范 — 角色过滤、清理方法论与定期审查。',
-      }
-      description =
-        KNOWN_SKILL_DESCRIPTIONS[name] ||
-        (rawContent || rawOverview || rawAbstract)
-          .replace(/---[\s\S]*?---/, '')
-          .replace(/^#\s+[^\n]+\n?/, '')
-          .replace(/^["'|>\s\-*\d.#:]+/g, '')
-          .trim()
+      description = (rawContent || rawOverview || rawAbstract)
+        .replace(/---[\s\S]*?---/, '')
+        .replace(/^#\s+[^\n]+\n?/, '')
+        .replace(/^["'|>\s\-*\d.#:]+/g, '')
+        .trim()
     }
 
     const scope: SkillScope = uri.includes('/user/') ? 'user' : 'agent'

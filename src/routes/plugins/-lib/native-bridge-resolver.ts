@@ -31,19 +31,20 @@ export function resolvePluginBridgeConfig(
   dynamicTarballUrl?: string,
 ): PluginBridgeConfig {
   const id = (pluginId || 'openviking-memory').toLowerCase()
+  const studioBase = (serviceAddress || '').replace(/\/+$/, '')
 
   // 2. CPA 跨模型算力协同
   if (id.includes('cpa')) {
     const pkgName = 'dsh-plugin-cpa'
-    const version = dynamicVersion || '1.0.1'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+    const version = dynamicVersion || 'latest'
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
     const installCmd = `npm install ${tarballUrl}`
     const dshPatch = `plugins:
   '${pkgName}':
     version: '${version}'
     resolved: '${tarballUrl}'
     config:
-      endpointUrl: 'https://cpa.example.com/api'
+      endpointUrl: '<YOUR_CPA_ENDPOINT>'
       apiKey: '<YOUR_CPA_KEY>'`
 
     return {
@@ -90,8 +91,8 @@ export function resolvePluginBridgeConfig(
   // 3. KeePass 客户端本地私有凭据中枢 (零云端依赖)
   if (id.includes('keepass')) {
     const pkgName = 'dsh-plugin-keepass-vault'
-    const version = dynamicVersion || '1.0.2'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+    const version = dynamicVersion || 'latest'
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
     const installCmd = `npm install ${tarballUrl}`
     const dshPatch = `plugins:
   '${pkgName}':
@@ -298,16 +299,15 @@ export function resolvePluginBridgeConfig(
   // 6.5 Tududi 敏捷任务管理与全域 GTD 生产力中枢 (tududi / todo)
   if (id.includes('tududi') || id.includes('todo')) {
     const pkgName = 'dsh-plugin-tududi'
-    const version = dynamicVersion || '1.0.0'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+    const version = dynamicVersion || 'latest'
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
     const installCmd = `npm install ${tarballUrl}`
     const dshPatch = `plugins:
   '${pkgName}':
     version: '${version}'
     resolved: '${tarballUrl}'
     config:
-      endpointUrl: 'https://todo.tide.red/api/mcp'
-      internalUrl: 'http://10.128.226.5:3002/api/mcp'
+      endpointUrl: '<YOUR_TUDUDI_ENDPOINT>'
       apiToken: '<YOUR_TUDUDI_TOKEN>'`
 
     return {
@@ -341,8 +341,8 @@ export function resolvePluginBridgeConfig(
 
   // 7. 原生 Memory 核心长程记忆与代码战地 (默认)
   const pkgName = 'dsh-plugin-openviking-memory'
-  const version = dynamicVersion || '2.0.18'
-  const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+  const version = dynamicVersion || 'latest'
+  const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
   const installCmd = `npm install ${tarballUrl}`
   const dshPatch = `plugins:
   '${pkgName}':

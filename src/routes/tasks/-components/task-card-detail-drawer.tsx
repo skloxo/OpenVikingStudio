@@ -16,6 +16,7 @@ import {
 import { ovClient } from '#/lib/ov-client'
 import { copyTextToClipboard } from '#/lib/clipboard'
 import { showErrorToast } from '#/lib/error-toast'
+import { useServerVersion } from '#/hooks/use-server-version'
 
 export interface TaskCardRecord {
   card_id: string
@@ -54,9 +55,16 @@ export function TaskCardDetailDrawer({
   onOpenChange,
   onResolvedSuccess,
 }: TaskCardDetailDrawerProps) {
-  const [tagInput, setTagInput] = React.useState('v1.7.3')
+  const serverVersion = useServerVersion()
+  const [tagInput, setTagInput] = React.useState('')
   const [summaryInput, setSummaryInput] = React.useState('')
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!tagInput && serverVersion) {
+      setTagInput(`v${serverVersion}`)
+    }
+  }, [serverVersion, tagInput])
 
   if (!card) return null
 
@@ -65,7 +73,7 @@ export function TaskCardDetailDrawer({
   const handleResolve = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!tagInput.trim()) {
-      toast.error('请输入解决版本 Tag (例如 v1.7.3)')
+      toast.error('请输入解决版本 Tag (例如 vX.Y.Z)')
       return
     }
     setIsSubmitting(true)
@@ -216,7 +224,7 @@ export function TaskCardDetailDrawer({
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
-                placeholder="交付版本 Tag (例如 v1.7.3)"
+                placeholder="交付版本 Tag (例如 vX.Y.Z)"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 className="h-8 rounded-md border border-border/60 bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"

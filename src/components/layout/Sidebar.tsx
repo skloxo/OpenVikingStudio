@@ -1,5 +1,6 @@
 import React from 'react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useServerVersion } from '#/hooks/use-server-version';
 import type { ActiveTab } from '../../types';
 import { 
   Home, 
@@ -28,6 +29,7 @@ export const Sidebar: React.FC = () => {
     isMobileMenuOpen,
     setIsMobileMenuOpen
   } = useStudioStore();
+  const serverVersion = useServerVersion();
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: '首页', icon: <Home className="size-4" /> },
@@ -95,7 +97,9 @@ export const Sidebar: React.FC = () => {
 
         <div className="px-3 py-1.5 rounded-md bg-slate-100 text-slate-500 text-xs font-mono font-medium flex items-center justify-between border border-slate-200/50">
           <span>系统版本</span>
-          <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">v1.2.35</span>
+          <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">
+            {serverVersion ? `v${serverVersion}` : '—'}
+          </span>
         </div>
 
         <div className="space-y-1 text-xs font-medium text-slate-600">

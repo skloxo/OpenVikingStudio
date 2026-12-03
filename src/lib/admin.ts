@@ -529,8 +529,9 @@ export type CreateAgentResponse = {
 }
 
 export async function fetchUserAgents(
-  userId: string = 'default',
+  userId: string,
 ): Promise<UserAgentItem[]> {
+  if (!userId.trim()) return []
   const resp = await ovClient.instance.get<{ result?: UserAgentItem[] }>(
     `/api/v1/users/${encodeURIComponent(userId)}/agents?status=all`,
   )

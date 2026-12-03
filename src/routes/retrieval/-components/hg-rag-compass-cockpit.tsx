@@ -53,17 +53,33 @@ export interface NavigationResult {
   status: string
 }
 
-const PRESET_ANCHORS = [
-  { id: 'root_openviking', label: '根架构 (Root)' },
-  { id: 'ch_invariants', label: '不可变式 (Invariants)' },
-  { id: 'ch_retrieval', label: '检索引擎 (Retrieval)' },
-  { id: 'sec_bm25', label: 'BM25 FTS5' },
-  { id: 'sec_zg', label: 'zg 语义搜索' },
-  { id: 'sec_abstention', label: 'RAG 主动弃答' },
-]
+export interface CompassAnchorItem {
+  id: string
+  label: string
+}
 
 export function HGRAGCompassCockpit() {
-  const [currentAnchorId, setCurrentAnchorId] = React.useState<string>('root_openviking')
+  const [currentAnchorId, setCurrentAnchorId] = React.useState<string>('')
+
+  // Dynamic anchors from backend (no static preset list)
+  const anchorsQuery = useQuery({
+    queryKey: ['hg_compass_anchors'],
+    queryFn: async () => {
+      try {
+        const res = await ovClient.instance.get<{ anchors?: CompassAnchorItem[] }>('/api/v1/rag/compass/anchors')
+        return Array.isArray(res.data?.anchors) ? res.data.anchors : []
+      } catch {
+        return []
+      }
+    },
+    staleTime: 30_000,
+  })
+  const dynamicAnchors = anchorsQuery.data ?? []
+  React.useEffect(() => {
+    if (!currentAnchorId && dynamicAnchors.length > 0) {
+      setCurrentAnchorId(dynamicAnchors[0].id)
+    }
+  }, [currentAnchorId, dynamicAnchors])
 
   // 1. Operational stats query
   const statsQuery = useQuery({
@@ -184,20 +200,24 @@ export function HGRAGCompassCockpit() {
         </div>
       </div>
 
-      {/* Preset Quick Anchor Bar */}
+      {/* Dynamic Quick Anchor Bar */}
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-[12px] text-muted-foreground mr-1">快速漫游定位:</span>
-        {PRESET_ANCHORS.map((anchor) => (
-          <Button
-            key={anchor.id}
-            variant={currentAnchorId === anchor.id ? 'secondary' : 'outline'}
-            size="sm"
-            className="h-6 text-[12px] px-2 font-mono"
-            onClick={() => setCurrentAnchorId(anchor.id)}
-          >
-            {anchor.label}
-          </Button>
-        ))}
+        {dynamicAnchors.length === 0 ? (
+          <span className="text-[12px] text-muted-foreground font-mono">暂无已索引锚点</span>
+        ) : (
+          dynamicAnchors.map((anchor) => (
+            <Button
+              key={anchor.id}
+              variant={currentAnchorId === anchor.id ? 'secondary' : 'outline'}
+              size="sm"
+              className="h-6 text-[12px] px-2 font-mono"
+              onClick={() => setCurrentAnchorId(anchor.id)}
+            >
+              {anchor.label}
+            </Button>
+          ))
+        )}
       </div>
 
       {/* Main Interactive Stage: 4-Way Compass Navigation & Anchor Details */}

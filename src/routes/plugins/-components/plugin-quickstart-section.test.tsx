@@ -107,7 +107,7 @@ describe('Card-PLUG-04: PluginQuickstartSection Multi-channel & Dynamic Input In
     fireEvent.click(screen.getByText('DeepSeek Harness'))
 
     // 获取服务中枢输入框
-    const endpointInput = screen.getByPlaceholderText(/例如: https:\/\/vk.tide.red/) as HTMLInputElement
+    const endpointInput = screen.getByPlaceholderText(/例如:/) as HTMLInputElement
 
     // 修改为自定义内网地址
     fireEvent.change(endpointInput, { target: { value: 'http://192.168.1.100:1933' } })
@@ -125,12 +125,12 @@ describe('Card-PLUG-04: PluginQuickstartSection Multi-channel & Dynamic Input In
     const publicBtn = screen.getByRole('button', { name: /公网云端:/ })
     fireEvent.click(publicBtn)
 
-    const endpointInput = screen.getByPlaceholderText(/例如: https:\/\/vk.tide.red/) as HTMLInputElement
-    expect(endpointInput.value).toBe('https://vk.tide.red')
+    const endpointInput = screen.getByPlaceholderText(/例如:/) as HTMLInputElement
+    expect(endpointInput.value).toBe(window.location.origin)
 
     const localBtn = screen.getByRole('button', { name: /本地内网:/ })
     fireEvent.click(localBtn)
-    expect(endpointInput.value).toContain(':1933')
+    expect(endpointInput.value).toContain(window.location.host)
   })
 
   it('gracefully handles plugins without explicit integration channels via default fallback', () => {

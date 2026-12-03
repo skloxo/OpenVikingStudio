@@ -37,22 +37,17 @@ export type PluginQuickstartSectionProps = {
 export function PluginQuickstartSection({ plugin }: PluginQuickstartSectionProps) {
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null)
 
-  // 1. 服务中枢地址提供【本地内网】与【公网云端】双模预设
-  const localPreset = typeof window !== 'undefined' && window.location.hostname !== 'vk.tide.red' && window.location.hostname
-    ? `${window.location.protocol}//${window.location.hostname}:1933`
-    : 'http://127.0.0.1:1933'
-  const publicPreset = 'https://vk.tide.red'
+  // 1. 服务中枢地址由当前浏览器 Origin 与插件集成元数据动态推导，禁止硬编码域名/端口
+  const originUrl = typeof window !== 'undefined' && window.location.origin ? window.location.origin : ''
+  const localPreset = typeof window !== 'undefined' && window.location.hostname
+    ? `${window.location.protocol}//${window.location.host}`
+    : originUrl
+  const publicPreset = originUrl
 
-  const [endpointUrl, setEndpointUrl] = React.useState<string>(() => {
-    if (typeof window !== 'undefined' && window.location.origin) {
-      if (window.location.origin.includes('vk.tide.red')) return publicPreset
-      return window.location.origin
-    }
-    return 'http://127.0.0.1:1933'
-  })
+  const [endpointUrl, setEndpointUrl] = React.useState<string>(() => originUrl)
 
   const pid = plugin.plugin_id
-  const version = plugin.version || '1.0.0'
+  const version = plugin.version || 'latest'
   const agTarball = `${pid}-${version}.tgz`
   const dshTarball = `dsh-plugin-${pid}-${version}.tgz`
 
