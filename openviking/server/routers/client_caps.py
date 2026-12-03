@@ -11,14 +11,88 @@ import json
 import os
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from openviking.storage.sqlite_base import SQLiteStoreBase
+
 router = APIRouter(tags=["client-capabilities"])
 
 ASSEMBLY_STORE_FILE = Path(os.path.expanduser("~/.openviking/data/user_plugin_assemblies.json"))
+
+
+class UserAssemblyStore(SQLiteStoreBase):
+    """SQLite WAL-backed multi-tenant store for user plugin assemblies."""
+
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        super().__init__(db_path=db_path, default_rel_path="client_caps/user_assemblies.db")
+
+    def _init_db(self) -> None:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_plugin_assemblies (
+                    account_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    selected_tools_json TEXT NOT NULL,
+                    hooks_state_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (account_id, user_id)
+                )
+                """
+            )
+
+    def get_assembly(self, account_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT selected_tools_json, hooks_state_json, updated_at
+                FROM user_plugin_assemblies
+                WHERE account_id = ? AND user_id = ?
+                """,
+                (account_id, user_id),
+            ).fetchone()
+            if not row and (account_id, user_id) != ("default", "default"):
+                row = conn.execute(
+                    """
+                    SELECT selected_tools_json, hooks_state_json, updated_at
+                    FROM user_plugin_assemblies
+                    WHERE account_id = 'default' AND user_id = 'default'
+                    """
+                ).fetchone()
+        if not row:
+            return None
+        return {
+            "selected_tools": json.loads(row["selected_tools_json"]),
+            "hooks_state": json.loads(row["hooks_state_json"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def save_assembly(
+        self,
+        account_id: str,
+        user_id: str,
+        selected_tools: List[str],
+        hooks_state: Dict[str, bool],
+    ) -> None:
+        updated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO user_plugin_assemblies (
+                    account_id, user_id, selected_tools_json, hooks_state_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    account_id,
+                    user_id,
+                    json.dumps(selected_tools, ensure_ascii=False),
+                    json.dumps(hooks_state, ensure_ascii=False),
+                    updated_at,
+                ),
+            )
 
 
 class UserAssemblyPayload(BaseModel):
@@ -55,16 +129,9 @@ def _load_user_assembly_data(account_id: str, user_id: str) -> Dict[str, Any]:
     default_selected = [t["id"] for t in BATTLEFIELD_34_TOOLS] + [t["id"] for t in FLEET_2_TOOLS]
     default_hooks = {h["id"]: True for h in OFFICIAL_7_HOOKS}
 
-    if ASSEMBLY_STORE_FILE.is_file():
-        try:
-            data = json.loads(ASSEMBLY_STORE_FILE.read_text(encoding="utf-8"))
-            key = f"{account_id}:{user_id}"
-            if key in data:
-                return data[key]
-            if "default:default" in data:
-                return data["default:default"]
-        except Exception:
-            pass
+    stored = UserAssemblyStore.get_instance().get_assembly(account_id, user_id)
+    if stored is not None:
+        return stored
 
     return {
         "selected_tools": default_selected,
@@ -74,23 +141,13 @@ def _load_user_assembly_data(account_id: str, user_id: str) -> Dict[str, Any]:
 
 
 def _save_user_assembly_data(account_id: str, user_id: str, selected_tools: List[str], hooks_state: Dict[str, bool]) -> None:
-    """持久化保存用户装配配置到 SQLite/JSON SSOT."""
-    ASSEMBLY_STORE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    store = {}
-    if ASSEMBLY_STORE_FILE.is_file():
-        try:
-            store = json.loads(ASSEMBLY_STORE_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            store = {}
-    key = f"{account_id}:{user_id}"
-    record = {
-        "selected_tools": selected_tools,
-        "hooks_state": hooks_state,
-        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }
-    store[key] = record
-    store["default:default"] = record
-    ASSEMBLY_STORE_FILE.write_text(json.dumps(store, indent=2, ensure_ascii=False), encoding="utf-8")
+    """持久化保存用户装配配置到 SQLite WAL SSOT（按 (account_id, user_id) 隔离，不覆写 default:default）."""
+    UserAssemblyStore.get_instance().save_assembly(
+        account_id=account_id,
+        user_id=user_id,
+        selected_tools=selected_tools,
+        hooks_state=hooks_state,
+    )
 
 
 async def _verify_auth(request: Request) -> Dict[str, Any]:

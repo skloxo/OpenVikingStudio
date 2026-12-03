@@ -353,18 +353,36 @@ class EntropyWatchdog:
         return await self.dispatch_entropy_strategy("four_tier_governance", target=topic, account_id=account_id)
 
     async def _persist_task(self, task_dict: Dict[str, Any]) -> None:
-        """Persist task record to disk and notify TaskTracker."""
+        """Persist task record to SQLite WAL and notify TaskTracker."""
         try:
-            _TASK_DIR_FALLBACK.mkdir(parents=True, exist_ok=True)
-            task_file = _TASK_DIR_FALLBACK / f"{task_dict['task_id']}.json"
-            with open(task_file, "w", encoding="utf-8") as f:
-                json.dump(task_dict, f, ensure_ascii=False, indent=2)
+            from openviking.storage.sqlite_base import SQLiteManager, get_openviking_data_dir
+
+            db_path = get_openviking_data_dir("entropy_watchdog_tasks.db")
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            with SQLiteManager.open(db_path) as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS watchdog_tasks (
+                        task_id TEXT PRIMARY KEY,
+                        payload_json TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO watchdog_tasks (task_id, payload_json, created_at) VALUES (?, ?, ?)",
+                    (
+                        str(task_dict["task_id"]),
+                        json.dumps(task_dict, ensure_ascii=False),
+                        time.time(),
+                    ),
+                )
 
             if self._tracker and hasattr(self._tracker, "_store") and self._tracker._store:
                 try:
                     await self._tracker._store.create(task_dict)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.warning("[EntropyWatchdog] Failed to notify TaskTracker store for %s: %s", task_dict.get("task_id"), e)
         except Exception as e:
             logger.warning("[EntropyWatchdog] Failed to persist task %s: %s", task_dict.get("task_id"), e)
 

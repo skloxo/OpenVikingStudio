@@ -12,6 +12,7 @@ Implements the dynamic weight tuning and persistence mechanism from Microsoft Sk
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 import threading
@@ -23,6 +24,9 @@ from openviking.service.skill_weight_types import (
     SkillWeightProfile,
     WeightTuneResult,
 )
+from openviking.storage.sqlite_base import SQLiteManager, get_openviking_data_dir
+
+logger = logging.getLogger(__name__)
 
 
 MIN_WEIGHT = 0.10
@@ -40,11 +44,14 @@ class SkillWeightTuner:
     def __init__(self, storage_path: Optional[Path | str] = None) -> None:
         self._profiles: Dict[str, SkillWeightProfile] = {}
         if storage_path:
-            self._storage_path = Path(storage_path)
+            p = Path(storage_path)
+            self._storage_path = p
+            self._db_path = p.with_suffix(".db") if p.suffix != ".db" else p
         else:
-            base_dir = Path(os.environ.get("OPENVIKING_DATA_DIR", Path.home() / ".openviking" / "data"))
-            self._storage_path = base_dir / "skill_weights.json"
+            self._storage_path = get_openviking_data_dir("skill_weights.json")
+            self._db_path = get_openviking_data_dir("skill_weights.db")
 
+        self._init_db()
         self._load_from_disk()
 
     @classmethod
@@ -59,9 +66,42 @@ class SkillWeightTuner:
         with cls._lock:
             cls._instance = None
 
+    def _init_db(self) -> None:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS skill_weights (
+                    skill_slug TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+                """
+            )
+
     def _load_from_disk(self) -> None:
         try:
-            if self._storage_path and self._storage_path.exists():
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute("SELECT skill_slug, payload_json FROM skill_weights").fetchall()
+                for row in rows:
+                    slug = row["skill_slug"]
+                    pdata = json.loads(row["payload_json"])
+                    self._profiles[slug] = SkillWeightProfile(
+                        skill_slug=slug,
+                        weight=float(pdata.get("weight", 1.0)),
+                        total_attempts=int(pdata.get("total_attempts", 0)),
+                        passed_attempts=int(pdata.get("passed_attempts", 0)),
+                        failed_attempts=int(pdata.get("failed_attempts", 0)),
+                        degraded_attempts=int(pdata.get("degraded_attempts", 0)),
+                        last_updated=float(pdata.get("last_updated", time.time())),
+                        recent_history=list(pdata.get("recent_history", [])),
+                        notes=str(pdata.get("notes", "")),
+                    )
+        except Exception as e:
+            logger.warning("[SkillWeightTuner] Failed to load weights from SQLite: %s", e)
+
+        if not self._profiles and self._storage_path and self._storage_path.exists() and self._storage_path.suffix == ".json":
+            try:
                 data = json.loads(self._storage_path.read_text(encoding="utf-8"))
                 for slug, pdata in data.items():
                     self._profiles[slug] = SkillWeightProfile(
@@ -75,18 +115,23 @@ class SkillWeightTuner:
                         recent_history=list(pdata.get("recent_history", [])),
                         notes=str(pdata.get("notes", "")),
                     )
-        except Exception:
-            # Fallback to pristine in-memory state on corrupted file
-            pass
+                if self._profiles:
+                    self._save_to_disk()
+            except Exception as e:
+                logger.warning("[SkillWeightTuner] Failed to migrate legacy JSON weights: %s", e)
 
     def _save_to_disk(self) -> None:
+        now = time.time()
         try:
-            if self._storage_path:
-                self._storage_path.parent.mkdir(parents=True, exist_ok=True)
-                payload = {slug: p.to_dict() for slug, p in self._profiles.items()}
-                self._storage_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        except Exception:
-            pass
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            with SQLiteManager.open(self._db_path) as conn:
+                for slug, p in self._profiles.items():
+                    conn.execute(
+                        "INSERT OR REPLACE INTO skill_weights (skill_slug, payload_json, updated_at) VALUES (?, ?, ?)",
+                        (slug, json.dumps(p.to_dict(), ensure_ascii=False), now),
+                    )
+        except Exception as e:
+            logger.warning("[SkillWeightTuner] Failed to save weights to SQLite: %s", e)
 
     def get_profile(self, skill_slug: str) -> SkillWeightProfile:
         with self._lock:

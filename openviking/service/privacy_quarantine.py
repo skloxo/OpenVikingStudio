@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import logging
 from pathlib import Path
 import threading
 from typing import Any, Mapping, Sequence
@@ -24,7 +25,9 @@ from openviking.service.privacy_quarantine_types import (
 )
 
 
-from openviking.storage.sqlite_base import get_openviking_data_dir
+from openviking.storage.sqlite_base import SQLiteManager, get_openviking_data_dir
+
+logger = logging.getLogger(__name__)
 
 
 class PrivacyQuarantineEngine:
@@ -47,6 +50,7 @@ class PrivacyQuarantineEngine:
         )
         self._vault_dir = base_data_dir / "vault"
         self._index_file = base_data_dir / "quarantine_index.json"
+        self._db_path = base_data_dir / "quarantine.db"
         self._audit_ledger_file = (
             Path(audit_ledger_path)
             if audit_ledger_path
@@ -67,42 +71,76 @@ class PrivacyQuarantineEngine:
             return cls._instance
 
     def _ensure_storage(self) -> None:
-        """Ensures that required vault and data directories exist on disk."""
+        """Ensures that required vault, SQLite DB, and data directories exist on disk."""
         self._vault_dir.mkdir(parents=True, exist_ok=True)
         self._audit_ledger_file.parent.mkdir(parents=True, exist_ok=True)
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quarantine_items (
+                    quarantine_id TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
 
     def _load_index(self) -> None:
-        """Loads existing quarantine items from disk index into memory."""
-        if not self._index_file.exists():
-            return
+        """Loads existing quarantine items from SQLite WAL (migrating legacy JSON if present)."""
         try:
-            with open(self._index_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            for raw in data:
-                item = QuarantineItem(
-                    quarantine_id=raw["quarantine_id"],
-                    target_uri=raw["target_uri"],
-                    category=raw["category"],
-                    reason=raw["reason"],
-                    actor=raw["actor"],
-                    content_sha256=raw["content_sha256"],
-                    created_at=raw["created_at"],
-                    status=QuarantineStatus(raw.get("status", "QUARANTINED")),
-                    metadata=raw.get("metadata", {}),
-                    resolved_at=raw.get("resolved_at"),
-                )
-                self._items[item.quarantine_id] = item
-        except Exception:
-            # Fallback gracefully if index file is empty or corrupted
-            self._items = {}
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute("SELECT quarantine_id, payload_json FROM quarantine_items").fetchall()
+                for row in rows:
+                    raw = json.loads(row["payload_json"])
+                    item = QuarantineItem(
+                        quarantine_id=raw["quarantine_id"],
+                        target_uri=raw["target_uri"],
+                        category=raw["category"],
+                        reason=raw["reason"],
+                        actor=raw["actor"],
+                        content_sha256=raw["content_sha256"],
+                        created_at=raw["created_at"],
+                        status=QuarantineStatus(raw.get("status", "QUARANTINED")),
+                        metadata=raw.get("metadata", {}),
+                        resolved_at=raw.get("resolved_at"),
+                    )
+                    self._items[item.quarantine_id] = item
+        except Exception as e:
+            logger.warning("[PrivacyQuarantine] Failed to load quarantine index from SQLite: %s", e)
+
+        if not self._items and self._index_file.exists():
+            try:
+                with open(self._index_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                for raw in data:
+                    item = QuarantineItem(
+                        quarantine_id=raw["quarantine_id"],
+                        target_uri=raw["target_uri"],
+                        category=raw["category"],
+                        reason=raw["reason"],
+                        actor=raw["actor"],
+                        content_sha256=raw["content_sha256"],
+                        created_at=raw["created_at"],
+                        status=QuarantineStatus(raw.get("status", "QUARANTINED")),
+                        metadata=raw.get("metadata", {}),
+                        resolved_at=raw.get("resolved_at"),
+                    )
+                    self._items[item.quarantine_id] = item
+                if self._items:
+                    self._save_index()
+            except Exception as e:
+                logger.warning("[PrivacyQuarantine] Failed to migrate legacy JSON index: %s", e)
 
     def _save_index(self) -> None:
-        """Persists all in-memory quarantine items to disk index file."""
-        data = [item.to_dict() for item in self._items.values()]
-        temp_file = self._index_file.with_suffix(".tmp")
-        with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        temp_file.replace(self._index_file)
+        """Persists all in-memory quarantine items to SQLite WAL."""
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute("DELETE FROM quarantine_items")
+            for item in self._items.values():
+                conn.execute(
+                    "INSERT OR REPLACE INTO quarantine_items (quarantine_id, payload_json, created_at) VALUES (?, ?, ?)",
+                    (item.quarantine_id, json.dumps(item.to_dict(), ensure_ascii=False), str(item.created_at)),
+                )
 
     def quarantine(
         self,

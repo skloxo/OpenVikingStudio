@@ -56,11 +56,46 @@ class ValetIngestionEngine:
     def __init__(self) -> None:
         self._tickets: Dict[str, ValetTicket] = {}
         self._tickets_lock = threading.Lock()
+        self._db_lock = threading.Lock()
+        import sqlite3
         from openviking.storage.sqlite_base import get_openviking_data_dir
 
         self._inbox: queue.Queue[Dict[str, Any]] = queue.Queue(maxsize=1000)
-        self._wal_file = str(get_openviking_data_dir("valet_inbox.jsonl"))
-        os.makedirs(os.path.dirname(self._wal_file), exist_ok=True)
+        self._db_path = get_openviking_data_dir("valet_ingestion.db")
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._db_conn = sqlite3.connect(str(self._db_path), timeout=15.0, check_same_thread=False)
+        self._db_conn.row_factory = sqlite3.Row
+        self._db_conn.execute("PRAGMA journal_mode=WAL")
+        self._db_conn.execute("PRAGMA synchronous=NORMAL")
+        with self._db_conn:
+            self._db_conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS valet_inbox (
+                    ticket_id TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                )
+                """
+            )
+            self._db_conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS valet_tickets (
+                    ticket_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+                """
+            )
+        rows = self._db_conn.execute(
+            "SELECT ticket_id, payload_json FROM valet_tickets ORDER BY updated_at DESC LIMIT 2000"
+        ).fetchall()
+        for row in rows:
+            try:
+                tdata = json.loads(row["payload_json"])
+                self._tickets[row["ticket_id"]] = ValetTicket(**tdata)
+            except Exception as e:
+                logger.warning("Failed to restore valet ticket %s: %s", row["ticket_id"], e)
         self._stop_event = threading.Event()
         self._worker_loop: Optional[asyncio.AbstractEventLoop] = None
         self._total_handovers = 0
@@ -68,6 +103,10 @@ class ValetIngestionEngine:
         self._merged_count = 0
         self._rejected_count = 0
         self._persisted_count = 0
+        try:
+            VectorSyncTracker.get_instance()
+        except Exception as e:
+            logger.debug("VectorSyncTracker pre-warm skipped: %s", e)
         self._worker_thread = threading.Thread(
             target=self._valet_worker_loop,
             name="ValetIngestionWorker",
@@ -128,28 +167,24 @@ class ValetIngestionEngine:
         # WAL Contract: Physically write file to target path immediately (<5ms)!
         try:
             self._write_local_file(uri, content)
-            VectorSyncTracker.get_instance().mark_fast_path(uri)
         except Exception as e:
             logger.warning("Valet immediate WAL local write error for %s: %s", uri, e)
 
         # Real-time TaskCenter observability: register as PENDING immediately
         self._schedule_pending_registration(ticket_id, uri, caller, source, human_title)
 
-        # Append to high-speed write-ahead log (WAL)
-        try:
-            record = {
-                "ticket_id": ticket_id,
-                "uri": uri,
-                "content": content,
-                "source": source,
-                "caller": caller,
-                "metadata": meta,
-                "timestamp": time.time(),
-            }
-            with open(self._wal_file, "a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except Exception as e:
-            logger.warning("Failed to write valet WAL: %s", e)
+        # Queue for async processing & SQLite WAL persistence (<2ms handover)
+        now = time.time()
+        record = {
+            "ticket_id": ticket_id,
+            "uri": uri,
+            "content": content,
+            "source": source,
+            "caller": caller,
+            "metadata": meta,
+            "timestamp": now,
+            "ticket": ticket.to_dict(),
+        }
 
         # Queue for async processing
         try:
@@ -267,6 +302,31 @@ class ValetIngestionEngine:
                 record = self._inbox.get(timeout=1.0)
             except queue.Empty:
                 continue
+
+            try:
+                VectorSyncTracker.get_instance().mark_fast_path(record["uri"])
+            except Exception as e:
+                logger.debug("VectorSyncTracker mark_fast_path error: %s", e)
+
+            try:
+                with self._db_lock:
+                    with self._db_conn:
+                        self._db_conn.execute(
+                            "INSERT OR REPLACE INTO valet_inbox (ticket_id, payload_json, created_at) VALUES (?, ?, ?)",
+                            (record["ticket_id"], json.dumps(record, ensure_ascii=False), record["timestamp"]),
+                        )
+                        if "ticket" in record:
+                            self._db_conn.execute(
+                                "INSERT OR REPLACE INTO valet_tickets (ticket_id, status, payload_json, updated_at) VALUES (?, ?, ?, ?)",
+                                (
+                                    record["ticket_id"],
+                                    record["ticket"].get("status", "pending"),
+                                    json.dumps(record["ticket"], ensure_ascii=False),
+                                    record["timestamp"],
+                                ),
+                            )
+            except Exception as e:
+                logger.warning("Failed to persist valet WAL to SQLite: %s", e)
 
             try:
                 loop.run_until_complete(self._process_valet_record(record))

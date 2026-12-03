@@ -4,38 +4,89 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import time
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Request
 
 from openviking.server.identity import RequestContext, Role
 from openviking.server.models import Response
+from openviking.storage.sqlite_base import SQLiteStoreBase
 from openviking_cli.session.user_id import UserIdentifier
 from openviking_gateway.overview import cache_alerts, overview_summary
 
 router = APIRouter(prefix="/api/v1/gateway", tags=["gateway"])
 
-# In-memory buffer of recent gateway request events for real-time overview aggregation
-_GATEWAY_EVENT_BUFFER: List[Dict[str, Any]] = []
 _MAX_BUFFER_SIZE = 10_000
 
 
+class GatewayEventStore(SQLiteStoreBase):
+    """SQLite WAL-backed store for recent gateway request events."""
+
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        super().__init__(db_path=db_path, default_rel_path="gateway/events.db")
+
+    def _init_db(self) -> None:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS gateway_events (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payload_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                )
+                """
+            )
+
+    def append_event(self, event: Dict[str, Any]) -> None:
+        now = time.time()
+        payload = json.dumps(event, ensure_ascii=False, default=str)
+        with self._connection() as conn:
+            conn.execute(
+                "INSERT INTO gateway_events (payload_json, created_at) VALUES (?, ?)",
+                (payload, now),
+            )
+            conn.execute(
+                """
+                DELETE FROM gateway_events
+                WHERE seq NOT IN (
+                    SELECT seq FROM gateway_events ORDER BY seq DESC LIMIT ?
+                )
+                """,
+                (_MAX_BUFFER_SIZE,),
+            )
+
+    def list_events(self) -> List[Dict[str, Any]]:
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM gateway_events ORDER BY seq ASC"
+            ).fetchall()
+        events: List[Dict[str, Any]] = []
+        for r in rows:
+            events.append(json.loads(r["payload_json"]))
+        return events
+
+    def clear(self) -> None:
+        with self._connection() as conn:
+            conn.execute("DELETE FROM gateway_events")
+
+
 def record_gateway_request_event(event: Dict[str, Any]) -> None:
-    """Record a gateway request log event into the real-time buffer."""
-    _GATEWAY_EVENT_BUFFER.append(event)
-    if len(_GATEWAY_EVENT_BUFFER) > _MAX_BUFFER_SIZE:
-        del _GATEWAY_EVENT_BUFFER[: len(_GATEWAY_EVENT_BUFFER) - _MAX_BUFFER_SIZE]
+    """Record a gateway request log event into SQLite WAL."""
+    GatewayEventStore.get_instance().append_event(event)
 
 
 def get_gateway_events() -> List[Dict[str, Any]]:
-    """Return a shallow copy of recorded events."""
-    return list(_GATEWAY_EVENT_BUFFER)
+    """Return a copy of recorded events from SQLite WAL."""
+    return GatewayEventStore.get_instance().list_events()
 
 
 def clear_gateway_events() -> None:
-    """Clear buffer for testing."""
-    _GATEWAY_EVENT_BUFFER.clear()
+    """Clear stored events for testing."""
+    GatewayEventStore.get_instance().clear()
 
 
 async def _resolve_ctx(request: Request) -> RequestContext:

@@ -7,9 +7,10 @@ Exposes POST /api/v1/search/zg, GET /api/v1/search/zg/stats, and POST /api/v1/se
 """
 
 import asyncio
+import json
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -17,17 +18,71 @@ from openviking.search.tiered_fetch import TieredFetchSummary, TierLevel
 from openviking.search.zg_engine import ZGSearchEngine, ZGStats
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
+from openviking.storage.sqlite_base import SQLiteStoreBase
 from openviking_cli.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1/search/zg", tags=["zg-search"])
 
-# Global in-memory query and token savings telemetry for the cockpit widget
-_TELEMETRY_LOCK = asyncio.Lock()
-_TOTAL_ZG_QUERIES = 0
-_TOTAL_TOKENS_SAVED = 0
-_DEPTH_DISTRIBUTION = {0: 0, 1: 0, 2: 0}
+
+class ZGTelemetryStore(SQLiteStoreBase):
+    """SQLite WAL-backed telemetry store for zg semantic search."""
+
+    def __init__(self, db_path: Optional[Union[str, Path]] = None) -> None:
+        super().__init__(db_path=db_path, default_rel_path="search/zg_telemetry.db")
+
+    def _init_db(self) -> None:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS zg_telemetry (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    total_queries INTEGER NOT NULL DEFAULT 0,
+                    total_tokens_saved INTEGER NOT NULL DEFAULT 0,
+                    depth_dist_json TEXT NOT NULL DEFAULT '{"0": 0, "1": 0, "2": 0}'
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO zg_telemetry (id, total_queries, total_tokens_saved, depth_dist_json)
+                VALUES (1, 0, 0, '{"0": 0, "1": 0, "2": 0}')
+                """
+            )
+
+    def record_query(self, tokens_saved: int, depth: int) -> None:
+        effective_depth = min(2, max(0, depth))
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT total_queries, total_tokens_saved, depth_dist_json FROM zg_telemetry WHERE id = 1"
+            ).fetchone()
+            tot_q = int(row["total_queries"]) + 1 if row else 1
+            tot_saved = int(row["total_tokens_saved"]) + int(tokens_saved) if row else int(tokens_saved)
+            raw_dist = json.loads(row["depth_dist_json"]) if row else {"0": 0, "1": 0, "2": 0}
+            key = str(effective_depth)
+            raw_dist[key] = int(raw_dist.get(key, 0)) + 1
+            conn.execute(
+                """
+                UPDATE zg_telemetry
+                SET total_queries = ?, total_tokens_saved = ?, depth_dist_json = ?
+                WHERE id = 1
+                """,
+                (tot_q, tot_saved, json.dumps(raw_dist)),
+            )
+
+    def get_snapshot(self) -> Tuple[int, int, Dict[int, int]]:
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT total_queries, total_tokens_saved, depth_dist_json FROM zg_telemetry WHERE id = 1"
+            ).fetchone()
+        if not row:
+            return 0, 0, {0: 0, 1: 0, 2: 0}
+        raw_dist = json.loads(row["depth_dist_json"] or "{}")
+        dist = {int(k): int(v) for k, v in raw_dist.items()}
+        for d in (0, 1, 2):
+            dist.setdefault(d, 0)
+        return int(row["total_queries"]), int(row["total_tokens_saved"]), dist
 
 
 class ZGSearchRequest(BaseModel):
@@ -58,8 +113,6 @@ async def search_zg(
     ctx: RequestContext = Depends(get_request_context),
 ) -> Dict[str, Any]:
     """Execute local-first AST code semantic search with TieredLazyFetch depth formatting."""
-    global _TOTAL_ZG_QUERIES, _TOTAL_TOKENS_SAVED, _DEPTH_DISTRIBUTION
-
     engine = ZGSearchEngine.get_instance()
     summary: TieredFetchSummary = await asyncio.to_thread(
         engine.search,
@@ -69,12 +122,11 @@ async def search_zg(
         path_filter=req.path_filter,
     )
 
-    # Accumulate telemetry for frontend cockpit
-    async with _TELEMETRY_LOCK:
-        _TOTAL_ZG_QUERIES += 1
-        _TOTAL_TOKENS_SAVED += summary.total_tokens_saved
-        effective_depth = min(2, max(0, req.depth))
-        _DEPTH_DISTRIBUTION[effective_depth] = _DEPTH_DISTRIBUTION.get(effective_depth, 0) + 1
+    # Persist telemetry to SQLite WAL
+    ZGTelemetryStore.get_instance().record_query(
+        tokens_saved=summary.total_tokens_saved,
+        depth=req.depth,
+    )
 
     return {
         "status": "ok",
@@ -91,10 +143,7 @@ async def get_zg_stats(
     engine = ZGSearchEngine.get_instance()
     stats: ZGStats = engine.get_stats()
 
-    async with _TELEMETRY_LOCK:
-        tot_queries = _TOTAL_ZG_QUERIES
-        tot_saved = _TOTAL_TOKENS_SAVED
-        depth_dist = dict(_DEPTH_DISTRIBUTION)
+    tot_queries, tot_saved, depth_dist = ZGTelemetryStore.get_instance().get_snapshot()
 
     # Estimate average token savings ratio based on depth distribution
     # depth=0: ~95% savings, depth=1: ~80% savings, depth=2: 0% savings

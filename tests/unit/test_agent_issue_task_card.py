@@ -53,9 +53,10 @@ async def test_file_first_system_bug_card():
     card_id = res["card_id"]
     assert card_id.startswith("Card-Issue-")
 
-    # Physical verification: JSON file must exist in inbox
-    card_path = mgr._inbox_dir / f"{card_id}.json"
-    assert card_path.exists()
+    # Physical verification: SQLite DB and Markdown card must exist in inbox
+    assert mgr._db_path.exists()
+    card_md = mgr._inbox_dir / f"{card_id}.md"
+    assert card_md.exists()
 
 
 @pytest.mark.asyncio
@@ -93,9 +94,9 @@ async def test_card_flooding_dedup_and_aggregation():
     assert "workbuddy@rtx3070" in res2["affected_agents"]
     assert "xiaomimo@rtx3070" in res2["affected_agents"]
 
-    # Only 1 card file must exist in inbox
-    json_files = list(mgr._inbox_dir.glob("*.json"))
-    assert len(json_files) == 1
+    # Only 1 markdown card file must exist in inbox (metadata stored in SQLite WAL)
+    md_files = list(mgr._inbox_dir.glob("*.md"))
+    assert len(md_files) == 1
 
 
 @pytest.mark.asyncio
@@ -178,8 +179,10 @@ async def test_resolve_card_lifecycle():
     assert len(pending) == 0
 
     # Must be moved to resolved directory
-    assert (mgr._resolved_dir / f"{card_id}.json").exists()
-    assert not (mgr._inbox_dir / f"{card_id}.json").exists()
+    assert (mgr._resolved_dir / f"{card_id}.md").exists()
+    assert not (mgr._inbox_dir / f"{card_id}.md").exists()
+    detail = await mgr.get_card_detail(card_id)
+    assert detail is not None and detail["status"] == "resolved"
 
 
 def test_task_cards_http_api_endpoints():

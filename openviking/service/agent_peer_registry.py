@@ -50,14 +50,22 @@ class AgentPeerRegistry:
     _lock = threading.Lock()
 
     def __init__(self, registry_file: Optional[Path] = None) -> None:
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
         self.registry_file = registry_file or (
             Path.home() / ".openviking" / "data" / "agent_peers_registry.json"
+        )
+        self._db_path = (
+            registry_file.with_suffix(".db")
+            if registry_file is not None
+            else get_openviking_data_dir("agent_peers.db")
         )
         self.staging_base = (
             Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "staging"
         )
         self.harness_file = Path.home() / ".openviking" / "harness_metrics.json"
         self._peers: Dict[str, PeerMetadata] = {}
+        self._init_db()
         self._load_registry()
 
     @classmethod
@@ -89,37 +97,67 @@ class AgentPeerRegistry:
         "workbuddy@rtx3070",
     ]
 
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_peers (
+                    peer_id TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+                """
+            )
+
     def _load_registry(self) -> None:
-        """Load registered peers from disk."""
-        if not self.registry_file.is_file():
-            return
+        """Load registered peers from SQLite WAL (migrating legacy JSON if present)."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
         try:
-            with open(self.registry_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                for item in data.get("peers", []):
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute("SELECT peer_id, payload_json FROM agent_peers").fetchall()
+                for row in rows:
                     try:
+                        meta = PeerMetadata(**json.loads(row["payload_json"]))
+                        if meta.id not in self.BLACKLISTED_PEERS:
+                            self._peers[meta.id] = meta
+                    except Exception as e:
+                        logger.warning("[AgentPeerRegistry] Skipping malformed peer row %s: %s", row["peer_id"], e)
+        except Exception as e:
+            logger.warning("[AgentPeerRegistry] Failed to load registry from SQLite: %s", e)
+
+        if not self._peers and self.registry_file.is_file():
+            try:
+                with open(self.registry_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    for item in data.get("peers", []):
                         meta = PeerMetadata(**item)
                         if meta.id not in self.BLACKLISTED_PEERS:
                             self._peers[meta.id] = meta
-                    except Exception:
-                        continue
-        except Exception as e:
-            logger.warning("[AgentPeerRegistry] Failed to load registry: %s", e)
+                if self._peers:
+                    self._save_registry()
+            except Exception as e:
+                logger.warning("[AgentPeerRegistry] Failed to migrate legacy JSON registry: %s", e)
 
     def _save_registry(self) -> None:
-        """Atomically persist registry to disk."""
+        """Atomically persist registry to SQLite WAL."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        now = time.time()
         try:
-            self.registry_file.parent.mkdir(parents=True, exist_ok=True)
-            temp_file = self.registry_file.with_suffix(".tmp")
-            payload = {
-                "updated_at": time.time(),
-                "peers": [p.model_dump() for p in self._peers.values()],
-            }
-            with open(temp_file, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False, indent=2)
-            temp_file.replace(self.registry_file)
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            with SQLiteManager.open(self._db_path) as conn:
+                conn.execute("DELETE FROM agent_peers")
+                for pid, p in self._peers.items():
+                    conn.execute(
+                        "INSERT OR REPLACE INTO agent_peers (peer_id, payload_json, updated_at) VALUES (?, ?, ?)",
+                        (pid, json.dumps(p.model_dump(), ensure_ascii=False), now),
+                    )
         except Exception as e:
-            logger.warning("[AgentPeerRegistry] Failed to save registry: %s", e)
+            logger.warning("[AgentPeerRegistry] Failed to save registry to SQLite: %s", e)
 
     def _infer_metadata(self, peer_id: str) -> PeerMetadata:
         """Dynamically infer metadata from peer_id string (e.g. client@node)."""

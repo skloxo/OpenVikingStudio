@@ -273,8 +273,10 @@ async def test_no_fake_metrics_and_no_hardcoded_paths_card494(tmp_path, monkeypa
         avg_lines_per_symbol=0.0, is_ready=True, last_indexed_ts=0.0,
     )
     mock_ctx = RequestContext(user=UserIdentifier(account_id="test", user_id="u1"), role=Role(Role.ADMIN))
+    mock_telemetry = MagicMock()
+    mock_telemetry.get_snapshot.return_value = (0, 0, {0: 0, 1: 0, 2: 0})
     with patch("openviking.server.routers.zg_search.ZGSearchEngine.get_instance", return_value=mock_engine), \
-         patch("openviking.server.routers.zg_search._TOTAL_ZG_QUERIES", 0):
+         patch("openviking.server.routers.zg_search.ZGTelemetryStore.get_instance", return_value=mock_telemetry):
         res = await get_zg_stats(ctx=mock_ctx)
         assert res["result"]["avg_savings_ratio"] == 0.0
 
@@ -290,3 +292,43 @@ async def test_no_fake_metrics_and_no_hardcoded_paths_card494(tmp_path, monkeypa
     import json as _json
     body = _json.loads(resp.body)
     assert custom_skills_dir in (body.get("targetPath") or "")
+
+
+def test_sqlite_persistence_and_tenant_isolation_card495(tmp_path):
+    """Card #495: gateway events, zg telemetry survive restart; user assemblies are tenant-isolated."""
+    from openviking.server.routers.gateway import GatewayEventStore
+    from openviking.server.routers.zg_search import ZGTelemetryStore
+    from openviking.server.routers.client_caps import UserAssemblyStore
+
+    # 1. GatewayEventStore restart persistence
+    gw_db = tmp_path / "gw.db"
+    GatewayEventStore.reset_instance()
+    gw1 = GatewayEventStore.get_instance(db_path=gw_db)
+    gw1.append_event({"model": "gpt-test", "status": 200})
+    GatewayEventStore.reset_instance()
+    gw2 = GatewayEventStore.get_instance(db_path=gw_db)
+    assert len(gw2.list_events()) == 1
+    assert gw2.list_events()[0]["model"] == "gpt-test"
+    GatewayEventStore.reset_instance()
+
+    # 2. ZGTelemetryStore restart persistence
+    zg_db = tmp_path / "zg.db"
+    ZGTelemetryStore.reset_instance()
+    zg1 = ZGTelemetryStore.get_instance(db_path=zg_db)
+    zg1.record_query(tokens_saved=120, depth=1)
+    ZGTelemetryStore.reset_instance()
+    zg2 = ZGTelemetryStore.get_instance(db_path=zg_db)
+    tot_q, tot_saved, dist = zg2.get_snapshot()
+    assert tot_q == 1
+    assert tot_saved == 120
+    assert dist[1] == 1
+    ZGTelemetryStore.reset_instance()
+
+    # 3. UserAssemblyStore multi-tenant isolation (must NOT overwrite default:default)
+    asm_db = tmp_path / "asm.db"
+    UserAssemblyStore.reset_instance()
+    store = UserAssemblyStore.get_instance(db_path=asm_db)
+    store.save_assembly("acc_a", "user_1", ["tool_a"], {"hook_a": True})
+    assert store.get_assembly("default", "default") is None
+    assert store.get_assembly("acc_a", "user_1")["selected_tools"] == ["tool_a"]
+    UserAssemblyStore.reset_instance()

@@ -54,18 +54,83 @@ class TaskCardManager:
         self._resolved_dir.mkdir(parents=True, exist_ok=True)
         self._rw_lock = threading.RLock()
         self._pending_fingerprint_index: Dict[str, str] = {}
+        self._initialized_dbs: set[Path] = set()
+        self._init_db()
         self._build_inbox_index()
 
+    @property
+    def _db_path(self) -> Path:
+        return self._inbox_dir.parent / "task_cards.db"
+
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        db_path = self._db_path
+        if db_path in self._initialized_dbs and db_path.exists():
+            return
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS task_cards (
+                    card_id TEXT PRIMARY KEY,
+                    fingerprint TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    last_seen_at REAL NOT NULL,
+                    resolved_at REAL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_cards_fp_status ON task_cards (fingerprint, status)"
+            )
+        self._initialized_dbs.add(db_path)
+
+    def _upsert_card_db(self, data: Dict[str, Any]) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._init_db()
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO task_cards (
+                    card_id, fingerprint, status, payload_json, last_seen_at, resolved_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    data["card_id"],
+                    data["fingerprint"],
+                    data.get("status", "pending"),
+                    json.dumps(data, ensure_ascii=False),
+                    float(data.get("last_seen_at") or time.time()),
+                    data.get("resolved_at"),
+                ),
+            )
+
     def _build_inbox_index(self) -> None:
-        """Scan inbox on startup to build constant-time O(1) fingerprint index."""
+        """Scan SQLite WAL (and migrate any legacy JSON files) to build O(1) fingerprint index."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
         self._pending_fingerprint_index.clear()
-        for json_path in self._inbox_dir.glob("*.json"):
-            try:
-                data = json.loads(json_path.read_text(encoding="utf-8"))
-                if data.get("status") == "pending" and "fingerprint" in data and "card_id" in data:
-                    self._pending_fingerprint_index[data["fingerprint"]] = data["card_id"]
-            except Exception:
-                continue
+        with SQLiteManager.open(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT card_id, fingerprint FROM task_cards WHERE status = 'pending'"
+            ).fetchall()
+            for r in rows:
+                self._pending_fingerprint_index[r["fingerprint"]] = r["card_id"]
+
+        if not self._pending_fingerprint_index:
+            for folder in (self._inbox_dir, self._resolved_dir):
+                for json_path in folder.glob("*.json"):
+                    try:
+                        data = json.loads(json_path.read_text(encoding="utf-8"))
+                        if "card_id" in data and "fingerprint" in data:
+                            self._upsert_card_db(data)
+                            if data.get("status") == "pending":
+                                self._pending_fingerprint_index[data["fingerprint"]] = data["card_id"]
+                    except Exception as e:
+                        logger.warning("[TaskCardManager] Failed migrating legacy card %s: %s", json_path, e)
 
     @classmethod
     def get_instance(cls) -> "TaskCardManager":
@@ -121,67 +186,70 @@ class TaskCardManager:
         fingerprint = self._compute_fingerprint(module, symptom)
 
         with self._rw_lock:
-            # 1. O(1) Fast-Path: check in-memory fingerprint index first
+            from openviking.storage.sqlite_base import SQLiteManager
+
+            self._init_db()
+            # 1. O(1) Fast-Path: check in-memory fingerprint index + SQLite WAL
             existing_card_id = self._pending_fingerprint_index.get(fingerprint)
             if existing_card_id:
-                json_path = self._inbox_dir / f"{existing_card_id}.json"
-                if json_path.exists():
-                    try:
-                        data = json.loads(json_path.read_text(encoding="utf-8"))
-                        if data.get("status") == "pending":
-                            data["occurrence_count"] = data.get("occurrence_count", 1) + 1
-                            data["last_seen_at"] = time.time()
-                            agents = set(data.get("affected_agents", []))
-                            agents.add(initiator)
-                            data["affected_agents"] = sorted(list(agents))
+                with SQLiteManager.open(self._db_path) as conn:
+                    row = conn.execute(
+                        "SELECT payload_json FROM task_cards WHERE card_id = ? AND status = 'pending'",
+                        (existing_card_id,),
+                    ).fetchone()
+                if row:
+                    data = json.loads(row["payload_json"])
+                    data["occurrence_count"] = data.get("occurrence_count", 1) + 1
+                    data["last_seen_at"] = time.time()
+                    agents = set(data.get("affected_agents", []))
+                    agents.add(initiator)
+                    data["affected_agents"] = sorted(list(agents))
 
-                            if valid_priorities.index(norm_prio) < valid_priorities.index(data.get("priority", "P1")):
-                                data["priority"] = norm_prio
+                    if valid_priorities.index(norm_prio) < valid_priorities.index(data.get("priority", "P1")):
+                        data["priority"] = norm_prio
 
-                            json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-                            self._write_markdown_card(data, json_path.with_suffix(".md"))
-                            logger.info("[TaskCardManager] O(1) Collapsed recurring bug into %s (count: %d)", data["card_id"], data["occurrence_count"])
-                            return {
-                                "status": "aggregated",
-                                "action": "count_incremented",
-                                "card_id": data["card_id"],
-                                "occurrence_count": data["occurrence_count"],
-                                "affected_agents": data["affected_agents"],
-                                "priority": data["priority"],
-                            }
-                    except Exception as e:
-                        logger.debug("Failed reading indexed card %s: %s", json_path, e)
-                # Stale index entry cleanup
+                    self._upsert_card_db(data)
+                    self._write_markdown_card(data, self._inbox_dir / f"{existing_card_id}.md")
+                    logger.info("[TaskCardManager] O(1) Collapsed recurring bug into %s (count: %d)", data["card_id"], data["occurrence_count"])
+                    return {
+                        "status": "aggregated",
+                        "action": "count_incremented",
+                        "card_id": data["card_id"],
+                        "occurrence_count": data["occurrence_count"],
+                        "affected_agents": data["affected_agents"],
+                        "priority": data["priority"],
+                    }
                 self._pending_fingerprint_index.pop(fingerprint, None)
 
-            # 2. Slow-Path Fallback: in case an unindexed file exists on disk
-            for json_path in self._inbox_dir.glob("*.json"):
-                try:
-                    data = json.loads(json_path.read_text(encoding="utf-8"))
-                    if data.get("fingerprint") == fingerprint and data.get("status") == "pending":
-                        self._pending_fingerprint_index[fingerprint] = data["card_id"]
-                        data["occurrence_count"] = data.get("occurrence_count", 1) + 1
-                        data["last_seen_at"] = time.time()
-                        agents = set(data.get("affected_agents", []))
-                        agents.add(initiator)
-                        data["affected_agents"] = sorted(list(agents))
+            # 2. Slow-Path Fallback: SQLite indexed lookup by fingerprint
+            with SQLiteManager.open(self._db_path) as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM task_cards WHERE fingerprint = ? AND status = 'pending' LIMIT 1",
+                    (fingerprint,),
+                ).fetchone()
+            if row:
+                data = json.loads(row["payload_json"])
+                self._pending_fingerprint_index[fingerprint] = data["card_id"]
+                data["occurrence_count"] = data.get("occurrence_count", 1) + 1
+                data["last_seen_at"] = time.time()
+                agents = set(data.get("affected_agents", []))
+                agents.add(initiator)
+                data["affected_agents"] = sorted(list(agents))
 
-                        if valid_priorities.index(norm_prio) < valid_priorities.index(data.get("priority", "P1")):
-                            data["priority"] = norm_prio
+                if valid_priorities.index(norm_prio) < valid_priorities.index(data.get("priority", "P1")):
+                    data["priority"] = norm_prio
 
-                        json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-                        self._write_markdown_card(data, json_path.with_suffix(".md"))
-                        logger.info("[TaskCardManager] Collapsed recurring bug into %s (count: %d)", data["card_id"], data["occurrence_count"])
-                        return {
-                            "status": "aggregated",
-                            "action": "count_incremented",
-                            "card_id": data["card_id"],
-                            "occurrence_count": data["occurrence_count"],
-                            "affected_agents": data["affected_agents"],
-                            "priority": data["priority"],
-                        }
-                except Exception as e:
-                    logger.debug("Failed to read card %s: %s", json_path, e)
+                self._upsert_card_db(data)
+                self._write_markdown_card(data, self._inbox_dir / f"{data['card_id']}.md")
+                logger.info("[TaskCardManager] Collapsed recurring bug into %s (count: %d)", data["card_id"], data["occurrence_count"])
+                return {
+                    "status": "aggregated",
+                    "action": "count_incremented",
+                    "card_id": data["card_id"],
+                    "occurrence_count": data["occurrence_count"],
+                    "affected_agents": data["affected_agents"],
+                    "priority": data["priority"],
+                }
 
             # 3. New Issue Card creation
             date_prefix = time.strftime("%Y%m%d")
@@ -210,10 +278,8 @@ class TaskCardManager:
                 "resolution_metadata": None,
             }
 
-            json_file = self._inbox_dir / f"{card_id}.json"
             md_file = self._inbox_dir / f"{card_id}.md"
-
-            json_file.write_text(json.dumps(card_record, ensure_ascii=False, indent=2), encoding="utf-8")
+            self._upsert_card_db(card_record)
             self._write_markdown_card(card_record, md_file)
             self._pending_fingerprint_index[fingerprint] = card_id
 
@@ -274,16 +340,18 @@ class TaskCardManager:
 
     async def list_pending_cards(self) -> List[Dict[str, Any]]:
         """Retrieve all active pending cards sorted by priority (P0 first) then recency."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
         cards = []
         prio_order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
         with self._rw_lock:
-            for json_path in self._inbox_dir.glob("*.json"):
-                try:
-                    data = json.loads(json_path.read_text(encoding="utf-8"))
-                    if data.get("status") == "pending":
-                        cards.append(data)
-                except Exception:
-                    continue
+            self._init_db()
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute(
+                    "SELECT payload_json FROM task_cards WHERE status = 'pending'"
+                ).fetchall()
+            for r in rows:
+                cards.append(json.loads(r["payload_json"]))
 
         cards.sort(key=lambda c: (prio_order.get(c.get("priority", "P1"), 9), -c.get("last_seen_at", 0)))
         return cards
@@ -296,13 +364,19 @@ class TaskCardManager:
         summary: str = "",
     ) -> Dict[str, Any]:
         """Move card from pending inbox to resolved archive with closure metadata."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
         with self._rw_lock:
-            src_json = self._inbox_dir / f"{card_id}.json"
-            src_md = self._inbox_dir / f"{card_id}.md"
-            if not src_json.exists():
+            self._init_db()
+            with SQLiteManager.open(self._db_path) as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM task_cards WHERE card_id = ? AND status = 'pending'",
+                    (card_id,),
+                ).fetchone()
+            if not row:
                 raise FileNotFoundError(f"Card {card_id} not found in inbox")
 
-            data = json.loads(src_json.read_text(encoding="utf-8"))
+            data = json.loads(row["payload_json"])
             data["status"] = "resolved"
             data["resolved_at"] = time.time()
             data["resolution_metadata"] = {
@@ -311,13 +385,11 @@ class TaskCardManager:
                 "summary": summary,
             }
 
-            dest_json = self._resolved_dir / f"{card_id}.json"
+            self._upsert_card_db(data)
+            src_md = self._inbox_dir / f"{card_id}.md"
             dest_md = self._resolved_dir / f"{card_id}.md"
-
-            dest_json.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             self._write_markdown_card(data, dest_md)
-
-            src_json.unlink(missing_ok=True)
+            (self._inbox_dir / f"{card_id}.json").unlink(missing_ok=True)
             src_md.unlink(missing_ok=True)
 
             # Evict from in-memory pending index
@@ -359,35 +431,33 @@ class TaskCardManager:
 
     async def list_resolved_cards(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Retrieve resolved task cards sorted by resolved_at descending."""
+        from openviking.storage.sqlite_base import SQLiteManager
+
         cards = []
         with self._rw_lock:
-            for json_path in self._resolved_dir.glob("*.json"):
-                try:
-                    data = json.loads(json_path.read_text(encoding="utf-8"))
-                    if data.get("status") == "resolved":
-                        cards.append(data)
-                except Exception:
-                    continue
-
-        cards.sort(key=lambda c: -c.get("resolved_at", 0))
-        return cards[:limit]
+            self._init_db()
+            with SQLiteManager.open(self._db_path) as conn:
+                rows = conn.execute(
+                    "SELECT payload_json FROM task_cards WHERE status = 'resolved' ORDER BY resolved_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            for r in rows:
+                cards.append(json.loads(r["payload_json"]))
+        return cards
 
     async def get_card_detail(self, card_id: str) -> Optional[Dict[str, Any]]:
-        """Fetch full details for a task card from either inbox or resolved archives."""
-        with self._rw_lock:
-            inbox_file = self._inbox_dir / f"{card_id}.json"
-            if inbox_file.exists():
-                try:
-                    return json.loads(inbox_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+        """Fetch full details for a task card from SQLite WAL."""
+        from openviking.storage.sqlite_base import SQLiteManager
 
-            resolved_file = self._resolved_dir / f"{card_id}.json"
-            if resolved_file.exists():
-                try:
-                    return json.loads(resolved_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+        with self._rw_lock:
+            self._init_db()
+            with SQLiteManager.open(self._db_path) as conn:
+                row = conn.execute(
+                    "SELECT payload_json FROM task_cards WHERE card_id = ?",
+                    (card_id,),
+                ).fetchone()
+            if row:
+                return json.loads(row["payload_json"])
         return None
 
     async def get_card_summary_stats(self) -> Dict[str, Any]:
