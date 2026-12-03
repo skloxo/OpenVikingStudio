@@ -59,6 +59,7 @@ import type { AdminAccount, AdminConnection } from '#/lib/admin'
 import { copyTextToClipboard } from '#/lib/clipboard'
 import { resolveStudioManagementCapabilities } from '#/lib/studio-permissions'
 import { AdminConsoleShell } from '#/routes/admin/-components/admin-console-shell'
+import { showErrorToast } from '#/lib/error-toast'
 
 export const Route = createFileRoute('/accounts')({
   component: AccountsManagementRoute,
@@ -128,7 +129,7 @@ function AccountsManagementRoute() {
       setNewAdminUserId('admin')
     },
     onError: (err: any) => {
-      toast.error(`创建空间失败: ${err.message || '未知错误'}`)
+      showErrorToast(err, '创建空间失败')
     },
   })
 
@@ -142,7 +143,7 @@ function AccountsManagementRoute() {
       setPendingDeleteAccount(null)
     },
     onError: (err: any) => {
-      toast.error(`删除空间失败: ${err.message || '未知错误'}`)
+      showErrorToast(err, '删除空间失败')
     },
   })
 

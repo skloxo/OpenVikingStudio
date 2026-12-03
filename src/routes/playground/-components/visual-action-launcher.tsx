@@ -5,6 +5,7 @@ import { Card } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
 import { Badge } from '#/components/ui/badge'
 import { ovClient } from '#/lib/ov-client'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface ActionPreset {
   id: string
@@ -114,7 +115,7 @@ export function VisualActionLauncher() {
 
   const handleCopy = () => {
     if (!result) return
-    void navigator.clipboard.writeText(JSON.stringify(result.data, null, 2))
+    void copyTextToClipboard(JSON.stringify(result.data, null, 2))
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

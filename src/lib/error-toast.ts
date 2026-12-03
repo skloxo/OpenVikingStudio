@@ -1,5 +1,5 @@
+import i18next from 'i18next'
 import { toast } from 'sonner'
-import i18n from '#/i18n'
 import { copyTextToClipboard } from './clipboard'
 
 export function getErrorMessage(error: unknown): string {
@@ -26,20 +26,20 @@ export function getLocalizedErrorMessage(
   const code = record?.code
 
   if (status === 401 || code === 'UNAUTHENTICATED') {
-    return i18n.t('studio:errors.authenticationFailed')
+    return i18next.t('studio:errors.authenticationFailed', { defaultValue: 'Authentication failed' })
   }
   if (status === 403 || code === 'PERMISSION_DENIED' || code === 'FORBIDDEN') {
-    return i18n.t('studio:errors.permissionDenied')
+    return i18next.t('studio:errors.permissionDenied', { defaultValue: 'Permission denied' })
   }
   if (status === 404 || code === 'NOT_FOUND') {
-    return i18n.t('studio:errors.resourceNotFound')
+    return i18next.t('studio:errors.resourceNotFound', { defaultValue: 'Resource not found' })
   }
   if (status === 409 || code === 'ALREADY_EXISTS' || code === 'CONFLICT') {
-    return i18n.t('studio:errors.requestConflict')
+    return i18next.t('studio:errors.requestConflict', { defaultValue: 'Request conflict' })
   }
-  if (status === 413) return i18n.t('studio:errors.payloadTooLarge')
+  if (status === 413) return i18next.t('studio:errors.payloadTooLarge', { defaultValue: 'Payload too large' })
   if (status === 429 || code === 'RATE_LIMITED') {
-    return i18n.t('studio:errors.rateLimited')
+    return i18next.t('studio:errors.rateLimited', { defaultValue: 'Rate limited' })
   }
   if (
     status === 408 ||
@@ -47,18 +47,18 @@ export function getLocalizedErrorMessage(
     code === 'ECONNABORTED' ||
     code === 'ETIMEDOUT'
   ) {
-    return i18n.t('studio:errors.requestTimedOut')
+    return i18next.t('studio:errors.requestTimedOut', { defaultValue: 'Request timed out' })
   }
   if (code === 'ERR_NETWORK' || code === 'NETWORK_ERROR') {
-    return i18n.t('studio:errors.networkFailed')
+    return i18next.t('studio:errors.networkFailed', { defaultValue: 'Network request failed' })
   }
   if (status !== undefined && status >= 500) {
-    return i18n.t('studio:errors.serviceUnavailable')
+    return i18next.t('studio:errors.serviceUnavailable', { defaultValue: 'Service unavailable' })
   }
   if (status === 400 || status === 422 || code === 'INVALID_ARGUMENT') {
-    return i18n.t('studio:errors.requestInvalid')
+    return i18next.t('studio:errors.requestInvalid', { defaultValue: 'Invalid request' })
   }
-  return fallback || i18n.t('studio:errors.requestFailed')
+  return fallback || i18next.t('studio:errors.requestFailed', { defaultValue: 'Request failed' })
 }
 
 export function showErrorToast(error: unknown, fallback?: string) {
@@ -69,10 +69,10 @@ export function showErrorToast(error: unknown, fallback?: string) {
   toast.error(message, {
     description: diagnostic !== message ? diagnostic : undefined,
     action: {
-      label: i18n.t('adminConsole:actions.copyError'),
+      label: i18next.t('adminConsole:actions.copyError', { defaultValue: 'Copy error' }),
       onClick: () => {
         void copyTextToClipboard(payload)
-          .then(() => toast.success(i18n.t('adminConsole:actions.errorCopied')))
+          .then(() => toast.success(i18next.t('adminConsole:actions.errorCopied', { defaultValue: 'Copied' })))
           .catch(() => {})
       },
     },

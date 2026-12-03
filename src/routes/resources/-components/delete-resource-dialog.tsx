@@ -15,6 +15,7 @@ import {
 import { Input } from '#/components/ui/input'
 
 import { deleteSharedResource } from '../-lib/resource-actions'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function DeleteResourceDialog({
   isDirectory,
@@ -47,8 +48,7 @@ export function DeleteResourceDialog({
       onOpenChange(false)
       onDeleted(result)
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      toast.error(`${t('deleteResource.failed')}: ${msg}`)
+      showErrorToast(error, t('deleteResource.failed'))
     } finally {
       setIsDeleting(false)
     }

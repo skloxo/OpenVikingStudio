@@ -8,6 +8,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import i18n from '#/i18n'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 
 import { Button } from '#/components/ui/button'
 import {
@@ -131,11 +132,7 @@ export function TaskDetailSheet({
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
     onError: (err: any) => {
-      toast.error(
-        err?.response?.data?.error?.message ||
-          err?.message ||
-          t('detail.cancelFailed'),
-      )
+      showErrorToast(err, t('detail.cancelFailed'))
     },
   })
 

@@ -42,6 +42,7 @@ import {
 } from '#/routes/tasks/-lib/task-api'
 import type { TaskRecord } from '#/routes/tasks/-lib/task-record'
 import { parseInitiator } from '#/routes/tasks/-lib/task-record'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface TasksTableProps {
   tasks: TaskRecord[]
@@ -123,7 +124,7 @@ export function TasksTable({
         onClick={(e) => {
           e.stopPropagation()
           if (taskId) {
-            void navigator.clipboard.writeText(taskId)
+            void copyTextToClipboard(taskId)
             toast.success(t('table.idCopied', '已复制任务 ID'))
           }
         }}

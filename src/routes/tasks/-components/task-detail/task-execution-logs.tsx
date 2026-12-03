@@ -7,6 +7,7 @@ import { cn } from '#/lib/utils'
 import { normalizeTaskStatus } from '../../-lib/task-record'
 import type { TaskRecord } from '../../-lib/task-record'
 import { formatTaskTime } from './task-detail-common'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export function generateStepLogs(
   task: TaskRecord,
@@ -152,7 +153,7 @@ export function TaskExecutionLogs({
             size="xs"
             className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 cursor-pointer"
             onClick={() => {
-              navigator.clipboard.writeText(logLines.join('\n'))
+              copyTextToClipboard(logLines.join('\n'))
               toast.success(t('detail.logsCopied'))
             }}
           >

@@ -27,6 +27,7 @@ import type {
   LessonItem,
   SkillPatch,
 } from '../-types/hermes-ahe'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function B6HermesAheCockpit() {
   const queryClient = useQueryClient()
@@ -123,7 +124,7 @@ export function B6HermesAheCockpit() {
       queryClient.invalidateQueries({ queryKey: ['hermes-summary'] })
     },
     onError: (err: any) => {
-      toast.error(`补丁应用失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '补丁应用失败')
     },
   })
 
@@ -139,7 +140,7 @@ export function B6HermesAheCockpit() {
       queryClient.invalidateQueries({ queryKey: ['hermes-summary'] })
     },
     onError: (err: any) => {
-      toast.error(`回退失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '回退失败')
     },
   })
 
@@ -155,7 +156,7 @@ export function B6HermesAheCockpit() {
       queryClient.invalidateQueries({ queryKey: ['ahe-summary'] })
     },
     onError: (err: any) => {
-      toast.error(`核验失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '核验失败')
     },
   })
 

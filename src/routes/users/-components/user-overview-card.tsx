@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import type { AdminUser } from '#/lib/admin'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export type UserOverviewCardProps = {
   user: AdminUser | null
@@ -28,7 +29,7 @@ export function UserOverviewCard({
 }: UserOverviewCardProps) {
   const handleCopy = async (text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyTextToClipboard(text)
       toast.success(`已复制 ${label}`)
     } catch {
       toast.error('复制失败')

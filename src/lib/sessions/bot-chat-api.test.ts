@@ -34,14 +34,19 @@ describe('Bot fetch credentials and headers', () => {
     expect(headers['X-OpenViking-Account']).toBe('account-1')
     expect(headers['X-OpenViking-User']).toBe('user-1')
 
-    const fetchMock = vi.fn().mockImplementation(async (url: string) =>
-      url.endsWith('/stream')
-        ? new Response('data: hello\n\n', {
-            headers: { 'Content-Type': 'text/event-stream' },
-          })
-        : new Response(JSON.stringify({ status: 'ok' })),
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response('data: hello\n\n', {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
     )
     vi.stubGlobal('fetch', fetchMock)
+
+    const getSpy = vi.spyOn(ovClient.instance, 'get').mockResolvedValueOnce({
+      data: { status: 'ok' },
+    } as any)
+    const postSpy = vi.spyOn(ovClient.instance, 'post').mockResolvedValue({
+      data: { status: 'ok' },
+    } as any)
 
     await fetchBotHealth()
     const messages = []
@@ -52,11 +57,18 @@ describe('Bot fetch credentials and headers', () => {
     await steerSession('session 1', 'next input')
     await interruptSession('session 1')
 
+    expect(getSpy).toHaveBeenCalledWith('/bot/v1/health')
+    expect(postSpy).toHaveBeenNthCalledWith(
+      1,
+      '/bot/v1/sessions/session%201/steer',
+      { message: 'next input' },
+    )
+    expect(postSpy).toHaveBeenNthCalledWith(
+      2,
+      '/bot/v1/sessions/session%201/interrupt',
+    )
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      'http://localhost:1933/bot/v1/health',
       'http://localhost:1933/bot/v1/chat/stream',
-      'http://localhost:1933/bot/v1/sessions/session%201/steer',
-      'http://localhost:1933/bot/v1/sessions/session%201/interrupt',
     ])
     for (const [, options] of fetchMock.mock.calls) {
       expect(options.headers).toMatchObject({
@@ -65,5 +77,7 @@ describe('Bot fetch credentials and headers', () => {
         'X-OpenViking-User': 'user-1',
       })
     }
+    getSpy.mockRestore()
+    postSpy.mockRestore()
   })
 })

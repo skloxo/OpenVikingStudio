@@ -15,6 +15,7 @@ import {
   ZapIcon,
   SlidersHorizontalIcon,
 } from 'lucide-react'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface GrepMatch {
   line: number
@@ -88,7 +89,7 @@ export function VikingFSGrepCockpit() {
   }
 
   const handleCopy = (text: string, idx: number) => {
-    void navigator.clipboard.writeText(text)
+    void copyTextToClipboard(text)
     setCopiedIndex(idx)
     setTimeout(() => setCopiedIndex(null), 1500)
   }

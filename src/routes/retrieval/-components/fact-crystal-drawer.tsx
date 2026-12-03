@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { Button } from '#/components/ui/button'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface FactCrystal {
   uri: string
@@ -56,14 +57,14 @@ export function FactCrystalDrawer({
 
   const handleCopyUri = () => {
     if (!crystal) return
-    void navigator.clipboard.writeText(crystal.uri)
+    void copyTextToClipboard(crystal.uri)
     setCopiedUri(true)
     setTimeout(() => setCopiedUri(false), 2000)
   }
 
   const handleCopyJson = () => {
     if (!crystal) return
-    void navigator.clipboard.writeText(JSON.stringify(crystal, null, 2))
+    void copyTextToClipboard(JSON.stringify(crystal, null, 2))
     setCopiedJson(true)
     setTimeout(() => setCopiedJson(false), 2000)
   }

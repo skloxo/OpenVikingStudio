@@ -48,6 +48,7 @@ import { UserDetailSheet } from './-components/user-detail-sheet'
 import { UserManagementDialogs } from './-components/user-management-dialogs'
 import { UserTable } from './-components/user-table'
 import { getErrorMessage } from './-lib/user-utils'
+import { showErrorToast } from '#/lib/error-toast'
 
 export const Route = createFileRoute('/users')({
   component: UserManagementRoute,
@@ -113,7 +114,7 @@ function UserManagementRoute() {
   const createUser = useMutation({
     mutationFn: (input: CreateUserInput) =>
       createAdminUser(adminConnection, input),
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => showErrorToast(error),
     onSuccess: async (result) => {
       setGeneratedCredential(result)
       setAddUserOpen(false)
@@ -126,7 +127,7 @@ function UserManagementRoute() {
   const regenerateKey = useMutation({
     mutationFn: (user: AdminUser) =>
       regenerateAdminUserKey(adminConnection, user.accountId, user.userId),
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => showErrorToast(error),
     onSuccess: async (result) => {
       setGeneratedCredential(result)
       setPendingRegenerateUser(null)
@@ -138,7 +139,7 @@ function UserManagementRoute() {
   const updateRole = useMutation({
     mutationFn: (input: UpdateUserRoleInput) =>
       updateAdminUserRole(adminConnection, input),
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => showErrorToast(error),
     onSuccess: async (_, input) => {
       setPendingRoleChange(null)
       toast.success(
@@ -154,7 +155,7 @@ function UserManagementRoute() {
   const removeUser = useMutation({
     mutationFn: (user: AdminUser) =>
       removeAdminUser(adminConnection, user.accountId, user.userId),
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => showErrorToast(error),
     onSuccess: async (_, user) => {
       setPendingRemoveUser(null)
       toast.success(t('toast.userRemoved', { user: user.userId }))

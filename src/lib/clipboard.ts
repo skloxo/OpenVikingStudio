@@ -1,4 +1,4 @@
-import i18n from '#/i18n'
+import i18next from 'i18next'
 
 export async function copyTextToClipboard(value: string): Promise<void> {
   try {
@@ -9,7 +9,11 @@ export async function copyTextToClipboard(value: string): Promise<void> {
   }
 
   if (typeof document === 'undefined') {
-    throw new Error(i18n.t('studio:errors.clipboardUnavailable'))
+    throw new Error(
+      i18next.t('studio:errors.clipboardUnavailable', {
+        defaultValue: 'Clipboard is unavailable',
+      }),
+    )
   }
 
   const textArea = document.createElement('textarea')
@@ -25,7 +29,11 @@ export async function copyTextToClipboard(value: string): Promise<void> {
   try {
     const copied = document.execCommand('copy')
     if (!copied) {
-      throw new Error(i18n.t('studio:errors.clipboardFailed'))
+      throw new Error(
+        i18next.t('studio:errors.clipboardFailed', {
+          defaultValue: 'Failed to copy to clipboard',
+        }),
+      )
     }
   } finally {
     document.body.removeChild(textArea)

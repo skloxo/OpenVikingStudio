@@ -1,3 +1,4 @@
+import { formatBytes } from '#/lib/formatters'
 import {
   fileNameFromUri,
   joinUri,
@@ -450,20 +451,7 @@ export function formatSize(
     return fallback
   }
 
-  if (bytes < 1024) {
-    return `${bytes} B`
-  }
-
-  const units = ['KB', 'MB', 'GB', 'TB', 'PB']
-  let scaled = bytes
-  let unitIndex = -1
-
-  while (scaled >= 1024 && unitIndex < units.length - 1) {
-    scaled /= 1024
-    unitIndex += 1
-  }
-
-  return `${scaled.toFixed(maximumFractionDigits)} ${units[unitIndex]}`
+  return formatBytes(bytes, maximumFractionDigits)
 }
 
 export function normalizeUriForDisplay(uri: string, isDir: boolean): string {

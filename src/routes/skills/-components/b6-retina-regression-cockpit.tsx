@@ -31,6 +31,7 @@ import type {
   RSISummary,
   RetinaTrackMode,
 } from '../-types/retina-regression'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function B6RetinaRegressionCockpit() {
   const queryClient = useQueryClient()
@@ -82,7 +83,7 @@ export function B6RetinaRegressionCockpit() {
       queryClient.invalidateQueries({ queryKey: ['skill-eval-summary'] })
     },
     onError: (err: any) => {
-      toast.error(`评测运行失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '评测运行失败')
     },
   })
 
@@ -104,7 +105,7 @@ export function B6RetinaRegressionCockpit() {
       queryClient.invalidateQueries({ queryKey: ['rsi-status'] })
     },
     onError: (err: any) => {
-      toast.error(`回归核验失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '回归核验失败')
     },
   })
 

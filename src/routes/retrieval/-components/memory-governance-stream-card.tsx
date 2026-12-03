@@ -13,6 +13,7 @@ import {
   ExternalLinkIcon,
 } from 'lucide-react'
 import { FactCrystalDrawer, type FactCrystal } from './fact-crystal-drawer'
+import { showErrorToast } from '#/lib/error-toast'
 
 interface GovernanceStreamEvent {
   event_id: string

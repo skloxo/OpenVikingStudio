@@ -18,6 +18,7 @@ import { displayName, resourceSearchForResult } from '../-lib/results'
 import type { FlatRetrievalItem } from '../-types/retrieval'
 import { TYPE_META } from './retrieval-constants'
 import { MemoryStatusBadge } from './memory-status-badge'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export function ResultRow({
   item,
@@ -74,7 +75,7 @@ export function ResultRow({
   const handleCopyUri = (e: React.MouseEvent) => {
     e.stopPropagation()
     e.preventDefault()
-    void navigator.clipboard.writeText(item.item.uri)
+    void copyTextToClipboard(item.item.uri)
     setCopied(true)
     toast.success(t('trajectory.uriCopied'))
     setTimeout(() => setCopied(false), 2000)

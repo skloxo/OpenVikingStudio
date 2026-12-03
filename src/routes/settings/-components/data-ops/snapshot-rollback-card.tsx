@@ -24,6 +24,7 @@ import {
 } from '#/components/ui/dialog'
 import { Input } from '#/components/ui/input'
 import { ovClient } from '#/lib/ov-client'
+import { showErrorToast } from '#/lib/error-toast'
 
 interface SnapshotEntry {
   oid: string
@@ -80,8 +81,7 @@ export function SnapshotRollbackCard() {
       setCommitMessage('')
       await fetchSnapshots()
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Create snapshot failed'
-      toast.error(errorMsg)
+      showErrorToast(err, 'Create snapshot failed')
     } finally {
       setCommitting(false)
     }
@@ -100,8 +100,7 @@ export function SnapshotRollbackCard() {
       setRollbackTarget(null)
       await fetchSnapshots()
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Restore failed'
-      toast.error(errorMsg)
+      showErrorToast(err, 'Restore failed')
     } finally {
       setRestoring(false)
     }

@@ -18,6 +18,7 @@ import type {
 } from '#/routes/tasks/-lib/task-api'
 import { normalizeTaskStatus } from '#/routes/tasks/-lib/task-record'
 import type { TaskRecord } from '#/routes/tasks/-lib/task-record'
+import { showErrorToast } from '#/lib/error-toast'
 
 interface UseTasksOptions {
   dataScope: TaskDataScope
@@ -94,7 +95,7 @@ export function useTasks({
 
   const retryMutation = useMutation({
     mutationFn: (task: TaskRecord) => executeTaskRetry(task, i18n.language.startsWith('zh')),
-    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+    onError: (err) => showErrorToast(err),
     onSuccess: async (data) => {
       if (data.skipped) {
         toast.info(
@@ -116,7 +117,7 @@ export function useTasks({
 
   const clearFailedMutation = useMutation({
     mutationFn: async () => (await ovClient.instance.post('/api/v1/tasks/clear-failed')).data,
-    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+    onError: (err) => showErrorToast(err),
     onSuccess: async (data) => {
       const count = data?.result?.deleted_count ?? 0
       toast.success(
@@ -131,7 +132,7 @@ export function useTasks({
 
   const deleteTaskMutation = useMutation({
     mutationFn: async (taskId: string) => (await ovClient.instance.delete(`/api/v1/tasks/${taskId}`)).data,
-    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+    onError: (err) => showErrorToast(err),
     onSuccess: async () => {
       toast.success(i18n.language.startsWith('zh') ? '已删除该任务记录' : 'Task record deleted')
       await queryClient.invalidateQueries({ queryKey: ['tasks'] })

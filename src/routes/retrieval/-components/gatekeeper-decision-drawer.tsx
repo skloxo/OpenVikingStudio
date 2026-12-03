@@ -23,6 +23,7 @@ import {
 import type { UniversalMemoryDiff, UniversalMemoryDiffOperation } from '#/components/memory-impact'
 import { fetchFileContent } from '#/routes/resources/-lib/api'
 import { GatekeeperDecisionOverview } from './gatekeeper-decision-overview'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface GatekeeperDecisionRecord {
   id?: string
@@ -158,7 +159,7 @@ export function GatekeeperDecisionDrawer({
   if (!decision) return null
 
   const handleCopy = (text: string, type: 'id' | 'uri') => {
-    void navigator.clipboard.writeText(text)
+    void copyTextToClipboard(text)
     if (type === 'id') {
       setCopiedId(true)
       setTimeout(() => setCopiedId(false), 2000)

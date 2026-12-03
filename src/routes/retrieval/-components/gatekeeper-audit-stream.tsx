@@ -11,6 +11,7 @@ import { ovClient } from '#/lib/ov-client'
 import { cn } from '#/lib/utils'
 import { GatekeeperDecisionDrawer } from './gatekeeper-decision-drawer'
 import type { GatekeeperDecisionRecord } from './gatekeeper-decision-drawer'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface GatekeeperApiResponse {
   status: string
@@ -41,7 +42,7 @@ export function GatekeeperAuditStream() {
 
   const handleCopyId = (e: React.MouseEvent, id: string) => {
     e.stopPropagation()
-    void navigator.clipboard.writeText(id)
+    void copyTextToClipboard(id)
     setCopiedId(id)
     setTimeout(() => setCopiedId(null), 2000)
   }

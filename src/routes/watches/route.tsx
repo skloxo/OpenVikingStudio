@@ -4,6 +4,7 @@ import { Clock3Icon, LoaderCircleIcon, PlusIcon, RefreshCwIcon } from 'lucide-re
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 
 import {
   AlertDialog,
@@ -121,9 +122,7 @@ export function WatchManagementPage() {
       void queryClient.invalidateQueries({ queryKey: ['watches', identityScopeKey] })
     },
     onError: (err) => {
-      toast.error(
-        `${t('toast.createFailed')}: ${err instanceof Error ? err.message : String(err)}`,
-      )
+      showErrorToast(err, t('toast.createFailed'))
     },
   })
 

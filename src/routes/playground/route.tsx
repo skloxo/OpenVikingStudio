@@ -57,6 +57,7 @@ import {
 import { PlaygroundDialogs } from './-components/playground-dialogs'
 import { PlaygroundMainToolbar } from './-components/playground-main-toolbar'
 import { usePlaygroundLayout } from './-hooks/use-playground-layout'
+import { showErrorToast } from '#/lib/error-toast'
 
 export const Route = createFileRoute('/playground')({
   validateSearch: (search: Record<string, unknown>): PlaygroundSearch => ({
@@ -259,7 +260,7 @@ function PlaygroundWorkbench() {
           file: undefined,
           uri: nextCurrentUri,
         })
-        toast.error(getErrorMessage(error) || t('readFailed', { uri: cleaned }))
+        showErrorToast(error, t('readFailed', { uri: cleaned }))
       } finally {
         setOpeningUri(null)
       }

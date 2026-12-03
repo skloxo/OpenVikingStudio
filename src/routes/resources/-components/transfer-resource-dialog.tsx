@@ -2,6 +2,7 @@ import { CopyIcon, Loader2Icon, PencilIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 
 import { Button } from '#/components/ui/button'
 import {
@@ -66,9 +67,9 @@ export function TransferResourceDialog({
       onOpenChange(false)
       onCompleted(normalizedTarget)
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      toast.error(
-        `${t(isCopy ? 'transferResource.copyFailed' : 'transferResource.moveFailed')}: ${msg}`,
+      showErrorToast(
+        error,
+        t(isCopy ? 'transferResource.copyFailed' : 'transferResource.moveFailed'),
       )
     } finally {
       setIsSubmitting(false)

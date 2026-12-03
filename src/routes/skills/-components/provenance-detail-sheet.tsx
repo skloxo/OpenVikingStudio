@@ -28,6 +28,8 @@ import {
 import { ovClient } from '#/lib/ov-client'
 import { cn } from '#/lib/utils'
 import type { SelectedLedgerItem } from '../-types/provenance-ledger'
+import { copyTextToClipboard } from '#/lib/clipboard'
+import { showErrorToast } from '#/lib/error-toast'
 
 interface ProvenanceDetailSheetProps {
   open: boolean
@@ -66,7 +68,7 @@ export function ProvenanceDetailSheet({
       onRollbackSuccess?.()
     },
     onError: (err: any) => {
-      toast.error(`还原快照失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '还原快照失败')
     },
   })
 
@@ -91,7 +93,7 @@ export function ProvenanceDetailSheet({
   const diffPatch = prov?.details?.diff_patch
 
   const copyContent = (text: string) => {
-    navigator.clipboard.writeText(text)
+    copyTextToClipboard(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
     toast.success('路径已复制至剪贴板')

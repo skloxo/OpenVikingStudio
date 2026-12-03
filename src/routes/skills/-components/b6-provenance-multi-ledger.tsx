@@ -36,6 +36,7 @@ import type {
   SelectedLedgerItem,
 } from '../-types/provenance-ledger'
 import { ProvenanceDetailSheet } from './provenance-detail-sheet'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function B6ProvenanceMultiLedger() {
   const queryClient = useQueryClient()
@@ -98,7 +99,7 @@ export function B6ProvenanceMultiLedger() {
       queryClient.invalidateQueries({ queryKey: ['skills-provenance-events'] })
     },
     onError: (err: any) => {
-      toast.error(`处理失败: ${err?.message || '未知错误'}`)
+      showErrorToast(err, '处理失败')
     },
   })
 

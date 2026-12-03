@@ -20,6 +20,7 @@ import {
 } from '#/components/ui/dialog'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { copyTextToClipboard } from '#/lib/clipboard'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function GeneratedCredentialDialog() {
   const { t } = useTranslation('settings')
@@ -64,7 +65,7 @@ export function GeneratedCredentialDialog() {
       })
       toast.success(t('toast.dataKeySelected'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      showErrorToast(error)
     } finally {
       setIsSwitching(false)
     }

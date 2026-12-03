@@ -17,6 +17,7 @@ import {
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import { ovClient } from '#/lib/ov-client'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function ImportRestoreCard() {
   const { i18n, t } = useTranslation('settings')
@@ -68,8 +69,7 @@ export function ImportRestoreCard() {
       )
       setSelectedPackFile(null)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Import failed'
-      toast.error(msg)
+      showErrorToast(err, 'Import failed')
     } finally {
       setIsImporting(false)
     }
@@ -96,8 +96,7 @@ export function ImportRestoreCard() {
       toast.success(t('hub.dataOps.successRestore'))
       setSelectedPackFile(null)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Restore failed'
-      toast.error(msg)
+      showErrorToast(err, 'Restore failed')
     } finally {
       setIsRestoring(false)
     }

@@ -22,6 +22,7 @@ import { readTextDocument, saveText } from '../-lib/api'
 import { hashText } from '../-lib/doc'
 import type { LiveContextMount, McpCatalogTool } from '../-lib/model'
 import { LiveContextInspector } from './live-context'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function NodeInspector({
   entry,
@@ -81,7 +82,7 @@ export function NodeInspector({
       onSaved()
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t('save.error'))
+      showErrorToast(err, t('save.error'))
     },
   })
 

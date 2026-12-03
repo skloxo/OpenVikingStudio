@@ -37,26 +37,8 @@ export function buildFetchHeaders(): Record<string, string> {
 }
 
 export async function fetchBotHealth(): Promise<unknown> {
-  const baseUrl = ovClient.getOptions().baseUrl
-  const response = await fetch(`${baseUrl}/bot/v1/health`, {
-    method: 'GET',
-    headers: buildFetchHeaders(),
-  })
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new OvClientError({
-      code: response.status === 503 ? 'BOT_MODE_DISABLED' : 'BOT_HEALTH_FAILED',
-      message: extractErrorMessage(
-        text,
-        `Bot health check failed (${response.status})`,
-      ),
-      responseBody: text,
-      statusCode: response.status,
-    })
-  }
-
-  return response.json().catch(() => ({ status: 'ok' }))
+  const response = await ovClient.instance.get('/bot/v1/health')
+  return response.data ?? { status: 'ok' }
 }
 
 /**
@@ -103,21 +85,10 @@ export async function sendChat(
  * Atomically interrupt an active streaming session on the backend.
  */
 export async function interruptSession(sessionId: string): Promise<{ status: string }> {
-  const baseUrl = ovClient.getOptions().baseUrl
-  const response = await fetch(`${baseUrl}/bot/v1/sessions/${encodeURIComponent(sessionId)}/interrupt`, {
-    method: 'POST',
-    headers: buildFetchHeaders(),
-  })
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new OvClientError({
-      code: 'INTERRUPT_FAILED',
-      message: extractErrorMessage(text, `Interrupt failed (${response.status})`),
-      responseBody: text,
-      statusCode: response.status,
-    })
-  }
-  return response.json().catch(() => ({ status: 'interrupted' }))
+  const response = await ovClient.instance.post<{ status: string }>(
+    `/bot/v1/sessions/${encodeURIComponent(sessionId)}/interrupt`,
+  )
+  return response.data ?? { status: 'interrupted' }
 }
 
 /**
@@ -127,20 +98,9 @@ export async function steerSession(
   sessionId: string,
   message: string,
 ): Promise<{ status: string }> {
-  const baseUrl = ovClient.getOptions().baseUrl
-  const response = await fetch(`${baseUrl}/bot/v1/sessions/${encodeURIComponent(sessionId)}/steer`, {
-    method: 'POST',
-    headers: buildFetchHeaders(),
-    body: JSON.stringify({ message }),
-  })
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new OvClientError({
-      code: 'STEER_FAILED',
-      message: extractErrorMessage(text, `Steer failed (${response.status})`),
-      responseBody: text,
-      statusCode: response.status,
-    })
-  }
-  return response.json().catch(() => ({ status: 'steered' }))
+  const response = await ovClient.instance.post<{ status: string }>(
+    `/bot/v1/sessions/${encodeURIComponent(sessionId)}/steer`,
+    { message },
+  )
+  return response.data ?? { status: 'steered' }
 }

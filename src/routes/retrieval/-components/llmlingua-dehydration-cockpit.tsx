@@ -19,6 +19,7 @@ import { WikiDocumentPicker } from './wiki-document-picker'
 import { KpiTile } from './llmlingua-kpi-tile'
 import type { ApplyResult, DehydrationResult, DehydrationStats } from './llmlingua-types'
 import { PRESET_SAMPLES } from './llmlingua-types'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export function LLMLinguaDehydrationCockpit() {
   const { t } = useTranslation('retrieval')
@@ -74,7 +75,7 @@ export function LLMLinguaDehydrationCockpit() {
 
   const handleCopy = () => {
     if (!result?.dehydrated_content) return
-    void navigator.clipboard.writeText(result.dehydrated_content)
+    void copyTextToClipboard(result.dehydrated_content)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

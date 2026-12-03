@@ -17,6 +17,7 @@ import {
   CopyIcon,
   CheckIcon,
 } from 'lucide-react'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface ZGStats {
   total_symbols: number
@@ -103,7 +104,7 @@ export function ZGSearchCockpit() {
   }
 
   const handleCopy = (content: string, idx: number) => {
-    void navigator.clipboard.writeText(content)
+    void copyTextToClipboard(content)
     setCopiedIndex(idx)
     setTimeout(() => setCopiedIndex(null), 1500)
   }

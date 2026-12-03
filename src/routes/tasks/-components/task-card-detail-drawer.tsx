@@ -14,6 +14,8 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { ovClient } from '#/lib/ov-client'
+import { copyTextToClipboard } from '#/lib/clipboard'
+import { showErrorToast } from '#/lib/error-toast'
 
 export interface TaskCardRecord {
   card_id: string
@@ -76,14 +78,14 @@ export function TaskCardDetailDrawer({
       onOpenChange(false)
       onResolvedSuccess?.()
     } catch (err: any) {
-      toast.error(`归档失败: ${err?.response?.data?.detail || err?.message || '未知错误'}`)
+      showErrorToast(err, '归档失败')
     } finally {
       setIsSubmitting(false)
     }
   }
 
   const copyToClipboard = (text: string, label: string) => {
-    void navigator.clipboard.writeText(text)
+    void copyTextToClipboard(text)
     toast.success(`${label}已复制到剪贴板`)
   }
 

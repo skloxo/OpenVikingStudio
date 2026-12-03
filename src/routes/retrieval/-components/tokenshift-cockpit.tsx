@@ -34,6 +34,7 @@ import type {
   TokenShiftResult,
   TokenShiftStats,
 } from '../-types/tokenshift'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export function TokenShiftCockpit() {
   const [code, setCode] = useState<string>(TOKENSHIFT_PRESETS[0].code)
@@ -154,7 +155,7 @@ export function TokenShiftCockpit() {
   const handleCopy = () => {
     const textToCopy = compressMutation.data?.compressed_code || ''
     if (textToCopy) {
-      navigator.clipboard.writeText(textToCopy)
+      copyTextToClipboard(textToCopy)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }

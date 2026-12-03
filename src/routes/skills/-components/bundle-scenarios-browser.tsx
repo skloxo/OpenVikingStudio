@@ -13,6 +13,7 @@ import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { cn } from '#/lib/utils'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface BundleScenariosBrowserProps {
   scenarios: string[]
@@ -120,7 +121,7 @@ export function BundleScenariosBrowser({
   const handleCopyScenario = (sc: string, e: React.MouseEvent) => {
     e.stopPropagation()
     const uri = `viking://agent/skills/${bundleName}/scenarios/${sc}.md`
-    void navigator.clipboard.writeText(uri)
+    void copyTextToClipboard(uri)
     toast.success(`已复制工序调用 URI`, {
       description: uri,
       duration: 2500,

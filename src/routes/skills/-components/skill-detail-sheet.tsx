@@ -23,6 +23,7 @@ import { cn } from '#/lib/utils'
 import type { SkillDetail, SkillTocItem } from '../-lib/skill-types'
 import { extractSkillToc, extractSopOverview } from '../-lib/skill-data'
 import { BundleScenariosBrowser } from './bundle-scenarios-browser'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface SkillDetailSheetProps {
   open: boolean
@@ -111,7 +112,7 @@ function SkillSourceViewer({ content }: { content: string }) {
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation()
-    void navigator.clipboard.writeText(content)
+    void copyTextToClipboard(content)
     setCopied(true)
     toast.success(t('skillsPage.toc.copied', { defaultValue: '源码已复制到剪贴板' }))
     setTimeout(() => setCopied(false), 2000)

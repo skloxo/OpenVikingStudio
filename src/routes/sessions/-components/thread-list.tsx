@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 
 import {
   AlertDialog,
@@ -121,11 +122,7 @@ export function ThreadList({ activeSessionId, isQuarantineActive }: ThreadListPr
       toast.success(t('threadList.deleteSuccess'))
       setSessionToDelete(null)
     } catch (error) {
-      toast.error(
-        t('threadList.deleteFailed', {
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      )
+      showErrorToast(error, t('threadList.deleteFailed', { error: '' }))
     }
   }, [
     activeSessionId,

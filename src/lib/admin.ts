@@ -7,6 +7,7 @@ import {
   getAdminAccountIdUsers,
   getAdminAccounts,
   getOvResult,
+  ovClient,
   postAdminAccountIdUserIdKey,
   postAdminAccountIdUsers,
   postAdminAccounts,
@@ -530,20 +531,18 @@ export type CreateAgentResponse = {
 export async function fetchUserAgents(
   userId: string = 'default',
 ): Promise<UserAgentItem[]> {
-  const resp = await fetch(`/api/v1/users/${encodeURIComponent(userId)}/agents?status=all`)
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch agents: ${resp.statusText}`)
-  }
-  const data = await resp.json()
-  return data.result || []
+  const resp = await ovClient.instance.get<{ result?: UserAgentItem[] }>(
+    `/api/v1/users/${encodeURIComponent(userId)}/agents?status=all`,
+  )
+  return resp.data.result || []
 }
 
 export async function fetchUserAgentCounts(): Promise<Record<string, number>> {
   try {
-    const resp = await fetch('/api/v1/users/agent-counts')
-    if (!resp.ok) return {}
-    const data = await resp.json()
-    return data.result || {}
+    const resp = await ovClient.instance.get<{ result?: Record<string, number> }>(
+      '/api/v1/users/agent-counts',
+    )
+    return resp.data.result || {}
   } catch {
     return {}
   }
@@ -553,16 +552,11 @@ export async function createUserAgent(
   userId: string,
   input: CreateAgentInput,
 ): Promise<CreateAgentResponse> {
-  const resp = await fetch(`/api/v1/users/${encodeURIComponent(userId)}/agents`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  })
-  if (!resp.ok) {
-    throw new Error(`Failed to create agent: ${resp.statusText}`)
-  }
-  const data = await resp.json()
-  return data.result
+  const resp = await ovClient.instance.post<{ result: CreateAgentResponse }>(
+    `/api/v1/users/${encodeURIComponent(userId)}/agents`,
+    input,
+  )
+  return resp.data.result
 }
 
 export async function updateUserAgent(
@@ -570,45 +564,29 @@ export async function updateUserAgent(
   agentId: string,
   input: UpdateAgentInput,
 ): Promise<UserAgentItem> {
-  const resp = await fetch(
+  const resp = await ovClient.instance.patch<{ result: UserAgentItem }>(
     `/api/v1/users/${encodeURIComponent(userId)}/agents/${encodeURIComponent(agentId)}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    },
+    input,
   )
-  if (!resp.ok) {
-    throw new Error(`Failed to update agent: ${resp.statusText}`)
-  }
-  const data = await resp.json()
-  return data.result
+  return resp.data.result
 }
 
 export async function deleteUserAgent(
   userId: string,
   agentId: string,
 ): Promise<void> {
-  const resp = await fetch(
+  await ovClient.instance.delete(
     `/api/v1/users/${encodeURIComponent(userId)}/agents/${encodeURIComponent(agentId)}`,
-    { method: 'DELETE' },
   )
-  if (!resp.ok) {
-    throw new Error(`Failed to soft-delete agent: ${resp.statusText}`)
-  }
 }
 
 export async function activateUserAgent(
   userId: string,
   agentId: string,
 ): Promise<void> {
-  const resp = await fetch(
+  await ovClient.instance.post(
     `/api/v1/users/${encodeURIComponent(userId)}/agents/${encodeURIComponent(agentId)}/activate`,
-    { method: 'POST' },
   )
-  if (!resp.ok) {
-    throw new Error(`Failed to activate agent: ${resp.statusText}`)
-  }
 }
 
 

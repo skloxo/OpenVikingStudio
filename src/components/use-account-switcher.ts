@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 
 import { useAppConnection } from '#/hooks/use-app-connection'
 import {
@@ -150,7 +151,7 @@ export function useAccountSwitcher() {
       }
       throw switchError
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      showErrorToast(error)
     } finally {
       setSwitchingAccountId('')
     }
@@ -159,8 +160,7 @@ export function useAccountSwitcher() {
   const createAccount = useMutation({
     mutationFn: (input: CreateAccountInput) =>
       createAdminAccount(adminConnection, input),
-    onError: (error) =>
-      toast.error(error instanceof Error ? error.message : String(error)),
+    onError: (error) => showErrorToast(error),
     onSuccess: async (result, input) => {
       const accountId = result.accountId || input.accountId
       const userId = result.userId || input.adminUserId
@@ -192,7 +192,8 @@ export function useAccountSwitcher() {
         toast.success(t('toast.created', { account: input.accountId }))
       } catch (error) {
         await switchManagementAccount(accountId)
-        toast.error(
+        showErrorToast(
+          error,
           t('toast.createdSwitchFailed', {
             account: input.accountId,
             error: error instanceof Error ? error.message : String(error),

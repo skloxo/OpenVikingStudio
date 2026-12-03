@@ -15,6 +15,7 @@ import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { Button } from '#/components/ui/button'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export type PluginReadmeViewerProps = {
   content?: string
@@ -28,7 +29,7 @@ function CodeBlock({ children, className }: { children: React.ReactNode; classNa
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyTextToClipboard(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {

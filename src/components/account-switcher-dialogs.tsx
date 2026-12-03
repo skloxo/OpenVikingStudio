@@ -2,6 +2,7 @@ import * as React from 'react'
 import { CheckIcon, LoaderCircleIcon, PlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { showErrorToast } from '#/lib/error-toast'
 import type { UseMutationResult } from '@tanstack/react-query'
 
 import { Button } from '#/components/ui/button'
@@ -77,9 +78,7 @@ export function ManualSwitchDialog({
                 onManualSwitchChange(null)
               })
               .catch((error: unknown) => {
-                toast.error(
-                  error instanceof Error ? error.message : String(error),
-                )
+                showErrorToast(error)
               })
               .finally(() => onSwitchingAccountIdChange(''))
           }}
@@ -135,9 +134,7 @@ export function ManualSwitchDialog({
                     )
                   })
                   .catch((error: unknown) => {
-                    toast.error(
-                      error instanceof Error ? error.message : String(error),
-                    )
+                    showErrorToast(error)
                   })
                   .finally(() => onSwitchingAccountIdChange(''))
               }}

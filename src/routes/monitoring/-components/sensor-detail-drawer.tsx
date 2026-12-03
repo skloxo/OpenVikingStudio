@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { ovClient } from '#/lib/ov-client'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 export interface SensorSessionDetail {
   session_id: string
@@ -88,7 +89,7 @@ export function SensorDetailDrawer({
     : '--'
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(JSON.stringify(d, null, 2))
+    copyTextToClipboard(JSON.stringify(d, null, 2))
     setCopied(true)
     toast.success('会话探针物理原始 JSON 已复制')
     setTimeout(() => setCopied(false), 2000)

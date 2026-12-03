@@ -34,6 +34,7 @@ import {
   formatTaskResult,
   formatTaskTime,
 } from './task-detail-common'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface TaskOverviewGridProps {
   task: TaskRecord
@@ -77,7 +78,7 @@ export function TaskOverviewGrid({ task }: TaskOverviewGridProps) {
                 size="xs"
                 className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                 onClick={() => {
-                  void navigator.clipboard.writeText(deliverableUri)
+                  void copyTextToClipboard(deliverableUri)
                   toast.success(t('deliverableCard.copied', '已复制成果物地址'))
                 }}
               >
@@ -208,7 +209,7 @@ export function TaskResultOutcomeSummary({ task }: TaskOverviewGridProps) {
                 size="xs"
                 className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 cursor-pointer"
                 onClick={() => {
-                  navigator.clipboard.writeText(formattedResult)
+                  copyTextToClipboard(formattedResult)
                   toast.success(t('detail.resultCopied'))
                 }}
               >

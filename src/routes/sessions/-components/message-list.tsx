@@ -16,6 +16,7 @@ import {
   ReasoningBlock,
   ToolCallBlock,
 } from './message-parts'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 const OPENVIKING_ICON_SRC = resolvePublicAsset('favicon-32.png')
 
@@ -28,7 +29,7 @@ function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = useCallback(async () => {
-    await navigator.clipboard.writeText(text)
+    await copyTextToClipboard(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }, [text])

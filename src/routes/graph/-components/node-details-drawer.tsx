@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { getRouterBasePath } from '#/lib/public-path'
 import type { NodeData } from './knowledge-graph-canvas'
 import { NodeRelationsManager } from './node-relations-manager'
+import { copyTextToClipboard } from '#/lib/clipboard'
 
 interface NodeDetailsDrawerProps {
   node: NodeData | null
@@ -20,7 +21,7 @@ export function NodeDetailsDrawer({ node, onClose, onRelationChange }: NodeDetai
   if (!node) return null
 
   const handleCopyUri = () => {
-    navigator.clipboard.writeText(node.id)
+    copyTextToClipboard(node.id)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

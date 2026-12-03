@@ -39,6 +39,7 @@ import {
   executeRemoteUpload,
   executeTempFileUpload,
 } from './upload-processors'
+import { showErrorToast } from '#/lib/error-toast'
 
 // Re-export types for backward compatibility
 export type {
@@ -112,7 +113,7 @@ export function ResourceUploadProvider({
         setTasks((prev) => mergeServerTasks(prev, serverTasks))
       } catch (error) {
         if (options.notifyOnError !== false) {
-          toast.error(getErrorMessage(error), { duration: 5000 })
+          showErrorToast(error)
         }
       } finally {
         refreshInFlightRef.current = false
@@ -127,7 +128,7 @@ export function ResourceUploadProvider({
       await ovClient.instance.post('/api/v1/tasks/clear-failed')
       setTasks((prev) => prev.filter((t) => isUploadStatusActive(t.status)))
     } catch (error) {
-      toast.error(getErrorMessage(error))
+      showErrorToast(error)
     }
   }, [])
 

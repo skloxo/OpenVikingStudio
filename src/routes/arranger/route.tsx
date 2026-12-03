@@ -33,6 +33,7 @@ import {
   statResource,
 } from './-lib/api'
 import { normalizeVikingUri, toggleExpandedUri } from './-lib/uri'
+import { showErrorToast } from '#/lib/error-toast'
 
 export const Route = createFileRoute('/arranger')({
   validateSearch: (search: Record<string, unknown>): { uri?: string } => ({
@@ -164,7 +165,7 @@ function ArrangerPage() {
               setExpanded(new Set([norm]))
               void navigate({ to: '/arranger', search: { uri: norm } })
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err))
+              showErrorToast(err)
             }
           }}
         >

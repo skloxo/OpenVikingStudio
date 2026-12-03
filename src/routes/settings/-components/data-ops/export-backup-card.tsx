@@ -17,6 +17,7 @@ import {
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import { ovClient } from '#/lib/ov-client'
+import { showErrorToast } from '#/lib/error-toast'
 
 export function ExportBackupCard() {
   const { t } = useTranslation('settings')
@@ -55,8 +56,7 @@ export function ExportBackupCard() {
       window.URL.revokeObjectURL(downloadUrl)
       toast.success(t('hub.dataOps.successExport'))
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Export failed'
-      toast.error(msg)
+      showErrorToast(err, 'Export failed')
     } finally {
       setIsExporting(false)
     }
@@ -83,8 +83,7 @@ export function ExportBackupCard() {
       window.URL.revokeObjectURL(downloadUrl)
       toast.success(t('hub.dataOps.successBackup'))
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Backup failed'
-      toast.error(msg)
+      showErrorToast(err, 'Backup failed')
     } finally {
       setIsBackingUp(false)
     }
