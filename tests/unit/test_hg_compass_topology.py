@@ -93,19 +93,62 @@ def test_compass_node_and_navigator_traversal():
     assert lineage[1].node_id == "child_b"
 
 
+def _seed_real_compass_nodes(desk: KnowledgeDeskManager) -> None:
+    nodes = [
+        CompassNode(
+            node_id="root",
+            title="OpenViking Knowledge Topology",
+            content_snippet="Dynamic root",
+            depth=0,
+            breadcrumbs=["OpenViking Knowledge Topology"],
+            parent_id=None,
+            children_ids=["ch_retrieval"],
+        ),
+        CompassNode(
+            node_id="ch_retrieval",
+            title="双轨多引擎检索体系",
+            content_snippet="Dynamic retrieval category",
+            depth=1,
+            breadcrumbs=["OpenViking Knowledge Topology", "双轨多引擎检索体系"],
+            parent_id="root",
+            children_ids=["sec_bm25", "sec_zg"],
+        ),
+        CompassNode(
+            node_id="sec_bm25",
+            title="BM25 FTS5",
+            content_snippet="BM25 leaf",
+            depth=2,
+            breadcrumbs=["OpenViking Knowledge Topology", "双轨多引擎检索体系", "BM25 FTS5"],
+            parent_id="ch_retrieval",
+            sibling_next_id="sec_zg",
+        ),
+        CompassNode(
+            node_id="sec_zg",
+            title="zg",
+            content_snippet="zg leaf",
+            depth=2,
+            breadcrumbs=["OpenViking Knowledge Topology", "双轨多引擎检索体系", "zg"],
+            parent_id="ch_retrieval",
+            sibling_prev_id="sec_bm25",
+        ),
+    ]
+    desk.rebuild_from_nodes(nodes)
+
+
 def test_knowledge_desk_read_write_decoupling_and_swap():
     """Verify KnowledgeDeskManager enforces read/write decoupling and atomic desk swap."""
+    KnowledgeDeskManager.reset_instance()
     desk = KnowledgeDeskManager.get_instance()
+    _seed_real_compass_nodes(desk)
     stats = desk.get_stats()
     assert stats.serving_desk_ready
-    assert stats.total_nodes >= 8
-    assert stats.max_depth >= 2
+    assert stats.total_nodes == 4
+    assert stats.max_depth == 2
 
-    # Verify seed nodes exist in serving navigator
+    # Verify dynamic nodes exist in serving navigator
     serving_nav = desk.get_serving_navigator()
-    root_node = serving_nav.get_node("root_openviking")
+    root_node = serving_nav.get_node("root")
     assert root_node is not None
-    assert "OpenViking" in root_node.title
 
     # Stage an edit in editorial desk
     staging_node = CompassNode(
@@ -113,8 +156,8 @@ def test_knowledge_desk_read_write_decoupling_and_swap():
         title="Custom Staging Section",
         content_snippet="Experimental Knowledge",
         depth=2,
-        breadcrumbs=["OpenViking", "Custom"],
-        parent_id="root_openviking",
+        breadcrumbs=["OpenViking Knowledge Topology", "Custom"],
+        parent_id="root",
     )
     desk._editorial_navigator.add_node(staging_node)
 
@@ -130,6 +173,8 @@ def test_knowledge_desk_read_write_decoupling_and_swap():
 
 def test_hg_compass_rest_api_endpoints():
     """Verify FastAPI endpoints for stats, node query, directional navigation and lineage."""
+    KnowledgeDeskManager.reset_instance()
+    _seed_real_compass_nodes(KnowledgeDeskManager.get_instance())
     app = create_app()
 
     def override_request_context():
@@ -177,7 +222,7 @@ def test_hg_compass_rest_api_endpoints():
     lineage_data = resp.json()
     assert lineage_data["depth"] == 2
     assert len(lineage_data["breadcrumbs"]) >= 3
-    assert lineage_data["lineage_chain"][0]["node_id"] == "root_openviking"
+    assert lineage_data["lineage_chain"][0]["node_id"] == "root"
 
     # 5. Error handling for non-existent node
     resp_404 = client.get("/api/v1/rag/compass/node/non_existent_node_xyz")

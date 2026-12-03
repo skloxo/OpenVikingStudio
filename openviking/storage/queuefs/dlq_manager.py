@@ -188,6 +188,33 @@ class DLQManager(SQLiteStoreBase):
             )
             return cursor.rowcount > 0
 
+    def mark_retried_by_msg_id(self, queue_name: str, entry_id: str, new_msg_id: str) -> bool:
+        """Mark a dead letter as retried (resolved=2) by msg_id or numeric row id."""
+        now = time.time()
+        note = f"retried:{new_msg_id}"
+        with self._rw_lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE queue_dead_letters
+                SET resolved = 2,
+                    retry_count = retry_count + 1,
+                    resolution_note = ?,
+                    updated_at = ?
+                WHERE queue_name = ? AND (msg_id = ? OR CAST(id AS TEXT) = ?)
+                """,
+                (note, now, queue_name, entry_id, entry_id),
+            )
+            return cursor.rowcount > 0
+
+    def clear_queue(self, queue_name: str) -> int:
+        """Delete all dead letters for `queue_name` and return deleted row count."""
+        with self._rw_lock, self._connection() as conn:
+            cursor = conn.execute(
+                "DELETE FROM queue_dead_letters WHERE queue_name = ?",
+                (queue_name,),
+            )
+            return int(cursor.rowcount or 0)
+
     def get_stats(self) -> Dict[str, Any]:
         """Get aggregate DLQ statistics for health dashboards."""
         with self._get_connection() as conn:

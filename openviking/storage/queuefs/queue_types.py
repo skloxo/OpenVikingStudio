@@ -107,16 +107,61 @@ def evaluate_queue_health(
 
 
 class DLQStore:
-    """In-memory bounded dead-letter queue storage for a named queue."""
+    """SQLite-backed dead-letter queue storage delegated to DLQManager."""
 
-    def __init__(self, queue_name: str, max_items: int = 1000):
+    def __init__(
+        self,
+        queue_name: str,
+        max_items: int = 1000,
+        dlq_manager: Optional[Any] = None,
+    ):
         self.queue_name = queue_name
         self.max_items = max_items
-        self._entries: List[Dict[str, Any]] = []
+        self._dlq_manager = dlq_manager
+
+    def _manager(self):
+        if self._dlq_manager is not None:
+            return self._dlq_manager
+        from openviking.storage.queuefs.dlq_manager import DLQManager
+        return DLQManager.get_instance()
+
+    @staticmethod
+    def _row_to_entry(row: Dict[str, Any]) -> Dict[str, Any]:
+        payload = row.get("payload")
+        has_data = isinstance(payload, dict) and len(payload) > 0
+        ts = row.get("created_at")
+        ts_iso = datetime.fromtimestamp(float(ts)).isoformat() if isinstance(ts, (int, float)) else str(ts or "")
+        note = str(row.get("resolution_note") or "")
+        new_msg_id = note.split("retried:", 1)[1] if note.startswith("retried:") else None
+        entry: Dict[str, Any] = {
+            "id": row.get("msg_id") or str(row.get("id")),
+            "queue": row.get("queue_name"),
+            "timestamp": ts_iso,
+            "error": row.get("error_message", ""),
+            "data": payload if has_data else None,
+            "retryable": has_data,
+            "retried": int(row.get("resolved") or 0) != 0,
+            "retry_count": int(row.get("retry_count") or 0),
+        }
+        if new_msg_id:
+            entry["new_msg_id"] = new_msg_id
+        return entry
 
     def record(self, error_msg: str, data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-        entry = {
-            "id": f"dlq_{uuid4().hex[:12]}",
+        msg_id = f"dlq_{uuid4().hex[:12]}"
+        uri = data.get("uri") if isinstance(data, dict) else None
+        account_id = data.get("account_id") if isinstance(data, dict) else None
+        self._manager().record_dead_letter(
+            queue_name=self.queue_name,
+            msg_id=msg_id,
+            payload=data or {},
+            error_type="QUEUE_PROCESSING_ERROR",
+            error_message=error_msg,
+            uri=uri,
+            account_id=account_id,
+        )
+        return {
+            "id": msg_id,
             "queue": self.queue_name,
             "timestamp": datetime.now().isoformat(),
             "error": error_msg,
@@ -125,61 +170,44 @@ class DLQStore:
             "retried": False,
             "retry_count": 0,
         }
-        self._entries.append(entry)
-        if len(self._entries) > self.max_items:
-            self._entries = self._entries[-self.max_items :]
-
-        try:
-            from openviking.storage.queuefs.dlq_manager import DLQManager
-            uri = data.get("uri") if isinstance(data, dict) else None
-            account_id = data.get("account_id") if isinstance(data, dict) else None
-            DLQManager.get_instance().record_dead_letter(
-                queue_name=self.queue_name,
-                msg_id=entry["id"],
-                payload=data or {},
-                error_type="QUEUE_PROCESSING_ERROR",
-                error_message=error_msg,
-                uri=uri,
-                account_id=account_id,
-            )
-        except Exception:
-            pass
-
-        return entry
 
     def get_entries(self, include_retried: bool = False, limit: int = 100) -> List[Dict[str, Any]]:
-        items = [
-            dict(e) for e in self._entries
-            if include_retried or not e.get("retried", False)
-        ]
-        return items[-limit:]
+        rows = self._manager().list_dead_letters(
+            queue_name=self.queue_name,
+            resolved=None if include_retried else 0,
+            limit=max(1, limit),
+        )
+        # list_dead_letters returns DESC; reverse to preserve chronological append order
+        return [self._row_to_entry(r) for r in reversed(rows)]
 
     def get_retry_candidates(
         self,
         entry_ids: Optional[List[str]] = None,
         max_items: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
-        candidates = [
-            e for e in self._entries
-            if not e.get("retried", False) and e.get("retryable", False)
-            and (entry_ids is None or e.get("id") in entry_ids)
-        ]
-        if max_items is not None and max_items > 0:
-            candidates = candidates[:max_items]
+        fetch_limit = self.max_items if entry_ids is not None else (max_items or self.max_items)
+        rows = self._manager().list_dead_letters(
+            queue_name=self.queue_name,
+            resolved=0,
+            limit=max(1, fetch_limit),
+        )
+        candidates: List[Dict[str, Any]] = []
+        for r in reversed(rows):
+            entry = self._row_to_entry(r)
+            if not entry.get("retryable", False):
+                continue
+            if entry_ids is not None and entry.get("id") not in entry_ids:
+                continue
+            candidates.append(entry)
+            if max_items is not None and max_items > 0 and len(candidates) >= max_items:
+                break
         return candidates
 
     def mark_retried(self, entry_id: str, new_msg_id: str) -> None:
-        for e in self._entries:
-            if e.get("id") == entry_id:
-                e["retried"] = True
-                e["retry_count"] = e.get("retry_count", 0) + 1
-                e["new_msg_id"] = new_msg_id
-                break
+        self._manager().mark_retried_by_msg_id(self.queue_name, entry_id, new_msg_id)
 
     def clear(self) -> int:
-        count = len(self._entries)
-        self._entries.clear()
-        return count
+        return self._manager().clear_queue(self.queue_name)
 
 
 class EnqueueHookBase(abc.ABC):
