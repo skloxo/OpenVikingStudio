@@ -179,39 +179,30 @@ async def get_topology(
                 "weight": weight,
             })
 
-    # 1. 动态在籍智能体集群心跳与落盘拓扑 (Canonical Fleet)
-    fleet_definitions = [
-        {"id": "antigravity@2080ti", "label": "Peer: 2080Ti Antigravity", "role": "本地坐镇主控", "staging_dir": "antigravity_sessions"},
-        {"id": "openclaw@2080ti", "label": "Peer: 2080Ti OpenClaw", "role": "集群协同总线"},
-        {"id": "xiaomimo@2080ti", "label": "Peer: 2080Ti XiaomiMo", "role": "终端接入客户端"},
-        {"id": "hermes@2080ti", "label": "Peer: 2080Ti Hermes", "role": "通信网关服务"},
-        {"id": "antigravity@rtx3070", "label": "Peer: RTX3070 Antigravity", "role": "远程哨兵代理", "staging_dir": "3070_sessions"},
-        {"id": "workbuddy@rtx3070", "label": "Peer: RTX3070 WorkBuddy", "role": "远程协同助手"},
-        {"id": "xiaomimo@rtx3070", "label": "Peer: RTX3070 XiaomiMo", "role": "远程接入客户端"},
-        {"id": "macstudio", "label": "Peer: Mac Studio M3", "role": "集群算力中心", "staging_dir": "mac_studio_sessions"},
-    ]
+    # 1. 动态在籍智能体集群心跳与落盘拓扑 (from AgentPeerRegistry SSOT, excluding blacklisted ghosts)
+    from openviking.service.agent_peer_registry import AgentPeerRegistry
 
-    staging_base = Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "staging"
+    account_id = getattr(_ctx, "account_id", "default") or "default"
+    active_peers = AgentPeerRegistry.get_instance().get_active_peers(account_id=account_id)
     master_peer_id = "viking://peers/antigravity@2080ti"
+    peer_node_ids: List[str] = []
 
-    for peer in fleet_definitions:
-        p_id = f"viking://peers/{peer['id']}"
-        staging_dir = (peer.get("staging_dir") or "").strip()
-        staging_count = 0
-        if staging_dir and staging_base.is_dir():
-            target_dir = staging_base / staging_dir
-            if target_dir.is_dir():
-                staging_count = len(list(target_dir.glob("*.md")))
-
+    for peer in active_peers:
+        raw_id = peer["id"]
+        p_id = f"viking://peers/{raw_id}"
         nodes_map[p_id] = {
             "id": p_id,
-            "label": peer["label"],
+            "label": f"Peer: {raw_id}",
             "category": "peers",
-            "role": peer["role"],
-            "staging_count": staging_count,
+            "role": peer.get("role", ""),
+            "staging_count": peer.get("messagesCount", 0),
         }
-        if p_id != master_peer_id:
-            add_edge(master_peer_id, p_id, link_type="orchestrates")
+        peer_node_ids.append(p_id)
+
+    if master_peer_id in nodes_map:
+        for p_id in peer_node_ids:
+            if p_id != master_peer_id:
+                add_edge(master_peer_id, p_id, link_type="orchestrates")
 
     # 2. 从 SQLite 物理关系库加载显式关联 (Card-20F SSOT)
     store = RelationStore.get_instance()

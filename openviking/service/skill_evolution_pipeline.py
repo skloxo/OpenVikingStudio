@@ -425,11 +425,11 @@ class SkillEvolutionPipeline:
 
         clusters = self.identify_homogenous_clusters()
         sample_scores = [c.avg_health_score for c in clusters if c.avg_health_score > 0]
-        avg_health = sum(sample_scores) / len(sample_scores) if sample_scores else 75.0
+        avg_health = sum(sample_scores) / len(sample_scores) if sample_scores else 0.0
 
         return {
             "total_skills": total_skills,
             "s_grade_ratio": round(compliant_count / total_skills, 2),
             "avg_health": round(avg_health, 1),
-            "attempt_pass_rate": 1.0 if len(clusters) > 0 else 0.88,
+            "attempt_pass_rate": 1.0 if len(clusters) > 0 else 0.0,
         }

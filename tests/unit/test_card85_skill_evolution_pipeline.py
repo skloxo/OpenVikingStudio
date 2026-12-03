@@ -244,3 +244,49 @@ def test_crystallized_content_synthesis_broad_description_and_router(mock_skills
     # Aggregated tools
     assert "allowed-tools:" in content
     assert "aliases:" in content
+
+
+@pytest.mark.asyncio
+async def test_no_fake_metrics_and_no_hardcoded_paths_card494(tmp_path, monkeypatch):
+    """Card #494: zero fake baseline metrics, zero fake probe latency, zero developer paths."""
+    from unittest.mock import MagicMock, patch
+    from openviking.server.routers.zg_search import get_zg_stats
+    from openviking.server.routers.system_intent import match_intent
+    from openviking.server.routers.system_models import MatchIntentRequest
+    from openviking.server.identity import RequestContext, Role
+    from openviking_cli.session.user_id import UserIdentifier
+    from openviking.service.builtin_plugins_eco import create_ecosystem_plugins
+
+    # 1. SkillEvolutionPipeline.compute_real_skill_metrics() with isolated non-clustered skill -> 0.0
+    solo_root = tmp_path / "solo_skills"
+    (solo_root / "alpha-solo").mkdir(parents=True)
+    (solo_root / "alpha-solo" / "SKILL.md").write_text("---\nname: alpha-solo\ndescription: solo\n---\n", encoding="utf-8")
+    pipe = SkillEvolutionPipeline(root_skills_dir=solo_root)
+    metrics = pipe.compute_real_skill_metrics()
+    assert metrics["avg_health"] == 0.0
+    assert metrics["attempt_pass_rate"] == 0.0
+
+    # 2. zg_search stats with 0 queries -> avg_savings_ratio == 0.0 (no 0.82)
+    mock_engine = MagicMock()
+    mock_engine.get_stats.return_value = MagicMock(
+        total_symbols=0, total_files=0, total_lines=0,
+        avg_lines_per_symbol=0.0, is_ready=True, last_indexed_ts=0.0,
+    )
+    mock_ctx = RequestContext(user=UserIdentifier(account_id="test", user_id="u1"), role=Role(Role.ADMIN))
+    with patch("openviking.server.routers.zg_search.ZGSearchEngine.get_instance", return_value=mock_engine), \
+         patch("openviking.server.routers.zg_search._TOTAL_ZG_QUERIES", 0):
+        res = await get_zg_stats(ctx=mock_ctx)
+        assert res["result"]["avg_savings_ratio"] == 0.0
+
+    # 3. builtin_plugins_eco network-search health probe is not hardcoded to 1.8ms healthy
+    plugins = {p.plugin_id: p for p in create_ecosystem_plugins({}, {})}
+    assert plugins["network-search"].health.latency_ms == 0.0
+    assert plugins["network-search"].health.status == "unknown"
+
+    # 4. system_intent match_intent respects OPENVIKING_SKILLS_DIR override
+    custom_skills_dir = str(tmp_path / "custom_skills")
+    monkeypatch.setenv("OPENVIKING_SKILLS_DIR", custom_skills_dir)
+    resp = await match_intent(MatchIntentRequest(query="diagnose bugs"), _ctx=mock_ctx)
+    import json as _json
+    body = _json.loads(resp.body)
+    assert custom_skills_dir in (body.get("targetPath") or "")

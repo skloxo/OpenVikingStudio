@@ -3,6 +3,7 @@
 """Neural semantic intent matching and collision disambiguation endpoints."""
 
 import json
+import os
 from pathlib import Path
 import re
 import urllib.error
@@ -35,8 +36,9 @@ async def match_intent(
     skills_catalog = _get_active_skills_catalog()
     candidate_skills = []
     seen = set()
+    skills_root = Path(os.environ.get("OPENVIKING_SKILLS_DIR") or (Path.home() / ".gemini" / "config" / "skills"))
     for name, desc in CORE_SKILLS_CATALOG:
-        path = f"/home/skloxo/.gemini/config/skills/{name}/SKILL.md"
+        path = str(skills_root / name / "SKILL.md")
         candidate_skills.append((name, desc, path))
         seen.add(name)
     for name, desc, path in skills_catalog:
@@ -56,23 +58,25 @@ async def match_intent(
 
     docs = [f"{name}: {desc}" for name, desc, _ in top_candidates]
     results = None
-    try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        rerank_req = urllib.request.Request(
-            "http://127.0.0.1:11433/v1/rerank",
-            data=json.dumps({
-                "model": "qwen3-vl-reranker",
-                "query": query,
-                "documents": docs,
-            }).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
-        with opener.open(rerank_req, timeout=5) as r:
-            resp_data = json.loads(r.read())
-            results = sorted(resp_data.get("results", []), key=lambda x: x.get("relevance_score", 0), reverse=True)
-            logger.info(f"Reranker returned {len(results)} results, top: {results[:2]}")
-    except Exception as e:
-        logger.warning(f"Local reranker call failed, falling back to lexical similarity: {e}")
+    rerank_url = os.environ.get("OPENVIKING_RERANK_URL", "").strip()
+    if rerank_url:
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            rerank_req = urllib.request.Request(
+                rerank_url,
+                data=json.dumps({
+                    "model": os.environ.get("OPENVIKING_RERANK_MODEL", "qwen3-vl-reranker"),
+                    "query": query,
+                    "documents": docs,
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with opener.open(rerank_req, timeout=5) as r:
+                resp_data = json.loads(r.read())
+                results = sorted(resp_data.get("results", []), key=lambda x: x.get("relevance_score", 0), reverse=True)
+                logger.info(f"Reranker returned {len(results)} results, top: {results[:2]}")
+        except Exception as e:
+            logger.warning(f"Configured reranker call failed, falling back to lexical similarity: {e}")
 
     if not results:
         scored = []
@@ -137,11 +141,11 @@ async def write_disambiguation(
     if not skill_name or not rule:
         return JSONResponse(status_code=400, content={"error": "skill_name and rule are required"})
 
+    env_skills_dir = os.environ.get("OPENVIKING_SKILLS_DIR", "").strip()
     candidate_paths = [
+        *([Path(env_skills_dir) / skill_name / "SKILL.md"] if env_skills_dir else []),
         Path.home() / ".gemini" / "config" / "skills" / skill_name / "SKILL.md",
-        Path(f"/home/skloxo/aho/openclaw/project/OpenVikingStudio/.agents/skills/{skill_name}/SKILL.md"),
-        Path(f"/home/skloxo/aho/openclaw/project/.agents/skills/{skill_name}/SKILL.md"),
-        Path.home() / "aho" / "openclaw" / "skills" / skill_name / "SKILL.md",
+        Path.cwd() / ".agents" / "skills" / skill_name / "SKILL.md",
         Path.home() / ".openclaw" / "skills" / skill_name / "SKILL.md",
     ]
 

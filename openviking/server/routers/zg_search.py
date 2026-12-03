@@ -101,7 +101,7 @@ async def get_zg_stats(
     if tot_queries > 0:
         weighted_savings = (depth_dist.get(0, 0) * 0.95 + depth_dist.get(1, 0) * 0.80) / max(1, tot_queries)
     else:
-        weighted_savings = 0.82  # Baseline theoretical ~82% savings for depth=1
+        weighted_savings = 0.0
 
     stats_dict = ZGStatsResponse(
         total_symbols=stats.total_symbols,

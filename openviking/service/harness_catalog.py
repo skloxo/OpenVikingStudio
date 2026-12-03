@@ -3,6 +3,7 @@
 """Catalog discovery of active skills and evolution lessons for System Harness."""
 
 import json
+import os
 from pathlib import Path
 import re
 
@@ -76,10 +77,11 @@ def _load_all_evolution_lessons() -> list[dict]:
             except Exception as e:
                 logger.debug(f"Failed to parse lesson file {f}: {e}")
 
+    env_skills_dir = os.environ.get("OPENVIKING_SKILLS_DIR", "").strip()
     skill_files = [
+        *([Path(env_skills_dir) / "openviking-studio-dev" / "SKILL.md"] if env_skills_dir else []),
         Path.home() / ".gemini" / "config" / "skills" / "openviking-studio-dev" / "SKILL.md",
-        Path("/home/skloxo/aho/openclaw/project/OpenVikingStudio/.agents/skills/openviking-studio-dev/SKILL.md"),
-        Path("/home/skloxo/aho/openclaw/project/.agents/skills/openviking-studio-dev/SKILL.md"),
+        Path.cwd() / ".agents" / "skills" / "openviking-studio-dev" / "SKILL.md",
     ]
     for sf in skill_files:
         if sf.is_file():
@@ -137,8 +139,9 @@ def _get_active_skills_catalog() -> list[tuple[str, str, str]]:
         except Exception:
             pass
     if not skills:
+        skills_root = Path(os.environ.get("OPENVIKING_SKILLS_DIR") or (Path.home() / ".gemini" / "config" / "skills"))
         for name, desc in CORE_SKILLS_CATALOG:
-            skills.append((name, desc, f"/home/skloxo/.gemini/config/skills/{name}/SKILL.md"))
+            skills.append((name, desc, str(skills_root / name / "SKILL.md")))
     return skills
 
 

@@ -50,17 +50,23 @@ def test_topology_returns_truthful_structure(client):
     node_ids = [n["id"] for n in result["nodes"]]
     assert "viking://peers/antigravity@2080ti" in node_ids
     assert "viking://peers/antigravity@rtx3070" in node_ids
-    assert "viking://peers/openclaw@2080ti" in node_ids
-    assert "viking://peers/macstudio" in node_ids
+
+    # Blacklisted/decommissioned ghost peers must NOT appear
+    for ghost in (
+        "viking://peers/openclaw@2080ti",
+        "viking://peers/xiaomimo@2080ti",
+        "viking://peers/hermes@2080ti",
+        "viking://peers/xiaomimo@rtx3070",
+    ):
+        assert ghost not in node_ids
 
     # There should NOT be any artificial skill_1 or doc_1458 mock strings
     assert not any("skill_1" in nid for nid in node_ids)
     assert not any("doc_1" in nid for nid in node_ids)
 
-    # Check edges connect 2080ti master to peers
+    # Check edges connect 2080ti master to active peers
     edge_pairs = [(e["source"], e["target"]) for e in result["edges"]]
     assert ("viking://peers/antigravity@2080ti", "viking://peers/antigravity@rtx3070") in edge_pairs
-    assert ("viking://peers/antigravity@2080ti", "viking://peers/macstudio") in edge_pairs
 
 
 def test_topology_with_mocked_services():

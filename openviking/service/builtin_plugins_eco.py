@@ -139,7 +139,7 @@ def create_ecosystem_plugins(
             },
             dashboard_route="/plugins",
         ),
-        health=PluginHealthProbe(status="healthy", latency_ms=1.8, message="26 Keys active & SearXNG connected"),
+        health=PluginHealthProbe(status="unknown", latency_ms=0.0, message="Pending live probe"),
     )
 
 

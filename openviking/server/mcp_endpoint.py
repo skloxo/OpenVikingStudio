@@ -2832,8 +2832,9 @@ async def openviking_skill_evolution_pipeline(
 
     elif act == "status":
         clusters = pipeline.identify_homogenous_clusters(min_cluster_size=min_cluster_size)
+        skill_metrics = pipeline.compute_real_skill_metrics()
         sample_scores = [c.avg_health_score for c in clusters if c.avg_health_score > 0]
-        avg_health = sum(sample_scores) / len(sample_scores) if sample_scores else 71.2
+        avg_health = sum(sample_scores) / len(sample_scores) if sample_scores else skill_metrics.get("avg_health", 0.0)
         return json.dumps(
             {
                 "status": "ok",
@@ -2841,8 +2842,8 @@ async def openviking_skill_evolution_pipeline(
                     "intent_collisions": len(clusters),
                     "total_homogenous_skills": sum(c.candidate_count for c in clusters),
                     "average_health_score": round(avg_health, 1),
-                    "s_grade_ratio": 0.12,
-                    "attempt_pass_rate": 0.88,
+                    "s_grade_ratio": skill_metrics.get("s_grade_ratio", 0.0),
+                    "attempt_pass_rate": skill_metrics.get("attempt_pass_rate", 0.0),
                 },
                 "total_clusters": len(clusters),
                 "clusters": [c.to_dict() for c in clusters[:10]],
