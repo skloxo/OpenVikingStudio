@@ -58,8 +58,7 @@ class ZGSearchEngine:
 
     def _init_symbol_db(self) -> None:
         """Initialize SQLite table for symbol metadata persistence."""
-        conn = self.bm25._get_connection()
-        try:
+        with self.bm25._get_connection() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS fts_symbol_records (
                     uri TEXT PRIMARY KEY,
@@ -71,16 +70,14 @@ class ZGSearchEngine:
                 );
             """)
             conn.commit()
-        finally:
-            conn.close()
 
     def _load_persisted_symbols(self) -> int:
         """Fast-load symbols from local SQLite cache."""
-        conn = self.bm25._get_connection()
         loaded = 0
         try:
-            cursor = conn.execute("SELECT json_data FROM fts_symbol_records")
-            rows = cursor.fetchall()
+            with self.bm25._get_connection() as conn:
+                cursor = conn.execute("SELECT json_data FROM fts_symbol_records")
+                rows = cursor.fetchall()
             for (data_json,) in rows:
                 try:
                     c = CodeSymbolChunk.model_validate_json(data_json)
@@ -93,8 +90,6 @@ class ZGSearchEngine:
                     continue
         except Exception:
             pass
-        finally:
-            conn.close()
         return loaded
 
     @classmethod
@@ -120,9 +115,8 @@ class ZGSearchEngine:
             return 0
 
         index_docs = []
-        conn = self.bm25._get_connection()
-        try:
-            with self._lock:
+        with self._lock:
+            with self.bm25._get_connection() as conn:
                 for c in chunks:
                     self.symbols_by_uri[c.uri] = c
                     self.symbols_by_fp[c.fingerprint] = c
@@ -139,10 +133,8 @@ class ZGSearchEngine:
                     )
 
                 conn.commit()
-                self.bm25.index_batch(index_docs)
-                self.last_indexed_ts = time.time()
-        finally:
-            conn.close()
+            self.bm25.index_batch(index_docs)
+            self.last_indexed_ts = time.time()
 
         return len(chunks)
 
