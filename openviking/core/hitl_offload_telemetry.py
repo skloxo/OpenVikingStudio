@@ -19,7 +19,6 @@ Tracks:
 import asyncio
 from dataclasses import asdict, dataclass, field
 import hashlib
-import logging
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,8 +26,9 @@ import uuid
 
 from openviking.core.hitl_gate import HITLGate, HITLPermissionError
 from openviking.core.read_write_offload import ReadOffloadManager
+from openviking_cli.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass

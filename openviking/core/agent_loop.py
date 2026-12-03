@@ -17,15 +17,16 @@ Distilled from production-grade agent loops (pi/agent-loop.ts):
 import collections
 from dataclasses import dataclass, field
 from enum import Enum
-import logging
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
 from openviking.core.hook_aspects import AspectContext, AspectDecisionType, HookAspectRegistry
 from openviking.core.agent_loop_telemetry import get_agent_loop_telemetry_collector
+from openviking.utils.model_retry import retry_sync
+from openviking_cli.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class AgentLoopStatus(str, Enum):
@@ -131,22 +132,35 @@ class TwoTierAgentLoop:
 
     def _invoke_model_with_defense(self, messages: List[AgentMessage]) -> AgentMessage:
         """Layer 2 (Model Defense): Retry on transient errors with backoff."""
-        retries = 0
-        last_exception: Optional[Exception] = None
-        while retries < self._config.max_retries:
-            try:
-                return self._model_invoker(messages)
-            except Exception as e:
-                retries += 1
-                last_exception = e
+        max_attempts = max(1, self._config.max_retries)
+        attempt_state = {"count": 0}
+
+        def _attempt() -> AgentMessage:
+            attempt_state["count"] += 1
+            return self._model_invoker(messages)
+
+        def _is_retryable(_exc: Exception) -> bool:
+            if attempt_state["count"] < max_attempts:
                 get_agent_loop_telemetry_collector().record_model_retry(exhausted=False)
-                logger.warning(
-                    f"[TwoTierAgentLoop:ModelDefense] Invocation attempt {retries} failed: {e}. Retrying..."
-                )
-                if retries < self._config.max_retries:
-                    time.sleep(self._config.retry_delay_sec * retries)
-        get_agent_loop_telemetry_collector().record_model_retry(exhausted=True)
-        raise RuntimeError(f"Model defense exhausted all {self._config.max_retries} retries: {last_exception}") from last_exception
+                return True
+            return False
+
+        try:
+            return retry_sync(
+                _attempt,
+                max_retries=max(0, max_attempts - 1),
+                base_delay=self._config.retry_delay_sec,
+                max_delay=max(self._config.retry_delay_sec, self._config.retry_delay_sec * max_attempts),
+                jitter=False,
+                is_retryable=_is_retryable,
+                logger=logger,
+                operation_name="TwoTierAgentLoop:ModelDefense",
+            )
+        except Exception as e:
+            get_agent_loop_telemetry_collector().record_model_retry(exhausted=True)
+            raise RuntimeError(
+                f"Model defense exhausted all {self._config.max_retries} retries: {e}"
+            ) from e
 
     def run_turn(
         self,

@@ -11,8 +11,9 @@ from contextvars import ContextVar
 from typing import AsyncIterator, Awaitable, Callable, TypeVar
 
 from openviking.utils.exceptions import AllCredentialsFailedError
+from openviking_cli.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 T = TypeVar("T")
 

@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import logging
 import queue
 import re
 import threading
@@ -23,8 +22,9 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from openviking.core.hermes_experience_store import HermesExperienceStore
+from openviking_cli.utils.logger import get_logger
 
-logger = logging.getLogger("openviking.core.hermes_nudge_engine")
+logger = get_logger("openviking.core.hermes_nudge_engine")
 
 
 # ---------------------------------------------------------------------------

@@ -10,14 +10,16 @@ while exposing observability into whether defensive mechanisms are active or dor
 import asyncio
 import functools
 import inspect
-import logging
 import threading
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
-logger = logging.getLogger("openviking.defensive")
+from openviking.utils.model_retry import retry_async, retry_sync
+from openviking_cli.utils.logger import get_logger
+
+logger = get_logger("openviking.defensive")
 
 
 @dataclass
@@ -261,16 +263,18 @@ def defensive(
                 if key not in registry._records:
                     registry.register(domain, safeguard_name, fn)
                 registry.record_execution(key)
-                attempts = 0
-                while True:
-                    try:
-                        return await fn(*args, **kwargs)
-                    except exceptions as exc:
-                        attempts += 1
-                        if attempts <= retry_count:
-                            await asyncio.sleep(retry_backoff * (2 ** (attempts - 1)))
-                            continue
-                        return _resolve_fallback(exc)
+                try:
+                    return await retry_async(
+                        lambda: fn(*args, **kwargs),
+                        max_retries=retry_count,
+                        base_delay=retry_backoff,
+                        max_delay=max(retry_backoff, retry_backoff * (2 ** max(0, retry_count))),
+                        jitter=False,
+                        is_retryable=lambda exc: isinstance(exc, exceptions),
+                        operation_name=f"defensive:{domain}:{safeguard_name}",
+                    )
+                except exceptions as exc:
+                    return _resolve_fallback(exc)
 
             return async_wrapper
 
@@ -279,16 +283,18 @@ def defensive(
             if key not in registry._records:
                 registry.register(domain, safeguard_name, fn)
             registry.record_execution(key)
-            attempts = 0
-            while True:
-                try:
-                    return fn(*args, **kwargs)
-                except exceptions as exc:
-                    attempts += 1
-                    if attempts <= retry_count:
-                        time.sleep(retry_backoff * (2 ** (attempts - 1)))
-                        continue
-                    return _resolve_fallback(exc)
+            try:
+                return retry_sync(
+                    lambda: fn(*args, **kwargs),
+                    max_retries=retry_count,
+                    base_delay=retry_backoff,
+                    max_delay=max(retry_backoff, retry_backoff * (2 ** max(0, retry_count))),
+                    jitter=False,
+                    is_retryable=lambda exc: isinstance(exc, exceptions),
+                    operation_name=f"defensive:{domain}:{safeguard_name}",
+                )
+            except exceptions as exc:
+                return _resolve_fallback(exc)
 
         return sync_wrapper
 

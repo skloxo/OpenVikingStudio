@@ -16,8 +16,9 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
 
 from openviking.observability.context import get_observability_context
+from openviking_cli.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,7 +10,6 @@ Manages cold archived memory drafts and staging sessions, providing:
 from __future__ import annotations
 
 import json
-import logging
 import os
 import threading
 import time
@@ -18,7 +17,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
-logger = logging.getLogger(__name__)
+from openviking_cli.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class QuarantineItem(BaseModel):

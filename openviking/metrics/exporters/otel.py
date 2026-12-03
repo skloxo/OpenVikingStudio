@@ -17,12 +17,14 @@ Key design goals:
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Any, Iterable, Optional, Tuple
 
-import requests
+import httpx
 
 from openviking.metrics.core.base import MetricExporter
+from openviking.utils.network_guard import ensure_public_remote_target, extract_remote_host
 from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
@@ -32,10 +34,7 @@ try:
 except ImportError:
     grpc = None
 
-try:
-    from requests import RequestException
-except Exception:
-    RequestException = Exception
+RequestException = httpx.HTTPError
 
 try:
     from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
@@ -117,7 +116,7 @@ class OTelMetricExporter(MetricExporter):
         refresh_deadline_seconds: float = 1.0,
         protocol: str = "grpc",
         insecure: bool = False,
-        endpoint: str = "localhost:4317",
+        endpoint: Optional[str] = None,
         service_name: str = "openviking-server",
         export_interval_ms: int = 10000,
         export_timeout_seconds: Optional[float] = None,
@@ -145,7 +144,7 @@ class OTelMetricExporter(MetricExporter):
         self._refresh_deadline_seconds = float(refresh_deadline_seconds)
         self._protocol = protocol.lower()
         self._insecure = bool(insecure)
-        self._endpoint = endpoint
+        self._endpoint = (endpoint or os.environ.get("OPENVIKING_OTEL_ENDPOINT", "localhost:4317")).strip()
         self._service_name = service_name
         self._headers = {str(key): str(value) for key, value in (headers or {}).items()}
         self._export_interval_ms = max(1000, int(export_interval_ms))
@@ -156,7 +155,7 @@ class OTelMetricExporter(MetricExporter):
         )
         self._enabled = bool(enabled)
         self._export_task: Optional[asyncio.Task[Any]] = None
-        self._http_session: Optional[requests.Session] = None
+        self._http_session: Optional[httpx.Client] = None
         self._grpc_channel: Optional[Any] = None
         self._grpc_stub: Optional[Any] = None
         self._start_time_ns = time.time_ns()
@@ -188,7 +187,7 @@ class OTelMetricExporter(MetricExporter):
         try:
             if self._protocol == "http":
                 self._validate_http_endpoint(self._endpoint)
-                self._http_session = requests.Session()
+                self._http_session = httpx.Client(timeout=self._export_timeout_seconds)
             else:
                 if grpc is None or MetricsServiceStub is None:
                     raise ImportError("gRPC OTLP metrics dependencies are not available")
@@ -242,7 +241,7 @@ class OTelMetricExporter(MetricExporter):
 
     def _validate_http_endpoint(self, endpoint: str) -> None:
         """
-        Validate that an OTLP/HTTP endpoint includes a URL scheme and path.
+        Validate that an OTLP/HTTP endpoint includes a URL scheme and valid host.
 
         Args:
             endpoint: OTLP/HTTP metrics endpoint.
@@ -251,6 +250,10 @@ class OTelMetricExporter(MetricExporter):
             raise ValueError(
                 "OTLP/HTTP endpoint must include scheme, e.g. 'http://localhost:4318/v1/metrics'"
             )
+        if not extract_remote_host(endpoint):
+            raise ValueError("OTLP/HTTP endpoint must include a valid destination host")
+        if os.environ.get("OPENVIKING_OTEL_ENFORCE_PUBLIC_TARGET", "").lower() in ("1", "true", "yes"):
+            ensure_public_remote_target(endpoint)
 
     async def export(self) -> str:
         """
@@ -599,7 +602,7 @@ class OTelMetricExporter(MetricExporter):
             request_headers.update(self._headers)
         self._http_session.post(
             self._endpoint,
-            data=payload,
+            content=payload,
             headers=request_headers,
             timeout=self._export_timeout_seconds,
         ).raise_for_status()
