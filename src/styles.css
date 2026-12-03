@@ -283,11 +283,11 @@
 .dark .hljs-name,
 .dark .hljs-quote,
 .dark .hljs-selector-tag,
-.dark .hljs-selector-pseudo { color: #7ee787; }
+.dark .hljs-selector-pseudo { color: #38bdf8; }
 .dark .hljs-subst { color: #c9d1d9; }
 .dark .hljs-section { color: #1f6feb; font-weight: bold; }
 .dark .hljs-bullet { color: #f2cc60; }
 .dark .hljs-emphasis { color: #c9d1d9; font-style: italic; }
 .dark .hljs-strong { color: #c9d1d9; font-weight: bold; }
-.dark .hljs-addition { color: #aff5b4; background-color: #033a16; }
+.dark .hljs-addition { color: #67e8f9; background-color: #083344; }
 .dark .hljs-deletion { color: #ffdcd7; background-color: #67060c; }

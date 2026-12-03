@@ -168,14 +168,14 @@ export function SystemResourceChart({
               dataKey="time"
               stroke="currentColor"
               opacity={0.5}
-              tick={{ fontSize: 11, fontFamily: 'monospace' }}
+              tick={{ fontSize: 12, fontFamily: 'monospace' }}
               tickLine={false}
             />
 
             <YAxis
               stroke="currentColor"
               opacity={0.5}
-              tick={{ fontSize: 11, fontFamily: 'monospace' }}
+              tick={{ fontSize: 12, fontFamily: 'monospace' }}
               tickLine={false}
               domain={[0, 100]}
               unit="%"

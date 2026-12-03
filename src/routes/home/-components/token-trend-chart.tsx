@@ -120,14 +120,14 @@ export function TokenTrendChart({
               axisLine={false}
               className="text-muted-foreground"
               dataKey="date"
-              tick={{ fill: 'currentColor', fontSize: 11 }}
+              tick={{ fill: 'currentColor', fontSize: 12 }}
               tickFormatter={formatShortDate}
               tickLine={false}
             />
             <YAxis
               axisLine={false}
               className="text-muted-foreground"
-              tick={{ fill: 'currentColor', fontSize: 11 }}
+              tick={{ fill: 'currentColor', fontSize: 12 }}
               tickFormatter={(value) => Number(value).toLocaleString()}
               tickLine={false}
               width={56}
