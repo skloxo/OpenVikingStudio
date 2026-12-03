@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { buildUserAgent, resolveOpenVikingCredentials } from "./shared/credentials.mjs";
 import { resolveEffectivePeerId } from "./shared/workspace-peer.mjs";
 
-export const PLUGIN_VERSION = "0.2.1";
+const _pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+export const PLUGIN_VERSION = _pkg.version || "2.0.43";
 
 /**
  * Namespace for the bridged OpenViking MCP tools. DSH publishes every MCP tool

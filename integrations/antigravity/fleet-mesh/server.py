@@ -40,8 +40,8 @@ if sys.platform == "win32":
 
 _PLUGIN_DIR = Path(__file__).resolve().parent
 _CONFIG_FILE = _PLUGIN_DIR / "config.json"
-DEFAULT_PUBLIC_API = "https://vk.tide.red"
-DEFAULT_LOCAL_API = "http://127.0.0.1:1933"
+DEFAULT_PUBLIC_API = os.environ.get("OPENVIKING_PUBLIC_API", "https://vk.tide.red")
+DEFAULT_LOCAL_API = os.environ.get("OPENVIKING_LOCAL_API", "http://127.0.0.1:1933")
 
 
 def _load_local_config() -> Dict[str, Any]:

@@ -3,7 +3,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "C:/Users/Skl/AppData/Local/Programs/Python/Python312/python.exe -X utf8 -E -s -S C:/Users/Skl/.gemini/config/plugins/openviking-memory/hooks/ov_pre_invocation.py",
+        "command": "python -X utf8 -E -s -S hooks/ov_pre_invocation.py",
         "timeout": 4
       }
     ]
@@ -12,7 +12,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "C:/Users/Skl/AppData/Local/Programs/Python/Python312/python.exe -X utf8 -E -s -S C:/Users/Skl/.gemini/config/plugins/openviking-memory/hooks/ov_session_archiver.py",
+        "command": "python -X utf8 -E -s -S hooks/ov_session_archiver.py",
         "timeout": 3
       }
     ]
@@ -24,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "C:/Users/Skl/AppData/Local/Programs/Python/Python312/python.exe -X utf8 -E -s -S C:/Users/Skl/.gemini/config/plugins/openviking-memory/hooks/ov_sandbox_guard.py",
+            "command": "python -X utf8 -E -s -S hooks/ov_sandbox_guard.py",
             "timeout": 3
           }
         ]

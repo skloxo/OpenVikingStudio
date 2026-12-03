@@ -214,9 +214,15 @@ def openviking_rename(
 
 @mcp.tool()
 def openviking_webdav_info() -> str:
-    """获取 WebDAV 协议挂载端点与配额信息。"""
+    """获取 WebDAV 协议挂载端点与真实服务端状态信息。"""
+    status_raw = _api_request("GET", "/api/v1/system/status")
+    try:
+        status_obj = json.loads(status_raw)
+    except Exception:
+        status_obj = {"raw": status_raw}
     return json.dumps({
-        "status": "active",
+        "status": status_obj.get("status", "unknown") if isinstance(status_obj, dict) else "unknown",
+        "server_status": status_obj,
         "webdav_url": f"{API_BASE}/webdav/resources",
         "supported_methods": ["OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "DELETE", "MKCOL", "MOVE"],
         "mount_example": f"mount -t davfs {API_BASE}/webdav/resources /mnt/openviking",

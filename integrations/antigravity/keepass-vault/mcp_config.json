@@ -1,9 +1,9 @@
 {
   "mcpServers": {
     "core": {
-      "command": "C:/Python311/python.exe",
+      "command": "python",
       "args": [
-        "C:/Users/Skl/.gemini/config/plugins/keepass-vault/server.py"
+        "server.py"
       ],
       "env": {
         "PYTHONIOENCODING": "utf-8"
