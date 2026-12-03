@@ -118,8 +118,16 @@ class ModelProviderProbeDataSource(ProbeMetricDataSource):
 
         def _probe() -> tuple[str, bool]:
             config = self._config_provider()
-            provider = str(getattr(getattr(config, "vlm", None), "provider", "") or "unknown")
-            _ = config.vlm.get_vlm_instance()
+            vlm_cfg = getattr(config, "vlm", None)
+            provider = str(getattr(vlm_cfg, "provider", "") or "unknown")
+            if vlm_cfg is None:
+                return provider, False
+            vlm_instance = vlm_cfg.get_vlm_instance()
+            if vlm_instance is None:
+                return provider, False
+            is_avail = getattr(vlm_cfg, "is_available", None)
+            if callable(is_avail):
+                return provider, bool(is_avail())
             return provider, True
 
         return self.safe_tuple_probe("provider", _probe, default_name="unknown")

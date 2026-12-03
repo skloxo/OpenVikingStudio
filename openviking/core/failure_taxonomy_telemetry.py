@@ -17,9 +17,12 @@ Provides real-time, thread-safe telemetry and live interactive probe for:
 """
 
 from dataclasses import asdict, dataclass, field
+import json
 import threading
 import time
 from typing import Any, Dict, List, Optional
+
+from openviking.utils.token_estimation import estimate_text_tokens
 
 from openviking.core.failure_classifier import (
     ClassificationDecision,
@@ -217,6 +220,13 @@ class FailureTaxonomyTelemetry:
             }
             total_whitelisted = sum(type_counts.values())
 
+            items = list(getattr(self._whitelist, "_items", {}).values())
+            if total_whitelisted > 0 and items:
+                protected_count = sum(1 for it in items if getattr(it, "is_protected", True))
+                preservation_rate = round((protected_count / total_whitelisted) * 100.0, 2)
+            else:
+                preservation_rate = 100.0
+
             return FailureTaxonomySnapshot(
                 transient_count=self._transient_count,
                 deterministic_count=self._deterministic_count,
@@ -228,7 +238,7 @@ class FailureTaxonomyTelemetry:
                 anti_loop_interceptions=self._anti_loop_interceptions,
                 whitelist_items_count=total_whitelisted,
                 whitelist_by_type=type_counts,
-                whitelist_preservation_rate=100.0,
+                whitelist_preservation_rate=preservation_rate,
                 estimated_tokens_saved=self._estimated_tokens_saved,
                 recent_events=list(reversed(self._recent_events)),
                 timestamp=time.time(),
@@ -244,23 +254,14 @@ class FailureTaxonomyTelemetry:
     ) -> Dict[str, Any]:
         """
         Execute an interactive verification probe.
-        Simulates transient, deterministic, fatal, or whitelist actions safely in sandbox.
+        Simulates transient, deterministic, fatal, or whitelist actions safely in an isolated sandbox
+        without polluting production failure taxonomy counters.
         """
         with self._data_lock:
             if action == "simulate_transient":
                 err = error_msg or "HTTP 429 Too Many Requests (Rate limit exceeded)"
-                decision = self._classifier.evaluate(tool_name, {"query": "probe_transient"}, err)
-                self._transient_count += 1
-                self._transient_retries_used += 1
-                self._append_event({
-                    "type": "probe_transient",
-                    "category": decision.category.value,
-                    "tool_name": tool_name,
-                    "reason": decision.reason,
-                    "backoff_sec": decision.backoff_sec,
-                    "can_retry": decision.can_retry,
-                    "timestamp": time.time(),
-                })
+                sandbox_clf = FailureClassifier(max_transient_retries=self._classifier.max_transient_retries)
+                decision = sandbox_clf.evaluate(tool_name, {"query": "probe_transient"}, err)
                 return {
                     "action": action,
                     "category": decision.category.value,
@@ -268,22 +269,13 @@ class FailureTaxonomyTelemetry:
                     "backoff_sec": decision.backoff_sec,
                     "reason": decision.reason,
                     "reflection_prompt": decision.reflection_prompt,
+                    "production_isolated": True,
                 }
 
             elif action == "simulate_deterministic":
                 err = error_msg or "ValidationError: Missing required parameter 'tenant_id'"
-                # First call registers failure
-                decision = self._classifier.evaluate(tool_name, {"arg": "bad_param"}, err)
-                self._deterministic_count += 1
-                self._anti_loop_interceptions += 1
-                self._append_event({
-                    "type": "probe_deterministic",
-                    "category": decision.category.value,
-                    "tool_name": tool_name,
-                    "reason": decision.reason,
-                    "blocked": True,
-                    "timestamp": time.time(),
-                })
+                sandbox_clf = FailureClassifier(max_transient_retries=self._classifier.max_transient_retries)
+                decision = sandbox_clf.evaluate(tool_name, {"arg": "bad_param"}, err)
                 return {
                     "action": action,
                     "category": decision.category.value,
@@ -291,26 +283,20 @@ class FailureTaxonomyTelemetry:
                     "blocked_by_barrier": True,
                     "reason": decision.reason,
                     "reflection_prompt": decision.reflection_prompt,
+                    "production_isolated": True,
                 }
 
             elif action == "simulate_fatal":
                 err = error_msg or "SecurityException: Sandbox escape attempt detected outside workspace root"
-                decision = self._classifier.evaluate(tool_name, {"target": "/etc/passwd"}, err)
-                self._fatal_count += 1
-                self._append_event({
-                    "type": "probe_fatal",
-                    "category": decision.category.value,
-                    "tool_name": tool_name,
-                    "reason": decision.reason,
-                    "halt": True,
-                    "timestamp": time.time(),
-                })
+                sandbox_clf = FailureClassifier(max_transient_retries=self._classifier.max_transient_retries)
+                decision = sandbox_clf.evaluate(tool_name, {"target": "/etc/passwd"}, err)
                 return {
                     "action": action,
                     "category": decision.category.value,
                     "can_retry": False,
                     "halt_execution": True,
                     "reason": decision.reason,
+                    "production_isolated": True,
                 }
 
             elif action == "register_whitelist":
@@ -321,13 +307,15 @@ class FailureTaxonomyTelemetry:
                     w_type = WhitelistType.TASK_PLAN
 
                 probe_id = f"probe_{w_type.value}_{int(time.time() * 1000)}"
+                probe_content = {"probe": True, "ts": time.time(), "whitelist_type": w_type.value}
+                tokens_preserved = max(1, estimate_text_tokens(json.dumps(probe_content)))
                 payload = self._whitelist.register(
                     payload_id=probe_id,
                     whitelist_type=w_type,
-                    content={"probe": True, "ts": time.time()},
-                    metadata={"source": "interactive_probe", "token_weight": 520},
+                    content=probe_content,
+                    metadata={"source": "interactive_probe", "token_weight": tokens_preserved},
                 )
-                self._estimated_tokens_saved += 520
+                self._estimated_tokens_saved += tokens_preserved
                 self._append_event({
                     "type": "probe_whitelist",
                     "whitelist_type": w_type.value,
@@ -340,7 +328,7 @@ class FailureTaxonomyTelemetry:
                     "payload_id": payload.payload_id,
                     "whitelist_type": payload.whitelist_type.value,
                     "is_protected": payload.is_protected,
-                    "tokens_preserved": 520,
+                    "tokens_preserved": tokens_preserved,
                     "message": f"Successfully registered {w_type.value} into physical compression exemption whitelist.",
                 }
 

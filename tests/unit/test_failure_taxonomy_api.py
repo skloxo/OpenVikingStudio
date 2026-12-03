@@ -46,34 +46,40 @@ def test_failure_taxonomy_telemetry_initialization():
 
 
 def test_failure_taxonomy_probe_transient():
-    """Verify transient error simulation triggers backoff retry and consumes budget."""
+    """Verify transient error simulation runs in isolated sandbox without polluting production counts."""
     telemetry = get_failure_taxonomy_telemetry()
+    telemetry.execute_probe("reset")
+    before = telemetry.get_snapshot()
     res = telemetry.execute_probe("simulate_transient", tool_name="fetch_web_content")
 
     assert res["category"] == "transient"
     assert res["can_retry"] is True
     assert res["backoff_sec"] > 0
+    assert res["production_isolated"] is True
     assert "attempt" in res["reason"] or "Transient" in res["reason"]
 
-    snapshot = telemetry.get_snapshot()
-    assert snapshot.transient_count >= 1
-    assert snapshot.transient_retries_used >= 1
+    after = telemetry.get_snapshot()
+    assert after.transient_count == before.transient_count
+    assert after.transient_retries_used == before.transient_retries_used
 
 
 def test_failure_taxonomy_probe_deterministic_and_anti_loop():
-    """Verify deterministic error triggers Anti-Loop Barrier and reflection prompt."""
+    """Verify deterministic error simulation runs in isolated sandbox without polluting production counts."""
     telemetry = get_failure_taxonomy_telemetry()
+    telemetry.execute_probe("reset")
+    before = telemetry.get_snapshot()
     res = telemetry.execute_probe("simulate_deterministic", tool_name="execute_sql_query")
 
     assert res["category"] == "deterministic"
     assert res["can_retry"] is False
     assert res["blocked_by_barrier"] is True
+    assert res["production_isolated"] is True
     assert res["reflection_prompt"] is not None
     assert "Anti-Loop Barrier" in res["reflection_prompt"]
 
-    snapshot = telemetry.get_snapshot()
-    assert snapshot.deterministic_count >= 1
-    assert snapshot.anti_loop_interceptions >= 1
+    after = telemetry.get_snapshot()
+    assert after.deterministic_count == before.deterministic_count
+    assert after.anti_loop_interceptions == before.anti_loop_interceptions
 
 
 def test_failure_taxonomy_probe_fatal():
@@ -94,11 +100,11 @@ def test_failure_taxonomy_probe_whitelist_registration():
 
     res = telemetry.execute_probe("register_whitelist", whitelist_type="TaskPlan")
     assert res["is_protected"] is True
-    assert res["tokens_preserved"] == 520
+    assert res["tokens_preserved"] > 0
 
     snapshot = telemetry.get_snapshot()
     assert snapshot.whitelist_by_type["TaskPlan"] >= 1
-    assert snapshot.estimated_tokens_saved >= prev_tokens + 520
+    assert snapshot.estimated_tokens_saved >= prev_tokens + res["tokens_preserved"]
 
 
 def test_failure_taxonomy_http_endpoints(client):

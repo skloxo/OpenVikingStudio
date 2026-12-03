@@ -55,27 +55,102 @@ class ClusterEntry:
 # ---------------------------------------------------------------------------
 
 class ClusterCatalog:
-    """根因机制聚类目录，全服务单例，内存持久。
-
-    主要功能:
-      - ingest(mechanism, manifest_id)  → 归入对应聚类（或新建）
-      - find_patch_conflict(mechanism)  → 若已有补丁覆盖，返回告警
-      - get_top_clusters(n)             → 返回发生频率最高的 n 个聚类
-    """
+    """根因机制聚类目录，全服务单例，SQLite WAL 持久。"""
 
     _instance: Optional["ClusterCatalog"] = None
 
-    def __new__(cls) -> "ClusterCatalog":
+    def __new__(cls, db_path: Optional[str] = None) -> "ClusterCatalog":
         if cls._instance is None:
+            from pathlib import Path
+            from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
             cls._instance = super().__new__(cls)
             cls._instance._clusters: Dict[str, ClusterEntry] = {}
-            # MechanismKind → cluster_id 映射（简单按机制类型聚合）
             cls._instance._mech_index: Dict[MechanismKind, str] = {}
+            cls._instance._db_path = (
+                Path(db_path).expanduser()
+                if db_path is not None
+                else resolve_openviking_data_dir("ahe/cluster_catalog.db")
+            )
+            cls._instance._init_db()
+            cls._instance._load_from_db()
         return cls._instance
 
     @classmethod
-    def get_instance(cls) -> "ClusterCatalog":
-        return cls()
+    def get_instance(cls, db_path: Optional[str] = None) -> "ClusterCatalog":
+        return cls(db_path=db_path)
+
+    @classmethod
+    def reset_instance(cls) -> None:
+        cls._instance = None
+
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ahe_clusters (
+                    cluster_id TEXT PRIMARY KEY,
+                    mechanism TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    manifest_ids_json TEXT NOT NULL,
+                    occurrence_count INTEGER NOT NULL,
+                    first_seen_at REAL NOT NULL,
+                    last_seen_at REAL NOT NULL,
+                    patched INTEGER NOT NULL DEFAULT 0,
+                    patch_commit TEXT
+                )
+                """
+            )
+
+    def _load_from_db(self) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            rows = conn.execute("SELECT * FROM ahe_clusters").fetchall()
+            for r in rows:
+                mech = MechanismKind(r["mechanism"])
+                entry = ClusterEntry(
+                    cluster_id=r["cluster_id"],
+                    mechanism=mech,
+                    description=r["description"],
+                    manifest_ids=json.loads(r["manifest_ids_json"]),
+                    occurrence_count=int(r["occurrence_count"]),
+                    first_seen_at=float(r["first_seen_at"]),
+                    last_seen_at=float(r["last_seen_at"]),
+                    patched=bool(r["patched"]),
+                    patch_commit=r["patch_commit"],
+                )
+                self._clusters[entry.cluster_id] = entry
+                self._mech_index[mech] = entry.cluster_id
+
+    def _save_entry(self, entry: ClusterEntry) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO ahe_clusters (
+                    cluster_id, mechanism, description, manifest_ids_json,
+                    occurrence_count, first_seen_at, last_seen_at, patched, patch_commit
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    entry.cluster_id,
+                    entry.mechanism.value,
+                    entry.description,
+                    json.dumps(entry.manifest_ids, ensure_ascii=False),
+                    entry.occurrence_count,
+                    entry.first_seen_at,
+                    entry.last_seen_at,
+                    1 if entry.patched else 0,
+                    entry.patch_commit,
+                ),
+            )
 
     def ingest(
         self,
@@ -97,6 +172,7 @@ class ClusterCatalog:
             self._clusters[entry.cluster_id] = entry
             self._mech_index[mechanism] = entry.cluster_id
 
+        self._save_entry(entry)
         return entry
 
     def find_patch_conflict(self, mechanism: MechanismKind) -> Optional[ClusterEntry]:
@@ -112,6 +188,7 @@ class ClusterCatalog:
         if cls_id is None:
             return False
         self._clusters[cls_id].mark_patched(commit)
+        self._save_entry(self._clusters[cls_id])
         return True
 
     def get_all(self) -> List[ClusterEntry]:

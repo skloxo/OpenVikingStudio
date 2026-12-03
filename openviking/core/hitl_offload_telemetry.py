@@ -72,20 +72,28 @@ class HITLOffloadTelemetry:
     _instance: Optional["HITLOffloadTelemetry"] = None
     _lock = threading.Lock()
 
-    def __new__(cls) -> "HITLOffloadTelemetry":
+    def __new__(cls, db_path: Optional[str] = None) -> "HITLOffloadTelemetry":
         with cls._lock:
             if cls._instance is None:
                 cls._instance = super().__new__(cls)
                 cls._instance._initialized = False
             return cls._instance
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: Optional[str] = None) -> None:
         if getattr(self, "_initialized", False):
             return
 
+        from pathlib import Path
+        from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
         self._initialized = True
         self._rw_lock = threading.Lock()
-        
+        self._db_path = (
+            Path(db_path).expanduser()
+            if db_path is not None
+            else resolve_openviking_data_dir("hitl/offload_telemetry.db")
+        )
+
         # Read Offload Metrics
         self._file_refs: Dict[str, FileRefRecord] = {}
         self._total_files_offloaded: int = 0
@@ -102,6 +110,71 @@ class HITLOffloadTelemetry:
         self._timed_out_count: int = 0
         self._resume_latencies: List[float] = []
 
+        self._init_db()
+        self._load_from_db()
+
+    @classmethod
+    def reset_instance(cls) -> None:
+        with cls._lock:
+            cls._instance = None
+
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS hitl_offload_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    payload_json TEXT NOT NULL
+                )
+                """
+            )
+
+    def _load_from_db(self) -> None:
+        import json
+        from dataclasses import asdict
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            row = conn.execute("SELECT payload_json FROM hitl_offload_state WHERE id = 1").fetchone()
+        if not row:
+            return
+        data = json.loads(row["payload_json"])
+        self._total_files_offloaded = int(data.get("total_files_offloaded", 0))
+        self._total_raw_tokens = int(data.get("total_raw_tokens", 0))
+        self._total_offloaded_tokens = int(data.get("total_offloaded_tokens", 0))
+        self._timed_out_count = int(data.get("timed_out_count", 0))
+        self._resume_latencies = list(data.get("resume_latencies", []))[-200:]
+        for ref_id, r in data.get("file_refs", {}).items():
+            self._file_refs[ref_id] = FileRefRecord(**r)
+        for aid, a in data.get("pending_actions", {}).items():
+            self._pending_actions[aid] = HITLActionItem(**a)
+        for a in data.get("resolved_actions", [])[-500:]:
+            self._resolved_actions.append(HITLActionItem(**a))
+
+    def _save_to_db(self) -> None:
+        import json
+        from dataclasses import asdict
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        payload = {
+            "total_files_offloaded": self._total_files_offloaded,
+            "total_raw_tokens": self._total_raw_tokens,
+            "total_offloaded_tokens": self._total_offloaded_tokens,
+            "timed_out_count": self._timed_out_count,
+            "resume_latencies": self._resume_latencies[-200:],
+            "file_refs": {k: asdict(v) for k, v in list(self._file_refs.items())[-500:]},
+            "pending_actions": {k: asdict(v) for k, v in self._pending_actions.items()},
+            "resolved_actions": [asdict(v) for v in self._resolved_actions[-500:]],
+        }
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO hitl_offload_state (id, payload_json) VALUES (1, ?)",
+                (json.dumps(payload, ensure_ascii=False),),
+            )
+
     def set_hitl_gate(self, gate: HITLGate) -> None:
         """Link active HITLGate instance."""
         with self._rw_lock:
@@ -115,9 +188,14 @@ class HITLOffloadTelemetry:
         content_hash: str,
     ) -> FileRefRecord:
         """Record a newly offloaded file from ReadOffloadManager."""
+        from openviking.utils.token_estimation import estimate_text_tokens
+
         with self._rw_lock:
-            raw_tokens = max(100, total_bytes // 4)
-            offloaded_tokens = 350
+            raw_tokens = max(1, (total_bytes + 3) // 4)
+            offloaded_tokens = max(
+                1,
+                estimate_text_tokens(f"{target_path} lines={total_lines} hash={content_hash[:8]}"),
+            )
             saved = max(0, raw_tokens - offloaded_tokens)
 
             ref_id = f"ref_{content_hash[:8]}"
@@ -136,6 +214,7 @@ class HITLOffloadTelemetry:
             self._total_files_offloaded += 1
             self._total_raw_tokens += raw_tokens
             self._total_offloaded_tokens += offloaded_tokens
+            self._save_to_db()
             return record
 
     def record_dangerous_intercept(
@@ -161,6 +240,7 @@ class HITLOffloadTelemetry:
                 is_live_suspended=False,
             )
             self._pending_actions[action_id] = item
+            self._save_to_db()
             return item
 
     async def suspend_and_wait_approval(
@@ -198,6 +278,7 @@ class HITLOffloadTelemetry:
         with self._rw_lock:
             self._pending_actions[action_id] = item
             self._live_suspended[action_id] = (future, loop, item)
+            self._save_to_db()
 
         logger.warning(
             f"[HITLOffloadTelemetry] Coroutine SUSPENDED_WAITING_HITL (action_id={action_id}, "
@@ -218,6 +299,7 @@ class HITLOffloadTelemetry:
                     timed_out_item.resolved_by = "timeout_watchdog"
                     timed_out_item.comment = f"审批等待超过 {timeout} 秒未获批准，系统已自动安全熔断！"
                     self._resolved_actions.insert(0, timed_out_item)
+                self._save_to_db()
             logger.error(
                 f"[HITLOffloadTelemetry] Approval timed out after {timeout}s for {action_id} ({tool_name}). Safety abort triggered."
             )
@@ -282,6 +364,7 @@ class HITLOffloadTelemetry:
             self._resolved_actions.insert(0, item)
             if len(self._resolved_actions) > 50:
                 self._resolved_actions = self._resolved_actions[:50]
+            self._save_to_db()
 
             return item
 

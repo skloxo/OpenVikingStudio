@@ -67,12 +67,22 @@ class HermesNudgeEngine:
     _instance: Optional["HermesNudgeEngine"] = None
     _lock = threading.Lock()
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        from pathlib import Path
+        from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
         self._store = HermesExperienceStore.get_instance()
         self._queue: queue.Queue[str] = queue.Queue()
         self._reviews: List[NudgeReviewRecord] = []
         self._attributions: List[StructuredAttribution] = []
         self._reviews_lock = threading.Lock()
+        self._db_path = (
+            Path(db_path).expanduser()
+            if db_path is not None
+            else resolve_openviking_data_dir("hermes/nudge_engine.db")
+        )
+        self._init_db()
+        self._load_from_db()
         self._running = True
         self._worker_thread = threading.Thread(
             target=self._worker_loop,
@@ -82,11 +92,62 @@ class HermesNudgeEngine:
         self._worker_thread.start()
 
     @classmethod
-    def get_instance(cls) -> "HermesNudgeEngine":
+    def get_instance(cls, db_path: Optional[str] = None) -> "HermesNudgeEngine":
         with cls._lock:
             if cls._instance is None:
-                cls._instance = cls()
+                cls._instance = cls(db_path=db_path)
             return cls._instance
+
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS hermes_nudge_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    payload_json TEXT NOT NULL
+                )
+                """
+            )
+
+    def _load_from_db(self) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            row = conn.execute("SELECT payload_json FROM hermes_nudge_state WHERE id = 1").fetchone()
+        if not row:
+            return
+        data = json.loads(row["payload_json"])
+        for a in data.get("attributions", [])[:100]:
+            self._attributions.append(StructuredAttribution(**a))
+        for r in data.get("reviews", [])[:200]:
+            attr_raw = r.pop("attribution", None)
+            attr_obj = StructuredAttribution(**attr_raw) if isinstance(attr_raw, dict) else None
+            self._reviews.append(NudgeReviewRecord(**r, attribution=attr_obj))
+
+    def _save_to_db(self) -> None:
+        import json
+        from dataclasses import asdict
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        payload = {
+            "attributions": [
+                a.model_dump() if hasattr(a, "model_dump") else asdict(a)
+                for a in self._attributions[:100]
+            ],
+            "reviews": [
+                r.model_dump() if hasattr(r, "model_dump") else asdict(r)
+                for r in self._reviews[:200]
+            ],
+        }
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO hermes_nudge_state (id, payload_json) VALUES (1, ?)",
+                (json.dumps(payload, ensure_ascii=False),),
+            )
 
     @classmethod
     def reset_instance(cls) -> None:
@@ -197,6 +258,7 @@ class HermesNudgeEngine:
             self._attributions.insert(0, attribution)
             if len(self._attributions) > 100:
                 self._attributions.pop()
+            self._save_to_db()
 
         # Bridge to UniversalAuditLedger
         try:
@@ -269,6 +331,7 @@ class HermesNudgeEngine:
                 self._reviews.insert(0, rec)
                 if len(self._reviews) > 200:
                     self._reviews.pop()
+                self._save_to_db()
 
             self._queue.task_done()
 

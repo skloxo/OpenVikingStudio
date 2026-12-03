@@ -79,14 +79,16 @@ class ModelUsageDataSource(DomainStatsMetricDataSource):
             "rerank": {"available": False, "usage_by_model": {}},
         }
 
+        probe_errors: list[str] = []
+
         try:
             vlm = config.vlm.get_vlm_instance()
             result["vlm"] = {
                 "available": True,
                 "usage_by_model": _extract_usage_by_model(vlm.get_token_usage(), self),
             }
-        except Exception:
-            pass
+        except Exception as exc:
+            probe_errors.append(f"vlm: {type(exc).__name__}: {exc}")
 
         try:
             embedder = config.embedding.get_embedder()
@@ -94,8 +96,8 @@ class ModelUsageDataSource(DomainStatsMetricDataSource):
                 "available": True,
                 "usage_by_model": _extract_usage_by_model(embedder.get_token_usage(), self),
             }
-        except Exception:
-            pass
+        except Exception as exc:
+            probe_errors.append(f"embedding: {type(exc).__name__}: {exc}")
 
         try:
             rerank_cfg = getattr(config, "rerank", None)
@@ -109,9 +111,16 @@ class ModelUsageDataSource(DomainStatsMetricDataSource):
                         self,
                     ),
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            probe_errors.append(f"rerank: {type(exc).__name__}: {exc}")
 
+        if probe_errors:
+            return ReadEnvelope(
+                ok=True,
+                value=result,
+                error_type="partial_probe_failure",
+                error_message="; ".join(probe_errors),
+            )
         return ReadEnvelope(ok=True, value=result)
 
 

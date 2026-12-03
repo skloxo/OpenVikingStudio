@@ -54,18 +54,91 @@ class DefensiveRegistry:
     _instance: Optional["DefensiveRegistry"] = None
     _lock = threading.Lock()
 
-    def __init__(self) -> None:
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        from pathlib import Path
+        from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
         self._records: Dict[str, DefensiveRecord] = {}
         self._recent_triggers: deque[DefensiveTriggerEvent] = deque(maxlen=100)
         self._state_lock = threading.Lock()
+        self._db_path = (
+            Path(db_path).expanduser()
+            if db_path is not None
+            else resolve_openviking_data_dir("core/defensive_registry.db")
+        )
+        self._init_db()
+        self._load_from_db()
 
     @classmethod
-    def get_instance(cls) -> "DefensiveRegistry":
+    def get_instance(cls, db_path: Optional[str] = None) -> "DefensiveRegistry":
         if cls._instance is None:
             with cls._lock:
                 if cls._instance is None:
-                    cls._instance = cls()
+                    cls._instance = cls(db_path=db_path)
         return cls._instance
+
+    @classmethod
+    def reset_instance(cls) -> None:
+        with cls._lock:
+            cls._instance = None
+
+    def _init_db(self) -> None:
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS defensive_records (
+                    key TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS defensive_triggers (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payload_json TEXT NOT NULL
+                )
+                """
+            )
+
+    def _load_from_db(self) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            for row in conn.execute("SELECT key, payload_json FROM defensive_records").fetchall():
+                self._records[row["key"]] = DefensiveRecord(**json.loads(row["payload_json"]))
+            trig_rows = conn.execute(
+                "SELECT payload_json FROM defensive_triggers ORDER BY seq DESC LIMIT 100"
+            ).fetchall()
+            for row in reversed(trig_rows):
+                self._recent_triggers.append(DefensiveTriggerEvent(**json.loads(row["payload_json"])))
+
+    def _save_record(self, key: str, rec: DefensiveRecord) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO defensive_records (key, payload_json) VALUES (?, ?)",
+                (key, json.dumps(rec.to_dict(), ensure_ascii=False)),
+            )
+
+    def _append_trigger_db(self, ev: DefensiveTriggerEvent) -> None:
+        import json
+        from openviking.storage.sqlite_base import SQLiteManager
+
+        with SQLiteManager.open(self._db_path) as conn:
+            conn.execute(
+                "INSERT INTO defensive_triggers (payload_json) VALUES (?)",
+                (json.dumps(ev.to_dict(), ensure_ascii=False),),
+            )
+            conn.execute(
+                "DELETE FROM defensive_triggers WHERE seq NOT IN (SELECT seq FROM defensive_triggers ORDER BY seq DESC LIMIT 100)"
+            )
 
     def register(
         self,
@@ -100,16 +173,17 @@ class DefensiveRegistry:
                 rec.fallbacks += 1
                 rec.last_trigger_ts = ts
                 rec.last_error = err_msg
+                self._save_record(key, rec)
             domain, name = key.split(":", 1) if ":" in key else ("general", key)
-            self._recent_triggers.append(
-                DefensiveTriggerEvent(
-                    domain=domain,
-                    name=name,
-                    exception_type=type(exc).__name__,
-                    error_message=err_msg[:250],
-                    timestamp=ts,
-                )
+            ev = DefensiveTriggerEvent(
+                domain=domain,
+                name=name,
+                exception_type=type(exc).__name__,
+                error_message=err_msg[:250],
+                timestamp=ts,
             )
+            self._recent_triggers.append(ev)
+            self._append_trigger_db(ev)
 
     def get_telemetry(self) -> Dict[str, Any]:
         with self._state_lock:
