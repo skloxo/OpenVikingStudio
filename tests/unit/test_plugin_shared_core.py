@@ -16,6 +16,7 @@ from pathlib import Path
 from openviking_plugin_common import (
     FORBIDDEN_TAGS,
     atomic_write_json,
+    is_hook_enabled_in_cloud,
     load_plugin_config,
     prune_pending_harvest,
 )
@@ -103,3 +104,65 @@ setTimeout(() => {{ srv.close(); process.exit(0); }}, 400);
         assert data["test-bridge"]["port"] > 0
     finally:
         sock.close()
+
+
+def test_sandbox_guard_blocks_dangerous_cmd_even_with_test_substring(tmp_path: Path) -> None:
+    guard_script = Path("packages/plugins/openviking-memory/hooks/ov_sandbox_guard.py").resolve()
+    payload = json.dumps({
+        "toolCall": {
+            "name": "run_command",
+            "args": {"CommandLine": "drop database prod_test; echo test"},
+        }
+    })
+    proc = subprocess.run(
+        [sys.executable, str(guard_script)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    decision = json.loads(proc.stdout.strip())
+    assert decision["decision"] == "deny"
+
+
+def test_is_hook_enabled_in_cloud_fetches_and_caches(tmp_path: Path, monkeypatch) -> None:
+    plugin_dir = tmp_path / "ov-mem"
+    plugin_dir.mkdir(parents=True)
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "hooks": [{"id": "ov_sandbox_guard", "enabled": False}]
+            }).encode("utf-8")
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=1.2: _FakeResp())
+    enabled = is_hook_enabled_in_cloud("http://127.0.0.1:1933", "k", plugin_dir, "ov_sandbox_guard")
+    assert enabled is False
+    cache_file = plugin_dir / ".caps_cache.json"
+    assert cache_file.exists()
+    cached = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert cached["hooks_state"]["ov_sandbox_guard"] is False
+
+
+def test_file_lock_concurrent_atomic_writes(tmp_path: Path) -> None:
+    import concurrent.futures
+
+    target = tmp_path / "concurrent.json"
+
+    def _worker(idx: int) -> None:
+        atomic_write_json(target, {"worker": idx, "ok": True})
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(_worker, range(24)))
+
+    final = json.loads(target.read_text(encoding="utf-8"))
+    assert final["ok"] is True
+    assert 0 <= final["worker"] < 24
+

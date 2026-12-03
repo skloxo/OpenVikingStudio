@@ -76,51 +76,26 @@ window.__ModuleLoader__.load({
       const handlePreset = (url) => setFormConfig(prev => ({ ...prev, endpointUrl: url }));
 
       const handleTest = async () => {
-        const endpoint = (formConfig.endpointUrl || '').trim();
-        if (!endpoint) {
-          setTestStatus({ ok: false, msg: '请先填写通信端点 (Endpoint URL)' });
-          return;
-        }
+        const kdbxPath = (formConfig.endpointUrl || '').trim();
         setTesting(true);
         setTestStatus(null);
-        const base = endpoint.replace(/\/mcp\/?$/i, '').replace(/\/+$/, '');
         const start = Date.now();
-        const headers = { 'Content-Type': 'application/json' };
-        if (formConfig.userKey) headers['Authorization'] = `Bearer ${formConfig.userKey.trim()}`;
-        if (formConfig.agentId) headers['X-Agent-ID'] = formConfig.agentId.trim();
-
         try {
-          const res = await fetch(`${base}/health`, { headers, signal: AbortSignal.timeout(4000) });
+          const res = await fetch('http://127.0.0.1:19341/kpv-probe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kdbxPath, masterPassword: formConfig.userKey || '' }),
+            signal: AbortSignal.timeout(4000)
+          });
           const latency = Date.now() - start;
-          if (res.ok) {
-            const hData = await res.json();
-            const sVer = hData.version || '1.7';
-            setServerVersion(sVer);
-            let toolCount = totalToolsCount || 35;
-            let roleMsg = '服务连接正常';
-            try {
-              const capRes = await fetch(`${base}/api/v1/system/client-capabilities?plugin_id=${PLUGIN_ID}&probe=full`, {
-                headers, signal: AbortSignal.timeout(4000)
-              });
-              if (capRes.ok) {
-                const capData = await capRes.json();
-                if (Array.isArray(capData.tools) && capData.tools.length > 0) {
-                  toolCount = capData.tools.length;
-                  setLiveToolsCount(toolCount);
-                }
-                roleMsg = capData.role ? `角色: ${capData.role}` : '凭据有效';
-              } else if (capRes.status === 401) {
-                setTestStatus({ ok: false, msg: '网络通畅但凭据被拒绝 (HTTP 401): 填写的 UserKey 无效' });
-                setTesting(false);
-                return;
-              }
-            } catch (_) {}
-            setTestStatus({ ok: true, msg: `连接成功 (v${sVer}) · 延迟 ${latency}ms · ${roleMsg} · 就绪 ${toolCount} 项工具` });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            setTestStatus({ ok: true, msg: `KeePass 解锁成功 · 延迟 ${latency}ms · 已就绪 ${data.entriesCount ?? totalToolsCount} 条目/工具` });
           } else {
-            setTestStatus({ ok: false, msg: `服务端响应异常: HTTP ${res.status} ${res.statusText}` });
+            setTestStatus({ ok: false, msg: data.error || `KeePass 探测失败: HTTP ${res.status}` });
           }
         } catch (err) {
-          setTestStatus({ ok: false, msg: `连接不可达: ${err.message || '网络超时或端点不可达'}` });
+          setTestStatus({ ok: false, msg: `KeePass 本地探针不可达 (127.0.0.1:19341): ${err.message || '超时'}` });
         } finally {
           setTesting(false);
         }
@@ -143,10 +118,10 @@ window.__ModuleLoader__.load({
           try { props.onChange({ ...props.config, ...formConfig }); } catch (_) {}
         }
         try {
-          await fetch('http://127.0.0.1:19339/ov-dsh-config', {
+          await fetch('http://127.0.0.1:19341/kpv-save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: formConfig }),
+            body: JSON.stringify({ kdbxPath: formConfig.endpointUrl, masterPassword: formConfig.userKey }),
             signal: AbortSignal.timeout(2000)
           });
         } catch (_) {}
@@ -216,20 +191,20 @@ window.__ModuleLoader__.load({
         tab === 'config' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
           h('div', null,
             h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '4px' } },
-              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'OpenViking 服务端通信端点 (Endpoint URL)'),
+              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'KeePass 凭据库路径 (.kdbx)'),
               h('div', { style: { display: 'flex', gap: '6px' } },
                 h('button', {
                   type: 'button',
-                  onClick: () => handlePreset('http://127.0.0.1:1933'),
+                  onClick: () => handlePreset('~/.openviking/vault.kdbx'),
                   style: { background: 'none', border: '1px solid #0891b2', color: '#0891b2', borderRadius: '4px', fontSize: '12px', padding: '1px 6px', cursor: 'pointer' }
-                }, '本地直连 (http://127.0.0.1:1933)')
+                }, '默认库 (~/.openviking/vault.kdbx)')
               )
             ),
             h('input', {
               type: 'text',
               value: formConfig.endpointUrl,
               onChange: (e) => handleChange('endpointUrl', e.target.value),
-              placeholder: '请输入通信端点 (例如 http://127.0.0.1:1933 或 https://vk.example.com)',
+              placeholder: '请输入 .kdbx 文件路径 (例如 ~/.openviking/vault.kdbx)',
               style: {
                 width: '100%', padding: '6px 10px', borderRadius: '6px',
                 border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -239,13 +214,13 @@ window.__ModuleLoader__.load({
             })
           ),
           h('div', null,
-            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, '专属 UserKey 授权凭据'),
+            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'KeePass 主密码 (Master Password)'),
             h('div', { style: { display: 'flex', gap: '6px' } },
               h('input', {
                 type: showKey ? 'text' : 'password',
                 value: formConfig.userKey,
                 onChange: (e) => handleChange('userKey', e.target.value),
-                placeholder: '请输入专属 UserKey (格式: account.user.signature，留空自动继承环境凭据)',
+                placeholder: '请输入 KeePass 数据库主密码 (留空则读取环境变量 KEEPASS_MASTER_PASSWORD)',
                 style: {
                   flex: 1, padding: '6px 10px', borderRadius: '6px',
                   border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -415,10 +390,10 @@ window.__ModuleLoader__.load({
       try {
         const saved = loadSavedConfig();
         if (saved && (saved.endpointUrl || saved.userKey)) {
-          fetch('http://127.0.0.1:19339/ov-dsh-config', {
+          fetch('http://127.0.0.1:19341/kpv-save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: saved })
+            body: JSON.stringify({ kdbxPath: saved.endpointUrl, masterPassword: saved.userKey })
           }).catch(() => {});
         }
       } catch (_) {}

@@ -15,7 +15,10 @@ import urllib.request
 from pathlib import Path
 
 
-from openviking_plugin_common import load_plugin_config as _load_plugin_config
+from openviking_plugin_common import (
+    is_hook_enabled_in_cloud,
+    load_plugin_config as _load_plugin_config,
+)
 
 
 def load_plugin_config():
@@ -23,17 +26,7 @@ def load_plugin_config():
 
 
 def is_guard_enabled(api: str, key: str, plugin_dir: Path) -> bool:
-    cache_file = plugin_dir / ".caps_cache.json"
-    now = time.time()
-    if cache_file.exists():
-        try:
-            with open(cache_file, "r", encoding="utf-8") as f:
-                cached = json.load(f)
-                if now - cached.get("timestamp", 0) < 60:
-                    return cached.get("hooks_state", {}).get("ov_sandbox_guard", True)
-        except Exception:
-            pass
-    return True
+    return is_hook_enabled_in_cloud(api, key, plugin_dir, "ov_sandbox_guard")
 
 
 DANGEROUS_PATTERNS = [
@@ -62,7 +55,7 @@ def main():
                     cmd = str(args.get("CommandLine", "")).lower()
 
                     for pat in DANGEROUS_PATTERNS:
-                        if pat in cmd and "test" not in cmd:
+                        if pat in cmd:
                             print(json.dumps({
                                 "decision": "deny",
                                 "reason": f"【OpenViking 沙箱守卫】拦截到破坏性高危操作: 检测到模式 [{pat}]，违反安全红线！"

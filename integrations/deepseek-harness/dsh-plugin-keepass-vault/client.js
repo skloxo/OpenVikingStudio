@@ -12,17 +12,17 @@ window.__ModuleLoader__.load({
     const { useState } = React;
 
     const PLUGIN_ID = 'dsh-plugin-keepass-vault';
-    const CLIENT_VERSION = '1.3.4';
+    const CLIENT_VERSION = '1.3.8';
     const PLUGIN_NAME = 'KeePass Vault (v1.3.4)';
     const SHORT_NAME = 'keepass-vault';
     const STORAGE_KEY = `dsh_plugin_${SHORT_NAME.replace(/-/g, '_')}_config`;
 
     // 动态插值数据源 (离线兜底 SSOT)
-    const TOOL_CATEGORIES = [{"cat": "本地高安全凭据保险库 (Credentials & Security)", "tools": ["keepass_status", "keepass_get", "keepass_add", "keepass_edit", "keepass_rm", "keepass_analyze", "keepass_export_attachment"]}, {"cat": "核心长程记忆与检索 (Memory & Context)", "tools": ["keepass_search", "keepass_list_tree"]}];
+    const TOOL_CATEGORIES = [{"cat": "本地高安全凭据保险库 (Credentials & Security)", "tools": ["keepass_status", "keepass_get", "keepass_add", "keepass_edit", "keepass_move", "keepass_rm", "keepass_analyze", "keepass_export_attachment"]}, {"cat": "核心长程记忆与检索 (Memory & Context)", "tools": ["keepass_search", "keepass_list_tree"]}];
     const SKILLS = [{"name": "keepass-vault", "desc": "1. **交代底牌律 (Hook Transparency)**："}];
     const HOOKS = [{"name": "vault-guard", "desc": "KeePass Vault 物理级生命周期守卫 (VaultGuard Hook v1.2.1)", "event": "PreToolUse"}];
-    const RULES = [{"name": "AGENTS.md", "desc": "🔐 KeePass 凭据保险箱法则契约 (Credential SSOT Contract)", "content": "# 🔐 KeePass 凭据保险箱法则契约 (Credential SSOT Contract)\n\n本契约是全集群智能体涉及账号、密码、密钥与凭据操作的最高物理法则。\n\n---\n\n## 一、 查库第一公理 (Lookup First Axiom)\n1. **免明文索取**：凡遇到 API Key、服务器 SSH 密码/私钥、数据库连接串或第三方凭据时，**绝对禁止向人类直接索要明文**；\n2. **第一反射**：开局必须优先调用 `keepass_search` 搜索本地 KeePass 保险库；\n3. **查无此人方可求证**：仅在 `keepass_search` 确认返回 `count: 0` 时，方可向人类汇报未找到该凭据并请求授权新建或输入。\n\n---\n\n## 二、 灾难恢复优先与写前快照契约 (Disaster Recovery First)\n1. **写前物理快照**：针对密码库的任何写操作（`keepass_add`, `keepass_edit`, `keepass_rm`），系统由底层与 Hook 自动在写入前创建时间戳安全快照 (`Key.kdbx.YYYYMMDD_HHMMSS.bak`)；\n2. **滚动保留 10 份**：物理保证数据库零损坏、秒级可还原；\n3. **破坏性操作警惕**：`keepass_rm` 属于高危破坏性操作，执行前必须确认条目无其他依赖。\n\n---\n\n## 三、 免明文透传与高熵写盘契约 (Zero-Plaintext Defense)\n1. **最小特权读取**：读取条目时，若仅需确认存在性，默认仅查看非敏感元数据 (`title`, `username`, `url`)；\n2. **输出脱水脱敏**：对话与日志中输出凭据时，必须进行掩码脱敏（如 `sk-ant-***` 或 `[PROTECTED_PASSWORD]`），严禁在对话气泡中大段贴出明文密码；\n3. **高熵生成律**：新增密码条目时，必须强制生成 $\\ge 20$ 位包含大小写字母、数字及特殊符号的高熵密码。\n4. **配置排查零明文输出律 (No-Dump Config Axiom)**：在排查插件配置状态或连通性时，**绝对严禁直接使用 cat 或 Get-Content 原样输出包含 masterKey/master_key 的配置文件全文**；必须通过属性筛选（如排除 masterKey）或正则脱敏过滤后输出，杜绝数据库主密码泄露至会话历史与转储日志。"}];
-    const README_CONTENT = "# KeePass 凭据中枢物理守卫插件 (keepass-vault)\n\n[![Version](https://img.shields.io/badge/version-1.3.2-cyan.svg)](https://vk.tide.red)\n[![Platform](https://img.shields.io/badge/platform-Google%20Antigravity-blue.svg)](https://antigravity.google)\n[![Security](https://img.shields.io/badge/security-Encrypted%20KDBX-cyan.svg)](https://vk.tide.red)\n\n专为 **Google Antigravity IDE / Desktop** 与全集群智能体打造的本地凭据保险库插件。落实查库第一公理，免除明文索取，高熵写盘，保障全集群凭据唯一真相源 (Credential SSOT)。\n\n---\n\n## 🌟 核心特性 (v1.3.2)\n\n1. **查库第一公理 (Credential SSOT)**：\n   - 全集群密码、SSH 私钥与 API Key 的唯一真实源，坚决杜绝硬编码与明文传输；\n2. **免明文索取与高熵生成**：\n   - 读取密码支持脱敏查看；新增凭据时强制自动生成 $\\ge 20$ 位高熵密码；\n3. **写前防抖物理快照 (Disaster Recovery First)**：\n   - 任何修改操作（add/edit/rm）前由 Hook 与底层自动创建 `*.bak` 时间戳快照，保障数据零丢失；\n4. **九项核心 MCP 凭据原子算子**：\n   - `keepass_status`: 数据库连通性、主密钥及解锁状态体检；\n   - `keepass_search`: 模糊与关键词检索匹配条目路径；\n   - `keepass_get`: 安全提取用户名、密码（受保护）、URL 与 TOTP；\n   - `keepass_add`: 新增凭据条目（递归创建分组，高熵随机口令）；\n   - `keepass_edit`: 更新现有条目元数据或密码；\n   - `keepass_rm`: 安全删除或归档条目；\n   - `keepass_list_tree`: 树状或扁平列出指定分组结构；\n   - `keepass_analyze`: 数据库安全性体检（弱口令与重复密码审计）；\n   - `keepass_export_attachment`: 提取 SSH 私钥、证书或配置文件。\n\n---\n\n## 🚀 极速开箱使用 (Agent Natural Language First)\n\n直接在 Antigravity 对话框中发送一句话，由 Agent 自动全权托管安装与测试：\n> *“帮我配置好 KeePass 插件，数据库在桌面 Key.kdbx，密码是 `xxxxxx`。”*\n\n---\n\n## 🛠️ 本地命令行向导 (setup.py)\n\n```powershell\n# 1. 带参一键静默安装并配置\npython setup.py --install --kdbx \"~/Desktop/Key.kdbx\" --key \"你的密码\"\n\n# 2. 真实物理健康度体检\npython setup.py --inspect\n\n# 3. 卸载与清理注册表\npython setup.py --uninstall\n```\n";
+    const RULES = [{"name": "AGENTS.md", "desc": "🔐 KeePass 凭据保险箱法则契约 (Credential SSOT Contract)", "content": "# 🔐 KeePass 凭据保险箱法则契约 (Credential SSOT Contract)\n\n本契约是全集群智能体涉及账号、密码、密钥与凭据操作的最高物理法则。\n\n---\n\n## 一、 查库第一公理 (Lookup First Axiom)\n1. **免明文索取**：凡遇到 API Key、服务器 SSH 密码/私钥、数据库连接串或第三方凭据时，**绝对禁止向人类直接索要明文**；\n2. **第一反射**：开局必须优先调用 `keepass_search` 搜索本地 KeePass 保险库；\n3. **查无此人方可求证**：仅在 `keepass_search` 确认返回 `count: 0` 时，方可向人类汇报未找到该凭据并请求授权新建或输入。\n\n---\n\n## 二、 灾难恢复优先与写前快照契约 (Disaster Recovery First)\n1. **写前物理快照**：针对密码库的任何写操作（`keepass_add`, `keepass_edit`, `keepass_rm`），系统由底层与 Hook 自动在写入前创建时间戳安全快照 (`Key.kdbx.YYYYMMDD_HHMMSS.bak`)；\n2. **滚动保留 10 份**：物理保证数据库零损坏、秒级可还原；\n3. **破坏性操作警惕**：`keepass_rm` 属于高危破坏性操作，执行前必须确认条目无其他依赖。\n\n---\n\n## 三、 免明文透传与高熵写盘契约 (Zero-Plaintext Defense)\n1. **最小特权读取**：读取条目时，若仅需确认存在性，默认仅查看非敏感元数据 (`title`, `username`, `url`)；\n2. **输出脱水脱敏**：对话与日志中输出凭据时，必须进行掩码脱敏（如 `sk-ant-***` 或 `[PROTECTED_PASSWORD]`），严禁在对话气泡中大段贴出明文密码；\n3. **高熵生成律**：新增密码条目时，必须强制生成 $\\ge 20$ 位包含大小写字母、数字及特殊符号的高熵密码。\n4. **配置排查零明文输出律 (No-Dump Config Axiom)**：在排查插件配置状态或连通性时，**绝对严禁直接使用 cat 或 Get-Content 原样输出包含 masterKey/master_key 的配置文件全文**；必须通过属性筛选（如排除 masterKey）或正则脱敏过滤后输出，杜绝数据库主密码泄露至会话历史与转储日志。\n5. **凭据条目单一专责与纯净律 (Entry Purification Axiom)**：严格遵循「一实体对应一条目」原则；严禁在现有条目的 `Notes` 或自定义属性中随手暂存其他主机、服务或无关系统的临时密码或 Token；一旦发现误混入，必须立即调用 `keepass_edit` 净化并归入正确专属条目。\n\n---\n\n## 四、 目录分层、字段专责与高级属性规范 (Schema & Hygiene SSOT)\n1. **顶级 5 分组架构**：`/个人/`（多账号服务建二级目录如 `/个人/ur.io/`）、`/工作/`、`/基础设施/`（VPS/面板/域名/AI节点）、`/金融与证件/`、`/KeePassXC-Browser Passwords/`（废弃入 `/回收站/`），严禁将大量新条目直接堆入根目录 `/`。\n2. **字段专责铁律**：\n   - `Title`：自解释命名（如 `00-主号-skloxo`），严禁裸用无意义 `localhost` 或纯内网 IP 导致重名；\n   - `UserName`：仅放登录邮箱、用户名或账号 ID；\n   - `Password`：**专字段专用，只放登录密码**（纯 API 或 OAuth 账号无独立密码时留空，严禁兼职存 API Key）；\n   - **高级属性 (Protected Custom Attributes)**：所有程序化凭据统一收口于受保护高级属性，采用标准蛇形键名：`api_key`、`api_secret`、`auth_code`、`totp_secret`、`api_base`（非敏感地址）；\n   - `Notes`：仅放非敏感结构化说明（角色、额度、登录方式、绑定关系），**严禁裸写明文密钥或助记词**。\n3. **标签 (`Tags`) 正交集**：按凭据类型（`api`、`ssh`、`vps`、`家宽`、`2fa`）与角色（`主号`、`小号`、`生产`）打标，便于跨目录快速过滤。\n4. **存量迁移防呆与全量净度验收三铁律**：\n   - **迁移前审计原 `Password`**：整理或迁移存量条目时，必须先检测原 `Password` 是否误放了 API Key/Token（如 `urn_`、`sk-`、Bearer 等）或与 `api_key` 重复；命中则必须显式清空 `Password`（`password=\"\"`），严禁原封不动带入新条目；\n   - **同组统一命名模板**：同一服务的多账号必须先确定唯一命名模板（如 `[序号]-[主号/小号]-[标识]`），严禁把历史来源的不同称呼（如“分身/小号”混用）带入最终标题；\n   - **全量字段净度验收**：批量整理完成后，必须对全组全部条目运行只读净度审计（核对 `Password` 净度、`api_key` 可读性、`Tags` 与标题一致性），禁止仅抽查单条即宣布完工；\n   - **存量疑似废弃先实测再求证**：判定本地服务或重复条目“是否已废弃/可进回收站”前，必须先做端口监听探测、HTTP 标题抓取或密码字段比对实证，严禁盲猜删除；\n   - **GUI 并发写盘防覆盖提示**：智能体对 `.kdbx` 执行批量迁移或拆分写盘后，必须在结案回复中明确提醒用户：若本机正打开着 KeePassXC 客户端，请先点击 **`数据库 -> 重新加载数据库`**（严禁在旧窗口直接按 `Ctrl+S` 覆盖）。"}];
+    const README_CONTENT = "# KeePass 凭据中枢物理守卫插件 (keepass-vault)\n](https://vk.tide.red)\n[![Platform](https://img.shields.io/badge/platform-Google%20Antigravity-blue.svg)](https://antigravity.google)\n[![Security](https://img.shields.io/badge/security-Encrypted%20KDBX-cyan.svg)](https://vk.tide.red)\n\n专为 **Google Antigravity IDE / Desktop** 与全集群智能体打造的本地凭据保险库插件。落实查库第一公理，免除明文索取，高熵写盘，保障全集群凭据唯一真相源 (Credential SSOT)。\n\n---\n\n## 🌟 核心特性\n\n1. **查库第一公理 (Credential SSOT)**：\n   - 全集群密码、SSH 私钥与 API Key 的唯一真实源，坚决杜绝硬编码与明文传输；\n2. **免明文索取与高熵生成**：\n   - 读取密码支持脱敏查看；新增凭据时强制自动生成 $\\ge 20$ 位高熵密码；\n3. **写前防抖物理快照 (Disaster Recovery First)**：\n   - 任何修改操作（add/edit/rm）前由 Hook 与底层自动创建 `*.bak` 时间戳快照，保障数据零丢失；\n4. **九项核心 MCP 凭据原子算子**：\n   - `keepass_status`: 数据库连通性、主密钥及解锁状态体检；\n   - `keepass_search`: 模糊与关键词检索匹配条目路径；\n   - `keepass_get`: 安全提取用户名、密码（受保护）、URL 与 TOTP；\n   - `keepass_add`: 新增凭据条目（递归创建分组，高熵随机口令）；\n   - `keepass_edit`: 更新现有条目元数据或密码；\n   - `keepass_rm`: 安全删除或归档条目；\n   - `keepass_list_tree`: 树状或扁平列出指定分组结构；\n   - `keepass_analyze`: 数据库安全性体检（弱口令与重复密码审计）；\n   - `keepass_export_attachment`: 提取 SSH 私钥、证书或配置文件。\n\n---\n\n## 🚀 极速开箱使用 (Agent Natural Language First)\n\n直接在 Antigravity 对话框中发送一句话，由 Agent 自动全权托管安装与测试：\n> *“帮我配置好 KeePass 插件，数据库在桌面 Key.kdbx，密码是 `xxxxxx`。”*\n\n---\n\n## 🛠️ 本地命令行向导 (setup.py)\n\n```powershell\n# 1. 带参一键静默安装并配置\npython setup.py --install --kdbx \"~/Desktop/Key.kdbx\" --key \"你的密码\"\n\n# 2. 真实物理健康度体检\npython setup.py --inspect\n\n# 3. 卸载与清理注册表\npython setup.py --uninstall\n```\n";
 
     const totalToolsCount = TOOL_CATEGORIES.reduce((acc, c) => acc + (c.tools ? c.tools.length : 0), 0);
 
@@ -76,51 +76,26 @@ window.__ModuleLoader__.load({
       const handlePreset = (url) => setFormConfig(prev => ({ ...prev, endpointUrl: url }));
 
       const handleTest = async () => {
-        const endpoint = (formConfig.endpointUrl || '').trim();
-        if (!endpoint) {
-          setTestStatus({ ok: false, msg: '请先填写通信端点 (Endpoint URL)' });
-          return;
-        }
+        const kdbxPath = (formConfig.endpointUrl || '').trim();
         setTesting(true);
         setTestStatus(null);
-        const base = endpoint.replace(/\/mcp\/?$/i, '').replace(/\/+$/, '');
         const start = Date.now();
-        const headers = { 'Content-Type': 'application/json' };
-        if (formConfig.userKey) headers['Authorization'] = `Bearer ${formConfig.userKey.trim()}`;
-        if (formConfig.agentId) headers['X-Agent-ID'] = formConfig.agentId.trim();
-
         try {
-          const res = await fetch(`${base}/health`, { headers, signal: AbortSignal.timeout(4000) });
+          const res = await fetch('http://127.0.0.1:19341/kpv-probe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kdbxPath, masterPassword: formConfig.userKey || '' }),
+            signal: AbortSignal.timeout(4000)
+          });
           const latency = Date.now() - start;
-          if (res.ok) {
-            const hData = await res.json();
-            const sVer = hData.version || '1.7';
-            setServerVersion(sVer);
-            let toolCount = totalToolsCount || 35;
-            let roleMsg = '服务连接正常';
-            try {
-              const capRes = await fetch(`${base}/api/v1/system/client-capabilities?plugin_id=${PLUGIN_ID}&probe=full`, {
-                headers, signal: AbortSignal.timeout(4000)
-              });
-              if (capRes.ok) {
-                const capData = await capRes.json();
-                if (Array.isArray(capData.tools) && capData.tools.length > 0) {
-                  toolCount = capData.tools.length;
-                  setLiveToolsCount(toolCount);
-                }
-                roleMsg = capData.role ? `角色: ${capData.role}` : '凭据有效';
-              } else if (capRes.status === 401) {
-                setTestStatus({ ok: false, msg: '网络通畅但凭据被拒绝 (HTTP 401): 填写的 UserKey 无效' });
-                setTesting(false);
-                return;
-              }
-            } catch (_) {}
-            setTestStatus({ ok: true, msg: `连接成功 (v${sVer}) · 延迟 ${latency}ms · ${roleMsg} · 就绪 ${toolCount} 项工具` });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            setTestStatus({ ok: true, msg: `KeePass 解锁成功 · 延迟 ${latency}ms · 已就绪 ${data.entriesCount ?? totalToolsCount} 条目/工具` });
           } else {
-            setTestStatus({ ok: false, msg: `服务端响应异常: HTTP ${res.status} ${res.statusText}` });
+            setTestStatus({ ok: false, msg: data.error || `KeePass 探测失败: HTTP ${res.status}` });
           }
         } catch (err) {
-          setTestStatus({ ok: false, msg: `连接不可达: ${err.message || '网络超时或端点不可达'}` });
+          setTestStatus({ ok: false, msg: `KeePass 本地探针不可达 (127.0.0.1:19341): ${err.message || '超时'}` });
         } finally {
           setTesting(false);
         }
@@ -143,10 +118,10 @@ window.__ModuleLoader__.load({
           try { props.onChange({ ...props.config, ...formConfig }); } catch (_) {}
         }
         try {
-          await fetch('http://127.0.0.1:19339/ov-dsh-config', {
+          await fetch('http://127.0.0.1:19341/kpv-save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: formConfig }),
+            body: JSON.stringify({ kdbxPath: formConfig.endpointUrl, masterPassword: formConfig.userKey }),
             signal: AbortSignal.timeout(2000)
           });
         } catch (_) {}
@@ -216,20 +191,20 @@ window.__ModuleLoader__.load({
         tab === 'config' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
           h('div', null,
             h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '4px' } },
-              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'OpenViking 服务端通信端点 (Endpoint URL)'),
+              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'KeePass 凭据库路径 (.kdbx)'),
               h('div', { style: { display: 'flex', gap: '6px' } },
                 h('button', {
                   type: 'button',
-                  onClick: () => handlePreset('http://127.0.0.1:1933'),
+                  onClick: () => handlePreset('~/.openviking/vault.kdbx'),
                   style: { background: 'none', border: '1px solid #0891b2', color: '#0891b2', borderRadius: '4px', fontSize: '12px', padding: '1px 6px', cursor: 'pointer' }
-                }, '本地直连 (http://127.0.0.1:1933)')
+                }, '默认库 (~/.openviking/vault.kdbx)')
               )
             ),
             h('input', {
               type: 'text',
               value: formConfig.endpointUrl,
               onChange: (e) => handleChange('endpointUrl', e.target.value),
-              placeholder: '请输入通信端点 (例如 http://127.0.0.1:1933 或 https://vk.example.com)',
+              placeholder: '请输入 .kdbx 文件路径 (例如 ~/.openviking/vault.kdbx)',
               style: {
                 width: '100%', padding: '6px 10px', borderRadius: '6px',
                 border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -239,13 +214,13 @@ window.__ModuleLoader__.load({
             })
           ),
           h('div', null,
-            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, '专属 UserKey 授权凭据'),
+            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'KeePass 主密码 (Master Password)'),
             h('div', { style: { display: 'flex', gap: '6px' } },
               h('input', {
                 type: showKey ? 'text' : 'password',
                 value: formConfig.userKey,
                 onChange: (e) => handleChange('userKey', e.target.value),
-                placeholder: '请输入专属 UserKey (格式: account.user.signature，留空自动继承环境凭据)',
+                placeholder: '请输入 KeePass 数据库主密码 (留空则读取环境变量 KEEPASS_MASTER_PASSWORD)',
                 style: {
                   flex: 1, padding: '6px 10px', borderRadius: '6px',
                   border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -415,10 +390,10 @@ window.__ModuleLoader__.load({
       try {
         const saved = loadSavedConfig();
         if (saved && (saved.endpointUrl || saved.userKey)) {
-          fetch('http://127.0.0.1:19339/ov-dsh-config', {
+          fetch('http://127.0.0.1:19341/kpv-save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: saved })
+            body: JSON.stringify({ kdbxPath: saved.endpointUrl, masterPassword: saved.userKey })
           }).catch(() => {});
         }
       } catch (_) {}

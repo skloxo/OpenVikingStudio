@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from openviking_plugin_common import atomic_write_json, prune_pending_harvest
+from openviking_plugin_common import atomic_write_json, file_lock, prune_pending_harvest
 from typing import Any, Dict, List, Optional, Tuple
 
 # SECTION: UTF-8 Safeguard
@@ -92,8 +92,9 @@ def _resolve_workspace_state(cwd: str = "") -> Dict[str, Any]:
 def load_cache() -> Dict[str, Any]:
     if CACHE_FILE.exists():
         try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+            with file_lock(CACHE_FILE.with_name(f".{CACHE_FILE.name}.lock")):
+                with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
         except Exception:
             pass
     return {}
@@ -101,8 +102,7 @@ def load_cache() -> Dict[str, Any]:
 
 def save_cache(cache: Dict[str, Any]) -> None:
     try:
-        with open(CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(cache, f, ensure_ascii=False, indent=2)
+        atomic_write_json(CACHE_FILE, cache, use_lock=True)
     except Exception:
         pass
 

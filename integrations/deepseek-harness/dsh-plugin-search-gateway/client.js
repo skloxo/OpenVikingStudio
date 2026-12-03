@@ -216,20 +216,20 @@ window.__ModuleLoader__.load({
         tab === 'config' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
           h('div', null,
             h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '4px' } },
-              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'OpenViking 服务端通信端点 (Endpoint URL)'),
+              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'Search Gateway 服务端通信端点 (Endpoint URL)'),
               h('div', { style: { display: 'flex', gap: '6px' } },
                 h('button', {
                   type: 'button',
-                  onClick: () => handlePreset('http://127.0.0.1:1933'),
+                  onClick: () => handlePreset('http://127.0.0.1:18888/mcp'),
                   style: { background: 'none', border: '1px solid #0891b2', color: '#0891b2', borderRadius: '4px', fontSize: '12px', padding: '1px 6px', cursor: 'pointer' }
-                }, '本地直连 (http://127.0.0.1:1933)')
+                }, '本地直连 (http://127.0.0.1:18888/mcp)')
               )
             ),
             h('input', {
               type: 'text',
               value: formConfig.endpointUrl,
               onChange: (e) => handleChange('endpointUrl', e.target.value),
-              placeholder: '请输入通信端点 (例如 http://127.0.0.1:1933 或 https://vk.example.com)',
+              placeholder: '请输入 Search Gateway MCP 端点 (例如 http://127.0.0.1:18888/mcp 或 https://sear.tide.red/mcp)',
               style: {
                 width: '100%', padding: '6px 10px', borderRadius: '6px',
                 border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -239,13 +239,13 @@ window.__ModuleLoader__.load({
             })
           ),
           h('div', null,
-            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, '专属 UserKey 授权凭据'),
+            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'Search Gateway API Key 鉴权凭据'),
             h('div', { style: { display: 'flex', gap: '6px' } },
               h('input', {
                 type: showKey ? 'text' : 'password',
                 value: formConfig.userKey,
                 onChange: (e) => handleChange('userKey', e.target.value),
-                placeholder: '请输入专属 UserKey (格式: account.user.signature，留空自动继承环境凭据)',
+                placeholder: '请输入 Search Gateway API Key（本地回环可留空）',
                 style: {
                   flex: 1, padding: '6px 10px', borderRadius: '6px',
                   border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',

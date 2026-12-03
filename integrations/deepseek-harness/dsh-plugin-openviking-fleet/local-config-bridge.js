@@ -13,7 +13,8 @@ export const PLUGIN_PORTS_FILENAME = 'plugin-ports.json'
 
 function atomicWriteJson(targetPath, data) {
   mkdirSync(dirname(targetPath), { recursive: true })
-  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`
+  const rand = Math.random().toString(36).slice(2, 8)
+  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.${rand}.tmp`
   writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8')
   renameSync(tmpPath, targetPath)
 }

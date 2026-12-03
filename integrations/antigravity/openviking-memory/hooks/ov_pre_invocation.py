@@ -17,7 +17,10 @@ import urllib.request
 from pathlib import Path
 
 
-from openviking_plugin_common import load_plugin_config as _load_plugin_config
+from openviking_plugin_common import (
+    is_hook_enabled_in_cloud as _is_hook_enabled_in_cloud,
+    load_plugin_config as _load_plugin_config,
+)
 
 
 def load_plugin_config():
@@ -26,48 +29,7 @@ def load_plugin_config():
 
 def is_hook_enabled_in_cloud(api: str, key: str, plugin_dir: Path) -> bool:
     """带 60s TTL 单调时钟缓存，动态感知云端用户中心是否开启了 ov_pre_invocation"""
-    cache_file = plugin_dir / ".caps_cache.json"
-    now = time.time()
-    
-    # 1. 尝试读本地快照缓存 (TTL 60s)
-    if cache_file.exists():
-        try:
-            with open(cache_file, "r", encoding="utf-8") as f:
-                cached = json.load(f)
-                if now - cached.get("timestamp", 0) < 60:
-                    return cached.get("enabled", True)
-        except Exception:
-            pass
-
-    # 2. 缓存过期时向云端快速拉取 (限时 1.2s，失败降级默认 True)
-    try:
-        url = f"{api}/api/v1/system/client-capabilities?plugin_id=openviking-memory"
-        headers = {
-            "User-Agent": "Antigravity-OpenViking-Plugin/2.0.40",
-            "X-OpenViking-Plugin": "openviking-memory",
-        }
-        if key:
-            headers["Authorization"] = f"Bearer {key}"
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=1.2) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            hooks = data.get("hooks", [])
-            is_enabled = True
-            for h in hooks:
-                if h.get("id") == "ov_pre_invocation":
-                    is_enabled = bool(h.get("enabled", True))
-                    break
-            
-            # 写入轻量快照
-            try:
-                with open(cache_file, "w", encoding="utf-8") as f:
-                    json.dump({"timestamp": now, "enabled": is_enabled}, f)
-            except Exception:
-                pass
-            return is_enabled
-    except Exception:
-        # 网络抖动平滑降级，不阻断
-        return True
+    return _is_hook_enabled_in_cloud(api, key, plugin_dir, "ov_pre_invocation")
 
 
 def extract_hook_context():

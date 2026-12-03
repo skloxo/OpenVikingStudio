@@ -216,20 +216,25 @@ window.__ModuleLoader__.load({
         tab === 'config' && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
           h('div', null,
             h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: '4px' } },
-              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'OpenViking 服务端通信端点 (Endpoint URL)'),
+              h('label', { style: { fontWeight: '600', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'Tududi MCP 服务端点 (Endpoint URL)'),
               h('div', { style: { display: 'flex', gap: '6px' } },
                 h('button', {
                   type: 'button',
-                  onClick: () => handlePreset('http://127.0.0.1:1933'),
+                  onClick: () => handlePreset('https://todo.tide.red/api/mcp'),
                   style: { background: 'none', border: '1px solid #0891b2', color: '#0891b2', borderRadius: '4px', fontSize: '12px', padding: '1px 6px', cursor: 'pointer' }
-                }, '本地直连 (http://127.0.0.1:1933)')
+                }, '公网 (todo.tide.red)'),
+                h('button', {
+                  type: 'button',
+                  onClick: () => handlePreset('http://10.128.226.5:3002/api/mcp'),
+                  style: { background: 'none', border: '1px solid #64748b', color: '#475569', borderRadius: '4px', fontSize: '12px', padding: '1px 6px', cursor: 'pointer' }
+                }, '局域网 (10.128.226.5:3002)')
               )
             ),
             h('input', {
               type: 'text',
               value: formConfig.endpointUrl,
               onChange: (e) => handleChange('endpointUrl', e.target.value),
-              placeholder: '请输入通信端点 (例如 http://127.0.0.1:1933 或 https://vk.example.com)',
+              placeholder: '请输入 Tududi MCP 端点 (例如 https://todo.tide.red/api/mcp)',
               style: {
                 width: '100%', padding: '6px 10px', borderRadius: '6px',
                 border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',
@@ -239,13 +244,13 @@ window.__ModuleLoader__.load({
             })
           ),
           h('div', null,
-            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, '专属 UserKey 授权凭据'),
+            h('label', { style: { display: 'block', fontWeight: '600', marginBottom: '4px', color: 'var(--dsw-alias-label-primary, #0f172a)' } }, 'Tududi API Token (Bearer)'),
             h('div', { style: { display: 'flex', gap: '6px' } },
               h('input', {
                 type: showKey ? 'text' : 'password',
                 value: formConfig.userKey,
                 onChange: (e) => handleChange('userKey', e.target.value),
-                placeholder: '请输入专属 UserKey (格式: account.user.signature，留空自动继承环境凭据)',
+                placeholder: '请输入 Tududi API Token (留空自动读取环境变量 TUDUDI_API_TOKEN)',
                 style: {
                   flex: 1, padding: '6px 10px', borderRadius: '6px',
                   border: '1px solid var(--dsw-alias-input-border, #cbd5e1)',

@@ -148,12 +148,37 @@ def load_state(conv_id: str) -> dict:
 
 def save_state(conv_id: str, state: dict):
     try:
+        import uuid
         sf = get_state_file(conv_id)
-        # 原子化落盘：先写临时文件再重命名，杜绝进程读取到半写文件
-        tmp_sf = sf.with_suffix(".tmp")
-        with open(tmp_sf, "wb") as f:
-            f.write(json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
-        tmp_sf.replace(sf)
+        sf.parent.mkdir(parents=True, exist_ok=True)
+        # 跨进程锁 + PID/UUID 唯一临时文件原子落盘，杜绝并发写损坏
+        lock_file = sf.with_name(f".{sf.name}.lock")
+        fd = os.open(str(lock_file), os.O_CREAT | os.O_RDWR, 0o666)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            tmp_sf = sf.with_name(f".{sf.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+            with open(tmp_sf, "wb") as f:
+                f.write(json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_sf, sf)
+        finally:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            os.close(fd)
     except BaseException:
         pass
 
