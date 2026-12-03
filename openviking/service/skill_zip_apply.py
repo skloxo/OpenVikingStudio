@@ -23,6 +23,9 @@ import yaml
 
 from openviking.service.skill_provenance_tracker import ProvenanceAction, SkillProvenanceTracker
 
+from openviking.service.quarantine_backup import QuarantineBackupManager
+from openviking.storage.sqlite_base import get_openviking_data_dir
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,14 +38,13 @@ class SkillZipApplyService:
         candidate_dirs: Optional[List[Path]] = None,
         provenance_tracker: Optional[SkillProvenanceTracker] = None,
     ):
-        self.backup_root = backup_root or (
-            Path.home() / ".openviking" / "data" / "quarantine" / "skill_zip_pre_apply"
-        )
-        self.backup_root.mkdir(parents=True, exist_ok=True)
+        self._backup_mgr = QuarantineBackupManager("skill_zip_pre_apply", backup_root)
+        self.backup_root = self._backup_mgr.backup_root
 
+        data_dir = get_openviking_data_dir()
         self.candidate_dirs = candidate_dirs or [
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "user" / "default" / "skills",
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "agent" / "skills",
+            data_dir / "viking" / "default" / "user" / "default" / "skills",
+            data_dir / "viking" / "default" / "agent" / "skills",
             Path.home() / ".openviking" / "skills",
             Path.cwd() / "skills",
         ]

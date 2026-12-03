@@ -14,6 +14,9 @@ logger = get_logger(__name__)
 _LAST_DB_CHECK_REPORT: Optional[Dict[str, Any]] = None
 
 
+from openviking.storage.sqlite_base import SQLiteManager, get_openviking_data_dir
+
+
 def check_single_database_integrity(db_path: Path) -> Dict[str, Any]:
     """Check integrity of a single SQLite database with quick_check and FTS5 verification."""
     result: Dict[str, Any] = {
@@ -32,39 +35,44 @@ def check_single_database_integrity(db_path: Path) -> Dict[str, Any]:
         return result
 
     try:
-        conn = sqlite3.connect(str(db_path), timeout=5.0)
-        cursor = conn.cursor()
+        with SQLiteManager.open(
+            db_path,
+            timeout=5.0,
+            row_factory=None,
+            wal=False,
+            ensure_parent=False,
+        ) as conn:
+            cursor = conn.cursor()
 
-        # 1. PRAGMA quick_check
-        cursor.execute("PRAGMA quick_check;")
-        qc_rows = cursor.fetchall()
-        qc_status = [row[0] for row in qc_rows] if qc_rows else ["empty"]
-        result["quick_check"] = qc_status
-        is_qc_ok = len(qc_status) == 1 and qc_status[0].lower() == "ok"
+            # 1. PRAGMA quick_check
+            cursor.execute("PRAGMA quick_check;")
+            qc_rows = cursor.fetchall()
+            qc_status = [row[0] for row in qc_rows] if qc_rows else ["empty"]
+            result["quick_check"] = qc_status
+            is_qc_ok = len(qc_status) == 1 and qc_status[0].lower() == "ok"
 
-        # 2. Check FTS5 tables if present
-        cursor.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%fts5%';"
-        )
-        fts_tables = [row[0] for row in cursor.fetchall()]
-        result["fts5_tables"] = fts_tables
+            # 2. Check FTS5 tables if present
+            cursor.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%fts5%';"
+            )
+            fts_tables = [row[0] for row in cursor.fetchall()]
+            result["fts5_tables"] = fts_tables
 
-        fts_ok = True
-        for table in fts_tables:
-            try:
-                cursor.execute(f"INSERT INTO {table}({table}) VALUES('integrity-check');")
-            except Exception as fts_err:
-                logger.warning(f"FTS5 table {table} in {db_path.name} failed integrity check: {fts_err}. Attempting rebuild...")
+            fts_ok = True
+            for table in fts_tables:
                 try:
-                    cursor.execute(f"INSERT INTO {table}({table}) VALUES('rebuild');")
-                    conn.commit()
-                    result["fts5_rebuilt"].append(table)
-                    logger.info(f"FTS5 table {table} in {db_path.name} successfully rebuilt.")
-                except Exception as rebuild_err:
-                    fts_ok = False
-                    result["error"] = f"FTS5 rebuild failed for {table}: {rebuild_err}"
+                    cursor.execute(f"INSERT INTO {table}({table}) VALUES('integrity-check');")
+                except Exception as fts_err:
+                    logger.warning(f"FTS5 table {table} in {db_path.name} failed integrity check: {fts_err}. Attempting rebuild...")
+                    try:
+                        cursor.execute(f"INSERT INTO {table}({table}) VALUES('rebuild');")
+                        conn.commit()
+                        result["fts5_rebuilt"].append(table)
+                        logger.info(f"FTS5 table {table} in {db_path.name} successfully rebuilt.")
+                    except Exception as rebuild_err:
+                        fts_ok = False
+                        result["error"] = f"FTS5 rebuild failed for {table}: {rebuild_err}"
 
-        conn.close()
         result["passed"] = is_qc_ok and fts_ok
     except Exception as exc:
         result["error"] = str(exc)
@@ -81,7 +89,7 @@ def run_database_integrity_self_check(
     started_at = time.monotonic()
 
     base_dirs = [
-        custom_dir or (Path.home() / ".openviking" / "data"),
+        custom_dir or get_openviking_data_dir(),
         Path.home() / ".openviking",
     ]
 

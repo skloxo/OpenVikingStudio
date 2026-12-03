@@ -23,15 +23,17 @@ from openviking.service.code_fact_compiler import CodeFactCompiler
 router = APIRouter(prefix="/api/v1/catalog", tags=["catalog"])
 
 
+from openviking.utils.ttl_cache import TTLCache
+
+
 @dataclass
 class _SnapshotEntry:
     data: Any
-    expiry: float
     mtime_fingerprint: float
     watch_path: Optional[Path] = None
 
 
-_SNAPSHOT_CACHE: Dict[str, _SnapshotEntry] = {}
+_SNAPSHOT_CACHE: TTLCache[_SnapshotEntry] = TTLCache(default_ttl=30.0)
 _DEFAULT_CACHE_TTL_SEC: float = 30.0
 
 
@@ -109,20 +111,20 @@ def _get_cached_snapshot(
 ) -> Optional[Any]:
     """Retrieve in-memory snapshot if within TTL or if watch_path physical mtime hasn't changed."""
     entry = _SNAPSHOT_CACHE.get(key)
-    if entry is None:
-        return None
-    now = time.monotonic()
-    # 1. Fast hit within TTL
-    if now < entry.expiry:
+    if entry is not None:
         return entry.data
 
-    # 2. TTL expired, but verify physical mtime
+    # Check stale entry with mtime validation via internal entries map
+    raw = _SNAPSHOT_CACHE._entries.get(key)
+    if raw is None:
+        return None
+    stale_entry = raw[1]
     if watch_path and watch_path.exists():
         current_mtime = _compute_dir_mtime(watch_path, glob_pattern)
-        if current_mtime <= entry.mtime_fingerprint:
+        if current_mtime <= stale_entry.mtime_fingerprint:
             # Physical directory files unchanged: extend TTL by 60s and reuse AST facts
-            entry.expiry = now + 60.0
-            return entry.data
+            _SNAPSHOT_CACHE.set(key, stale_entry, ttl=60.0)
+            return stale_entry.data
 
     return None
 
@@ -135,13 +137,15 @@ def _set_cached_snapshot(
     ttl: float = _DEFAULT_CACHE_TTL_SEC,
 ) -> None:
     """Store in-memory snapshot with monotonic expiration and mtime fingerprint."""
-    now = time.monotonic()
     mtime = _compute_dir_mtime(watch_path, glob_pattern) if watch_path and watch_path.exists() else 0.0
-    _SNAPSHOT_CACHE[key] = _SnapshotEntry(
-        data=data,
-        expiry=now + ttl,
-        mtime_fingerprint=mtime,
-        watch_path=watch_path,
+    _SNAPSHOT_CACHE.set(
+        key,
+        _SnapshotEntry(
+            data=data,
+            mtime_fingerprint=mtime,
+            watch_path=watch_path,
+        ),
+        ttl=ttl,
     )
 
 

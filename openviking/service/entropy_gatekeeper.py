@@ -69,8 +69,10 @@ class EntropyGatekeeper:
             "total_probes": 0,
             "saved_bytes": 0,
         }
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
         self._stats_lock = threading.Lock()
-        self._history_file = os.path.expanduser("~/.openviking/data/entropy_gatekeeper.jsonl")
+        self._history_file = str(get_openviking_data_dir("entropy_gatekeeper.jsonl"))
         self._load_persisted_history()
 
     def _load_persisted_history(self) -> None:

@@ -9,13 +9,13 @@ from typing import Any, Optional
 from openviking.core.defensive import defensive
 from openviking.pyagfs.exceptions import AGFSInvalidOperationError, AGFSNotSupportedError
 from openviking.storage.viking_fs import get_viking_fs
+from openviking.utils.ttl_cache import TTLCache
 from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
 
-_GPU_CACHE: Optional[tuple[float, dict]] = None
-_SYS_RES_CACHE: Optional[tuple[float, dict]] = None
 _SYSTEM_TELEMETRY_CACHE_TTL = 5.0  # 5秒内存快照缓存，阻断高频重复的 nvidia-smi 进程分叉与 /proc 读取
+_PROBE_CACHE: TTLCache[dict[str, Any]] = TTLCache(default_ttl=_SYSTEM_TELEMETRY_CACHE_TTL)
 _LAST_CPU_TIMES: Optional[tuple[float, float]] = None
 
 
@@ -64,10 +64,9 @@ async def _embedding_probe(embedder) -> str:
 
 async def probe_gpu_telemetry() -> dict[str, Any]:
     """Return real GPU VRAM usage and compute utilization via nvidia-smi probe."""
-    global _GPU_CACHE
-    now = time.monotonic()
-    if _GPU_CACHE is not None and (now - _GPU_CACHE[0]) < _SYSTEM_TELEMETRY_CACHE_TTL:
-        return _GPU_CACHE[1]
+    cached = _PROBE_CACHE.get("gpu")
+    if cached is not None:
+        return cached
 
     err_reason: Optional[str] = None
     try:
@@ -93,8 +92,7 @@ async def probe_gpu_telemetry() -> dict[str, Any]:
                     "gpu_percent": round(gpu_util, 1),
                     "error": None,
                 }
-                _GPU_CACHE = (now, res)
-                return res
+                return _PROBE_CACHE.set("gpu", res)
         else:
             err_reason = f"nvidia-smi exit code {proc.returncode}"
     except Exception as e:
@@ -108,8 +106,7 @@ async def probe_gpu_telemetry() -> dict[str, Any]:
         "gpu_percent": None,
         "error": err_reason or "nvidia-smi unavailable",
     }
-    _GPU_CACHE = (now, unavailable)
-    return unavailable
+    return _PROBE_CACHE.set("gpu", unavailable)
 
 
 @defensive(
@@ -174,21 +171,17 @@ def _read_host_cpu() -> float:
 
 def probe_system_host_resources() -> dict[str, Any]:
     """Return real host CPU, memory, and system resource metrics with snapshot caching."""
-    global _SYS_RES_CACHE
-    now = time.monotonic()
-    if _SYS_RES_CACHE is not None and (now - _SYS_RES_CACHE[0]) < _SYSTEM_TELEMETRY_CACHE_TTL:
-        return _SYS_RES_CACHE[1]
+    def _compute() -> dict[str, Any]:
+        mem_info = _read_host_mem()
+        cpu_percent = _read_host_cpu()
+        mem_ok = mem_info.get("available", True)
+        return {
+            "status": "ok" if mem_ok else "degraded",
+            "cpu_percent": cpu_percent,
+            "memory_available": mem_ok,
+            "memory_percent": mem_info.get("memory_percent"),
+            "memory_used_gb": mem_info.get("used_gb"),
+            "memory_total_gb": mem_info.get("total_gb"),
+        }
 
-    mem_info = _read_host_mem()
-    cpu_percent = _read_host_cpu()
-    mem_ok = mem_info.get("available", True)
-    res = {
-        "status": "ok" if mem_ok else "degraded",
-        "cpu_percent": cpu_percent,
-        "memory_available": mem_ok,
-        "memory_percent": mem_info.get("memory_percent"),
-        "memory_used_gb": mem_info.get("used_gb"),
-        "memory_total_gb": mem_info.get("total_gb"),
-    }
-    _SYS_RES_CACHE = (now, res)
-    return res
+    return _PROBE_CACHE.get_or_compute("host_resources", _compute)

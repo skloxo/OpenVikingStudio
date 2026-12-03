@@ -24,6 +24,9 @@ from openviking.service.privacy_quarantine_types import (
 )
 
 
+from openviking.storage.sqlite_base import get_openviking_data_dir
+
+
 class PrivacyQuarantineEngine:
     """Synchronous, thread-safe privacy quarantine and compliance audit engine."""
 
@@ -40,14 +43,14 @@ class PrivacyQuarantineEngine:
         base_data_dir = (
             Path(storage_dir)
             if storage_dir
-            else Path.home() / ".openviking" / "data" / "quarantine"
+            else get_openviking_data_dir("quarantine")
         )
         self._vault_dir = base_data_dir / "vault"
         self._index_file = base_data_dir / "quarantine_index.json"
         self._audit_ledger_file = (
             Path(audit_ledger_path)
             if audit_ledger_path
-            else Path.home() / ".openviking" / "data" / "compliance_audit.jsonl"
+            else get_openviking_data_dir("compliance_audit.jsonl")
         )
 
         self._lock = threading.Lock()

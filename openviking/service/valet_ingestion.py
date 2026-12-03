@@ -56,8 +56,10 @@ class ValetIngestionEngine:
     def __init__(self) -> None:
         self._tickets: Dict[str, ValetTicket] = {}
         self._tickets_lock = threading.Lock()
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
         self._inbox: queue.Queue[Dict[str, Any]] = queue.Queue(maxsize=1000)
-        self._wal_file = os.path.expanduser("~/.openviking/data/valet_inbox.jsonl")
+        self._wal_file = str(get_openviking_data_dir("valet_inbox.jsonl"))
         os.makedirs(os.path.dirname(self._wal_file), exist_ok=True)
         self._stop_event = threading.Event()
         self._worker_loop: Optional[asyncio.AbstractEventLoop] = None

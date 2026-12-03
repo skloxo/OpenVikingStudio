@@ -64,38 +64,25 @@ class MemoryLifecycleRecord(BaseModel):
         }
 
 
-class MemoryLifecycleStore:
+from openviking.storage.sqlite_base import SQLiteStoreBase
+
+
+class MemoryLifecycleStore(SQLiteStoreBase):
     """Thread-safe SQLite persistent store for MemoryLifecycleRecord."""
 
-    _instance: Optional[MemoryLifecycleStore] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[str] = None) -> None:
-        if db_path is None:
-            data_dir = os.path.expanduser("~/.openviking/data")
-            os.makedirs(data_dir, exist_ok=True)
-            db_path = os.path.join(data_dir, "memory_lifecycle.db")
-        self.db_path = db_path
         self._cache: Dict[str, MemoryLifecycleRecord] = {}
         self._cache_lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[str] = None) -> MemoryLifecycleStore:
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=15.0)
-        conn.execute("PRAGMA journal_mode = WAL;")
-        conn.execute("PRAGMA synchronous = NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path="memory_lifecycle.db",
+            timeout=15.0,
+            row_factory=None,
+        )
+        self.db_path = str(self._db_path)
 
     def _init_db(self) -> None:
-        with self._get_connection() as conn:
+        with self._connection() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS memory_lifecycle (
                     uri TEXT PRIMARY KEY,

@@ -46,13 +46,14 @@ class KnowledgeHygieneService:
 
     def _collect_all_fts_items(self) -> List[Dict[str, Any]]:
         """Fetch all documents from BM25 FTS index joined with real lifecycle states and timestamps."""
+        from openviking.storage.sqlite_base import SQLiteManager, get_openviking_data_dir
+
         # 1. Fetch lifecycle status map from memory_lifecycle.db
         lifecycle_status_map = {}
         try:
-            lc_path = os.path.expanduser("~/.openviking/data/memory_lifecycle.db")
-            if os.path.exists(lc_path):
-                lc_conn = sqlite3.connect(lc_path, timeout=5.0)
-                try:
+            lc_path = get_openviking_data_dir("memory_lifecycle.db")
+            if lc_path.exists():
+                with SQLiteManager.open(lc_path, timeout=5.0, row_factory=None, ensure_parent=False) as lc_conn:
                     cur = lc_conn.execute("SELECT uri, status, disputed_reason, updated_at FROM memory_lifecycle")
                     for u, s, reason, upd in cur.fetchall():
                         lifecycle_status_map[u.strip()] = {
@@ -60,19 +61,17 @@ class KnowledgeHygieneService:
                             "reason": reason,
                             "updated_at": upd,
                         }
-                finally:
-                    lc_conn.close()
         except Exception as e:
             logger.warning("[KnowledgeHygieneService] Error querying memory_lifecycle: %s", e)
 
         # 2. Query FTS documents joined with fts_meta timestamps
         bm25 = BM25FTSIndex.get_instance()
-        conn = bm25._get_connection()
         items: List[Dict[str, Any]] = []
         fts_uris = set()
-        base_disk_path = os.path.expanduser("~/.openviking/data/viking/default/resources")
+        base_disk_path = str(get_openviking_data_dir("viking/default/resources"))
 
-        try:
+        with bm25._connection() as conn:
+          try:
             cursor = conn.execute("""
                 SELECT d.uri, d.title, d.level, d.context_type, 
                        COALESCE(strftime('%s', m.updated_at), 0)
@@ -131,10 +130,8 @@ class KnowledgeHygieneService:
                         "is_staging": "staging" in u,
                         "has_relations": True,
                     })
-        except Exception as e:
+          except Exception as e:
             logger.warning("[KnowledgeHygieneService] Error querying fts_documents: %s", e)
-        finally:
-            conn.close()
         return items
 
     def get_latest_report(self) -> HygieneReport:

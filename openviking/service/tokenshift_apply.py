@@ -73,6 +73,9 @@ class ApplyTokenShiftResult(BaseModel):
     message: str
 
 
+from openviking.service.quarantine_backup import QuarantineBackupManager
+
+
 class TokenShiftApplyService:
     """Orchestrates codebase source file discovery, AST validation, quarantine snapshots, and writes."""
 
@@ -86,10 +89,8 @@ class TokenShiftApplyService:
             if project_root
             else Path(__file__).resolve().parents[2]
         )
-        self.backup_root = backup_root or (
-            Path.home() / ".openviking" / "data" / "quarantine" / "tokenshift_pre_apply"
-        )
-        self.backup_root.mkdir(parents=True, exist_ok=True)
+        self._backup_mgr = QuarantineBackupManager("tokenshift_pre_apply", backup_root)
+        self.backup_root = self._backup_mgr.backup_root
 
     def _resolve_safe_path(self, rel_path: str) -> Path:
         """Resolve project-relative path and verify it stays inside project root."""

@@ -25,99 +25,67 @@ from openviking_cli.utils import get_logger
 logger = get_logger(__name__)
 
 
-class SearchAccountingStore:
+from openviking.storage.sqlite_base import SQLiteStoreBase
+
+
+class SearchAccountingStore(SQLiteStoreBase):
     """线程安全的网络搜索调用流水账与 45 天滚动归档存储 (单例模式)。"""
 
-    _instance: Optional[SearchAccountingStore] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path] = None):
-        if db_path is None:
-            data_dir = Path.home() / ".openviking" / "data" / "search"
-            data_dir.mkdir(parents=True, exist_ok=True)
-            db_path = data_dir / "search_accounting.db"
-        else:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-
-        self._db_path = db_path
-        self._db_lock = threading.Lock()
         self._last_prune_ts = time.monotonic()
         self._prune_interval_sec = 3600.0  # 每 1 小时最多触发一次自动滚动清理
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path] = None) -> SearchAccountingStore:
-        """双检锁单例获取。"""
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    @classmethod
-    def reset_instance(cls) -> None:
-        """重置单例（用于单元测试隔离）。"""
-        with cls._lock:
-            cls._instance = None
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path=Path("search") / "search_accounting.db",
+            timeout=15.0,
+        )
 
     def _init_db(self) -> None:
         """初始化表结构与高频查询索引。"""
-        with self._db_lock:
-            conn = self._get_connection()
-            try:
-                # 1. search_key_usage: 45 天以内的单次物理流水明细
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS search_key_usage (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        key_fingerprint TEXT NOT NULL,
-                        engine TEXT NOT NULL,
-                        tool_name TEXT NOT NULL,
-                        status_code INTEGER NOT NULL,
-                        credits_cost REAL NOT NULL DEFAULT 0.0,
-                        latency_ms REAL NOT NULL DEFAULT 0.0,
-                        error_msg TEXT DEFAULT '',
-                        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-                    );
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_usage_key_time "
-                    "ON search_key_usage(key_fingerprint, created_at);"
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_usage_created_at "
-                    "ON search_key_usage(created_at);"
-                )
+        with self._db_lock, self._connection() as conn:
+            # 1. search_key_usage: 45 天以内的单次物理流水明细
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS search_key_usage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    key_fingerprint TEXT NOT NULL,
+                    engine TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    status_code INTEGER NOT NULL,
+                    credits_cost REAL NOT NULL DEFAULT 0.0,
+                    latency_ms REAL NOT NULL DEFAULT 0.0,
+                    error_msg TEXT DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+                );
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_usage_key_time "
+                "ON search_key_usage(key_fingerprint, created_at);"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_usage_created_at "
+                "ON search_key_usage(created_at);"
+            )
 
-                # 2. search_key_daily_summary: 45 天以前（以及历史归档）的日度统计汇总表
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS search_key_daily_summary (
-                        date TEXT NOT NULL,
-                        key_fingerprint TEXT NOT NULL,
-                        engine TEXT NOT NULL,
-                        tool_name TEXT NOT NULL,
-                        total_calls INTEGER NOT NULL DEFAULT 0,
-                        success_calls INTEGER NOT NULL DEFAULT 0,
-                        error_calls INTEGER NOT NULL DEFAULT 0,
-                        rate_limit_calls INTEGER NOT NULL DEFAULT 0,
-                        total_credits REAL NOT NULL DEFAULT 0.0,
-                        avg_latency_ms REAL NOT NULL DEFAULT 0.0,
-                        PRIMARY KEY (date, key_fingerprint, engine, tool_name)
-                    );
-                    """
-                )
-                conn.commit()
-            finally:
-                conn.close()
+            # 2. search_key_daily_summary: 45 天以前（以及历史归档）的日度统计汇总表
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS search_key_daily_summary (
+                    date TEXT NOT NULL,
+                    key_fingerprint TEXT NOT NULL,
+                    engine TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    total_calls INTEGER NOT NULL DEFAULT 0,
+                    success_calls INTEGER NOT NULL DEFAULT 0,
+                    error_calls INTEGER NOT NULL DEFAULT 0,
+                    rate_limit_calls INTEGER NOT NULL DEFAULT 0,
+                    total_credits REAL NOT NULL DEFAULT 0.0,
+                    avg_latency_ms REAL NOT NULL DEFAULT 0.0,
+                    PRIMARY KEY (date, key_fingerprint, engine, tool_name)
+                );
+                """
+            )
 
     def record_usage(
         self,
@@ -133,8 +101,7 @@ class SearchAccountingStore:
         """记录一条搜索 Key 调用物理流水账，并在必要时触发 45 天自动滚动归档清理。"""
         now_str = created_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._db_lock:
-            conn = self._get_connection()
-            try:
+            with self._connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
                     """
@@ -155,9 +122,6 @@ class SearchAccountingStore:
                     ),
                 )
                 row_id = cursor.lastrowid
-                conn.commit()
-            finally:
-                conn.close()
 
         # 节流自动触发 45 天滚动清理
         self._maybe_auto_prune()
@@ -182,8 +146,7 @@ class SearchAccountingStore:
         """
         cutoff_query = f"datetime('now', 'localtime', '-{retention_days} days')"
         with self._db_lock:
-            conn = self._get_connection()
-            try:
+            with self._connection() as conn:
                 cursor = conn.cursor()
 
                 # 1. 查找待归档的聚合数据
@@ -257,8 +220,6 @@ class SearchAccountingStore:
                     "aggregated_groups": len(rows),
                     "retention_days": retention_days,
                 }
-            finally:
-                conn.close()
 
     def get_monthly_summary(self, year_month: Optional[str] = None) -> List[Dict[str, Any]]:
         """直出月度真实汇总（融合近 45 天明细 + 45 天前已归档日度数据）。
@@ -270,8 +231,7 @@ class SearchAccountingStore:
         pattern = f"{ym}%"
 
         with self._db_lock:
-            conn = self._get_connection()
-            try:
+            with self._connection() as conn:
                 cursor = conn.cursor()
                 # 联合查询：明细表 + 日度归档表
                 cursor.execute(
@@ -324,14 +284,11 @@ class SearchAccountingStore:
                 )
                 rows = cursor.fetchall()
                 return [dict(r) for r in rows]
-            finally:
-                conn.close()
 
     def get_database_stats(self) -> Dict[str, Any]:
         """获取当前数据库容量与统计健康状态。"""
         with self._db_lock:
-            conn = self._get_connection()
-            try:
+            with self._connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("SELECT COUNT(*) FROM search_key_usage;")
                 detail_count = cursor.fetchone()[0]
@@ -344,5 +301,3 @@ class SearchAccountingStore:
                     "archived_summary_records": summary_count,
                     "db_path": str(self._db_path),
                 }
-            finally:
-                conn.close()

@@ -11,8 +11,7 @@ Mirrors SDK's client.observer API:
 """
 
 import logging
-import time
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable
 from fastapi import APIRouter, Depends
 
 from openviking.server.auth import get_request_context
@@ -20,29 +19,21 @@ from openviking.server.dependencies import get_service
 from openviking.server.identity import RequestContext
 from openviking.server.models import Response
 from openviking.service.debug_service import ComponentStatus, SystemStatus
+from openviking.utils.ttl_cache import TTLCache
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/observer", tags=["observer"])
 
 # 轻量内存快照缓存：削峰填谷，彻底保护核心服务不受高频观测请求冲击
-_OBSERVER_CACHE: Dict[str, Tuple[float, Any]] = {}
-_CACHE_TTL_SEC = 10.0
+_OBSERVER_CACHE: TTLCache[Any] = TTLCache(default_ttl=10.0)
 
 
 def _get_cached_or_compute(key: str, compute_fn: Callable[[], Any]) -> Any:
-    now = time.monotonic()
-    cached = _OBSERVER_CACHE.get(key)
-    if cached is not None and (now - cached[0]) < _CACHE_TTL_SEC:
-        return cached[1]
     try:
-        res = compute_fn()
-        _OBSERVER_CACHE[key] = (now, res)
-        return res
+        return _OBSERVER_CACHE.get_or_compute(key, compute_fn, fallback_stale_on_error=True)
     except Exception as e:
         logger.warning(f"Observer compute error for '{key}': {e}")
-        if cached is not None:
-            return cached[1]
         raise
 
 

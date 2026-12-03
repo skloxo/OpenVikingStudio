@@ -72,11 +72,11 @@ def sanitize_blindspot_query(query: str) -> str:
     return clean
 
 
-class BlindspotLedger:
-    """SQLite-backed frequency funnel and two-stage remediation ledger."""
+from openviking.storage.sqlite_base import SQLiteStoreBase, get_openviking_data_dir
 
-    _instance: Optional["BlindspotLedger"] = None
-    _singleton_lock = threading.Lock()
+
+class BlindspotLedger(SQLiteStoreBase):
+    """SQLite-backed frequency funnel and two-stage remediation ledger."""
 
     def __init__(
         self,
@@ -85,32 +85,23 @@ class BlindspotLedger:
         miss_threshold: int = DEFAULT_MISS_THRESHOLD,
         similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     ) -> None:
-        base_resources = Path.home() / ".openviking" / "data" / "viking" / "default" / "resources"
-        self.db_path = Path(db_path) if db_path else (base_resources / "knowledge_deficits.db")
+        base_resources = get_openviking_data_dir(Path("viking") / "default" / "resources")
         self.deliverables_dir = Path(deliverables_dir) if deliverables_dir else (base_resources / "wiki_remediation")
         self.miss_threshold = max(1, int(miss_threshold))
         self.similarity_threshold = float(similarity_threshold)
         self._rw_lock = threading.RLock()
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        super().__init__(
+            db_path=db_path,
+            default_rel_path=Path("viking") / "default" / "resources" / "knowledge_deficits.db",
+            timeout=5.0,
+        )
+        self.db_path = self._db_path
+
+    def _connect(self):
+        return self._connection()
+
+    def _init_db(self) -> None:
         self._init_schema()
-
-    @classmethod
-    def get_instance(cls) -> "BlindspotLedger":
-        if cls._instance is None:
-            with cls._singleton_lock:
-                if cls._instance is None:
-                    cls._instance = cls()
-        return cls._instance
-
-    @classmethod
-    def reset_instance(cls) -> None:
-        with cls._singleton_lock:
-            cls._instance = None
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
 
     def _init_schema(self) -> None:
         with self._connect() as conn:

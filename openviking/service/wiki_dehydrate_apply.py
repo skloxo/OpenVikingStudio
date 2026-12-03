@@ -58,6 +58,12 @@ class ApplyDehydrationResult(BaseModel):
     provenance_event_id: str
 
 
+from openviking.service.quarantine_backup import QuarantineBackupManager
+from openviking.storage.sqlite_base import get_openviking_data_dir
+
+logger = logging.getLogger(__name__)
+
+
 class WikiDehydrateApplyService:
     """Orchestrates real Wiki document discovery, quarantine snapshotting, and atomic write-back."""
 
@@ -66,15 +72,13 @@ class WikiDehydrateApplyService:
         backup_root: Optional[Path] = None,
         candidate_dirs: Optional[List[Path]] = None,
     ) -> None:
-        self.backup_root = backup_root or (
-            Path.home() / ".openviking" / "data" / "quarantine" / "wiki_dehydration_pre_apply"
-        )
-        self.backup_root.mkdir(parents=True, exist_ok=True)
+        self._backup_mgr = QuarantineBackupManager("wiki_dehydration_pre_apply", backup_root)
+        self.backup_root = self._backup_mgr.backup_root
 
         if candidate_dirs:
             self.candidate_dirs = [d for d in candidate_dirs if d.exists()]
         else:
-            base_home = Path.home() / ".openviking" / "data"
+            base_home = get_openviking_data_dir()
             self.candidate_dirs = [
                 d for d in [
                     base_home / "viking" / "default" / "resources" / "master_memory",

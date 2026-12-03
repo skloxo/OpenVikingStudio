@@ -24,6 +24,46 @@ def resolve_openviking_data_dir(subpath: Optional[str | Path] = None) -> Path:
     return base / subpath if subpath is not None else base
 
 
+get_openviking_data_dir = resolve_openviking_data_dir
+
+
+class SQLiteManager:
+    """Unified SQLite connection manager enforcing WAL mode and deterministic close()."""
+
+    @staticmethod
+    @contextmanager
+    def open(
+        db_path: Path | str,
+        *,
+        timeout: float = 15.0,
+        row_factory: Any = sqlite3.Row,
+        wal: bool = True,
+        busy_timeout_ms: Optional[int] = None,
+        foreign_keys: bool = False,
+        check_same_thread: bool = True,
+        ensure_parent: bool = True,
+    ) -> Iterator[sqlite3.Connection]:
+        """Open a SQLite connection, apply standard PRAGMAs, commit/rollback, and close."""
+        path = Path(db_path).expanduser()
+        if ensure_parent:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(path), timeout=timeout, check_same_thread=check_same_thread)
+        if row_factory is not None:
+            conn.row_factory = row_factory
+        try:
+            if wal:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=NORMAL;")
+            if busy_timeout_ms is not None:
+                conn.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)};")
+            if foreign_keys:
+                conn.execute("PRAGMA foreign_keys=ON;")
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+
 def _resolve_workspace_from_config() -> Optional[Path]:
     """Return configured storage.workspace without forcing config load in bare tests."""
     try:
@@ -101,16 +141,13 @@ class SQLiteStoreBase:
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
         """Open a WAL-mode SQLite connection, commit/rollback on exit, and always close it."""
-        conn = sqlite3.connect(str(self._db_path), timeout=self._timeout)
-        if self._row_factory is not None:
-            conn.row_factory = self._row_factory
-        try:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        with SQLiteManager.open(
+            self._db_path,
+            timeout=self._timeout,
+            row_factory=self._row_factory,
+            ensure_parent=False,
+        ) as conn:
+            yield conn
 
     def _get_connection(self) -> Iterator[sqlite3.Connection]:
         """Compatibility alias for `_connection` context manager."""

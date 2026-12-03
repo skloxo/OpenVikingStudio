@@ -28,9 +28,11 @@ from typing import Any, Dict, List, Optional
 import uuid
 from pydantic import BaseModel, Field
 
+from openviking.storage.sqlite_base import SQLiteStoreBase, get_openviking_data_dir
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_AUDIT_DB_PATH = Path.home() / ".openviking" / "data" / "audit_ledger.db"
+DEFAULT_AUDIT_DB_PATH = get_openviking_data_dir("audit_ledger.db")
 
 
 class AuditEvent(BaseModel):
@@ -46,34 +48,19 @@ class AuditEvent(BaseModel):
     created_at: float = Field(default_factory=time.time)
 
 
-class UniversalAuditLedger:
+class UniversalAuditLedger(SQLiteStoreBase):
     """Thread-safe SQLite audit ledger SSOT."""
 
-    _instance: Optional[UniversalAuditLedger] = None
-    _singleton_lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path | str] = None):
-        self._db_path = Path(db_path) if db_path else DEFAULT_AUDIT_DB_PATH
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path | str] = None) -> "UniversalAuditLedger":
-        with cls._singleton_lock:
-            if cls._instance is None:
-                cls._instance = cls(db_path=db_path)
-            return cls._instance
-
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=30.0, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode = WAL;")
-        conn.execute("PRAGMA synchronous = NORMAL;")
-        return conn
+        super().__init__(
+            db_path=db_path,
+            default_rel_path="audit_ledger.db",
+            timeout=30.0,
+        )
+        self._lock = self._db_lock
 
     def _init_db(self) -> None:
-        with self._lock, self._get_connection() as conn:
+        with self._db_lock, self._connection() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS universal_audit_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,

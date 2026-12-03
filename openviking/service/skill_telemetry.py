@@ -21,48 +21,24 @@ from openviking_cli.utils import get_logger
 logger = get_logger(__name__)
 
 
-class SkillTelemetryStore:
+from openviking.storage.sqlite_base import SQLiteStoreBase
+
+
+class SkillTelemetryStore(SQLiteStoreBase):
     """Thread-safe SQLite store for skill usage telemetry and ROI evaluation."""
 
-    _instance: Optional[SkillTelemetryStore] = None
-    _lock = threading.Lock()
-
     def __init__(self, db_path: Optional[Path] = None):
-        if db_path is None:
-            data_dir = Path.home() / ".openviking" / "data" / "skills"
-            data_dir.mkdir(parents=True, exist_ok=True)
-            db_path = data_dir / "skill_telemetry.db"
-        else:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
+        super().__init__(
+            db_path=db_path,
+            default_rel_path=Path("skills") / "skill_telemetry.db",
+            timeout=10.0,
+        )
 
-        self._db_path = db_path
-        self._db_lock = threading.Lock()
-        self._init_db()
-
-    @classmethod
-    def get_instance(cls, db_path: Optional[Path] = None) -> SkillTelemetryStore:
-        """Double-checked locking singleton accessor."""
-        if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = cls(db_path=db_path)
-        return cls._instance
-
-    @classmethod
-    def reset_instance(cls) -> None:
-        """Reset singleton instance (used for test isolation)."""
-        with cls._lock:
-            cls._instance = None
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self._db_path), timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+    def _connect(self):
+        return self._connection()
 
     def _init_db(self) -> None:
-        with self._db_lock, self._connect() as conn:
+        with self._db_lock, self._connection() as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS skill_events (
