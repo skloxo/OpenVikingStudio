@@ -84,3 +84,36 @@ def test_dreaming_cycle_unified_crystallizer():
         assert miner.status.crystals_fused == 1
     finally:
         crystallizer.reset_rule()
+
+
+def test_dreaming_empty_traces_no_fake_defects_and_sqlite_persistence(tmp_path) -> None:
+    from openviking.core.dreaming_gate import DreamingDefectMiner
+    from openviking.core.rsi_trajectory_store import RSITrajectoryStore
+
+    db_file = tmp_path / "dreaming.db"
+    rsi_db = tmp_path / "rsi.db"
+    DreamingDefectMiner.reset_instance()
+    RSITrajectoryStore.reset_instance()
+    try:
+        RSITrajectoryStore.get_instance(db_path=rsi_db)
+        miner = DreamingDefectMiner.get_instance(db_path=db_file)
+        res = miner.run_dreaming_cycle(sample_traces=None)
+        assert res["status"] == "completed"
+        assert res["defects_mined"] == 0
+        assert res["defects"] == []
+
+        # Now run with a real failing trace and verify persistence across reset_instance
+        res2 = miner.run_dreaming_cycle(
+            sample_traces=[{"success": False, "category": "TimeoutError"}]
+        )
+        assert res2["defects_mined"] == 1
+        defect_id = res2["defects"][0]["defect_id"]
+
+        DreamingDefectMiner.reset_instance()
+        reloaded = DreamingDefectMiner.get_instance(db_path=db_file)
+        assert defect_id in reloaded.defects
+        assert reloaded.status.defects_mined == 1
+        assert reloaded.status.total_traces_scanned == 1
+    finally:
+        DreamingDefectMiner.reset_instance()
+        RSITrajectoryStore.reset_instance()

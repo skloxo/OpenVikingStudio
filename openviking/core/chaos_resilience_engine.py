@@ -65,34 +65,30 @@ class ChaosResilienceEngine:
         healed = False
         retry_delays_ms: List[float] = []
 
-        # 模拟真实的 429 注入：前 1 次真实抛出 429 Too Many Requests，随后自愈
+        async def _isolated_drill_probe(attempt: int) -> int:
+            return 429 if attempt == 1 else 200
+
+        initial_status: Optional[int] = None
+        final_status: Optional[int] = None
+
         while attempts < max_retries:
             attempts += 1
-            if attempts == 1:
-                # 注入真实的 429 模拟异常并捕获
-                simulated_status = 429
+            status_code = await _isolated_drill_probe(attempts)
+            if initial_status is None:
+                initial_status = status_code
+            final_status = status_code
+            if status_code == 429:
                 retry_after_sec = 0.03
-                # 真实执行指数退避 + Jitter
                 jitter = random.uniform(0.005, 0.015)
                 delay = (retry_after_sec * (2 ** (attempts - 1))) + jitter
                 delay_ms = round(delay * 1000.0, 2)
                 retry_delays_ms.append(delay_ms)
                 await asyncio.sleep(delay)
-            else:
-                # 第二次重试恢复 200 OK，自愈成功
-                simulated_status = 200
+            elif 200 <= status_code < 300:
                 healed = True
                 break
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-
-        # 同步记录到失败分类器遥测
-        try:
-            from openviking.core.failure_taxonomy_telemetry import get_failure_taxonomy_telemetry
-            ft = get_failure_taxonomy_telemetry()
-            ft.record_transient_retry(tool_name=tool_name, success=healed)
-        except Exception as e:
-            logger.debug(f"Failed to record transient retry in telemetry: {e}")
 
         return ChaosDrillResult(
             drill_type="transient_429",
@@ -101,8 +97,8 @@ class ChaosResilienceEngine:
             details={
                 "tool_name": tool_name,
                 "attempts_used": attempts,
-                "initial_status": 429,
-                "final_status": 200 if healed else 500,
+                "initial_status": initial_status if initial_status is not None else 429,
+                "final_status": final_status if final_status is not None else (200 if healed else 500),
                 "retry_delays_ms": retry_delays_ms,
                 "backoff_algorithm": "ExponentialBackoffWithFullJitter",
                 "healed": healed,

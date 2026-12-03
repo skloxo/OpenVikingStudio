@@ -36,7 +36,10 @@ class ReexecuteRequest(BaseModel):
     patch_id: str
     task_id: str
     student_model_id: str = "student_local_7b"
-    force_mock_outcome: Optional[bool] = None
+    validation_command: Optional[str] = None
+    test_command: Optional[str] = None
+    cwd: Optional[str] = None
+    timeout_sec: Optional[float] = None
 
 
 class ConsolidateRequest(BaseModel):
@@ -139,7 +142,10 @@ def reexecute_rule(req: ReexecuteRequest) -> ReexecutionResult:
         patch=rule,
         task_id=req.task_id,
         student_model_id=req.student_model_id,
-        force_mock_outcome=req.force_mock_outcome,
+        validation_command=req.validation_command,
+        test_command=req.test_command,
+        cwd=req.cwd,
+        timeout_sec=req.timeout_sec,
     )
     skill_kd_store.record_result(result)
     return result

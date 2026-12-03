@@ -51,27 +51,57 @@ class ReexecutionSandboxGate:
         patch: CandidateRulePatch,
         task_id: str,
         student_model_id: str = "student_7b",
-        force_mock_outcome: Optional[bool] = None,
+        validation_command: Optional[str] = None,
+        test_command: Optional[str] = None,
+        cwd: Optional[str] = None,
+        timeout_sec: Optional[float] = None,
     ) -> ReexecutionResult:
         """
-        Runs the student model in a test sandbox with the rule patch active.
-        Rule must turn the previously failing task green (exit code 0).
+        Runs a real validation or test command in an isolated sandbox subprocess.
+        Rejects immediately if neither validation_command nor test_command is provided.
         """
-        t0 = time.time()
+        t0 = time.perf_counter()
 
-        # In production/sandbox, this hooks into the sandbox runner.
-        # If force_mock_outcome is provided, respect it; otherwise heuristic check.
-        if force_mock_outcome is not None:
-            turned_green = force_mock_outcome
+        test_cmd = (test_command or "").strip()
+        val_cmd = (validation_command or "").strip()
+        rejection_reason: Optional[str] = None
+        exit_code = 1
+        failing_assertions = 1
+
+        if test_cmd:
+            from openviking.core.test_retina_runner import TestRetinaRunner
+
+            runner = TestRetinaRunner(timeout_sec=timeout_sec or 60.0)
+            retina_res = runner.run_tests(command=test_cmd, cwd=cwd, timeout=timeout_sec)
+            turned_green = bool(retina_res.is_valid and retina_res.exit_code == 0)
+            exit_code = retina_res.exit_code
+            failing_assertions = 0 if turned_green else max(1, retina_res.failed + retina_res.errors)
+            if not turned_green:
+                rejection_reason = (
+                    retina_res.rejection_reason
+                    or f"Test command failed (exit={retina_res.exit_code}, failed={retina_res.failed})."
+                )
+        elif val_cmd:
+            from openviking.core.polar_judge import PolarJudge, PolarVerdict
+
+            judge = PolarJudge(default_timeout_sec=timeout_sec or 30.0)
+            probe_res = judge.probe(command=val_cmd, timeout_sec=timeout_sec, cwd=cwd)
+            turned_green = probe_res.verdict == PolarVerdict.PASS
+            exit_code = probe_res.exit_code
+            failing_assertions = 0 if turned_green else 1
+            if not turned_green:
+                rejection_reason = (
+                    f"Validation command failed (verdict={probe_res.verdict.value}, exit={probe_res.exit_code})."
+                )
         else:
-            # Concrete heuristic: Actionable rules containing "DO NOT" and "INSTEAD" succeed
-            turned_green = (
-                "DO NOT" in patch.rule_content
-                and "INSTEAD" in patch.rule_content
-                and len(patch.rule_content) > 20
+            turned_green = False
+            exit_code = 1
+            failing_assertions = 1
+            rejection_reason = (
+                "Rejected: neither validation_command nor test_command provided for physical sandbox re-execution."
             )
 
-        elapsed = round(time.time() - t0 + 0.12, 3)
+        elapsed = round(time.perf_counter() - t0, 4)
 
         if turned_green:
             patch.verified_green = True
@@ -88,17 +118,17 @@ class ReexecutionSandboxGate:
             )
         else:
             patch.verified_green = False
-            patch.verification_notes = "Sandbox re-execution FAILED: student still diverged or crashed."
+            patch.verification_notes = f"Sandbox re-execution FAILED: {rejection_reason}"
             return ReexecutionResult(
                 patch_id=patch.patch_id,
                 task_id=task_id,
                 student_model_id=student_model_id,
                 turned_green=False,
-                exit_code=1,
-                failing_assertions_remaining=1,
+                exit_code=exit_code,
+                failing_assertions_remaining=failing_assertions,
                 execution_time_sec=elapsed,
                 gate_verdict="REJECTED",
-                rejection_reason="Student model failed to turn task green with this rule patch.",
+                rejection_reason=rejection_reason,
             )
 
 

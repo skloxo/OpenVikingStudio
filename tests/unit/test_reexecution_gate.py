@@ -11,7 +11,7 @@ from openviking.core.skill_kd_bifurcation import CandidateRulePatch
 
 
 def test_reexecution_sandbox_gate_pass_and_reject() -> None:
-    # 1. Valid actionable rule containing DO NOT and INSTEAD
+    # 1. Valid rule evaluated via real PolarJudge validation_command
     valid_rule = CandidateRulePatch(
         rule_content="When in state (AssertionError), DO NOT perform 'task.cancel()'. INSTEAD, execute 'await asyncio.gather'.",
         applicable_scenario="asyncio_concurrency",
@@ -23,14 +23,15 @@ def test_reexecution_sandbox_gate_pass_and_reject() -> None:
         patch=valid_rule,
         task_id="task_001",
         student_model_id="student_7b",
+        validation_command="/usr/bin/python3 -c 'assert 1 + 1 == 2'",
     )
     assert res_pass.turned_green is True
     assert res_pass.exit_code == 0
     assert res_pass.gate_verdict == "ACCEPTED"
     assert valid_rule.verified_green is True
 
-    # 2. Vague reflective thought without actionable INSTEAD
-    vague_rule = CandidateRulePatch(
+    # 2. Failing validation_command rejects
+    failing_rule = CandidateRulePatch(
         rule_content="I should be more careful next time when cancelling tasks.",
         applicable_scenario="asyncio_concurrency",
         bifurcation_id="bif_456",
@@ -38,14 +39,25 @@ def test_reexecution_sandbox_gate_pass_and_reject() -> None:
     )
 
     res_fail = ReexecutionSandboxGate.evaluate_rule_in_sandbox(
-        patch=vague_rule,
+        patch=failing_rule,
         task_id="task_001",
         student_model_id="student_7b",
+        validation_command="/usr/bin/python3 -c 'import sys; sys.exit(1)'",
     )
     assert res_fail.turned_green is False
     assert res_fail.exit_code == 1
     assert res_fail.gate_verdict == "REJECTED"
-    assert vague_rule.verified_green is False
+
+    # 3. Missing both validation_command and test_command rejects immediately (even if text has DO NOT / INSTEAD)
+    res_missing_cmd = ReexecutionSandboxGate.evaluate_rule_in_sandbox(
+        patch=valid_rule,
+        task_id="task_002",
+        student_model_id="student_7b",
+    )
+    assert res_missing_cmd.turned_green is False
+    assert res_missing_cmd.gate_verdict == "REJECTED"
+    assert "validation_command" in (res_missing_cmd.rejection_reason or "")
+    assert failing_rule.verified_green is False
 
 
 def test_rule_consolidation_and_sweet_spot() -> None:

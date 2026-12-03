@@ -95,20 +95,34 @@ def test_extract_bifurcation_api(client: TestClient) -> None:
     assert len(data["candidate_rules"]) == 1
     patch_id = data["candidate_rules"][0]["patch_id"]
 
-    # Now re-execute this rule in sandbox
+    # Now re-execute this rule in sandbox with a real validation command
     reexec_res = client.post(
         "/api/v1/skill-kd/reexecute",
         json={
             "patch_id": patch_id,
             "task_id": "task_api_01",
             "student_model_id": "student_test",
-            "force_mock_outcome": True,
+            "validation_command": "/usr/bin/python3 -c 'assert 1 + 1 == 2'",
         },
     )
     assert reexec_res.status_code == 200
     reexec_data = reexec_res.json()
     assert reexec_data["turned_green"] is True
     assert reexec_data["gate_verdict"] == "ACCEPTED"
+
+    # Missing both validation_command and test_command must be rejected
+    reject_res = client.post(
+        "/api/v1/skill-kd/reexecute",
+        json={
+            "patch_id": patch_id,
+            "task_id": "task_api_01",
+            "student_model_id": "student_test",
+        },
+    )
+    assert reject_res.status_code == 200
+    reject_data = reject_res.json()
+    assert reject_data["turned_green"] is False
+    assert reject_data["gate_verdict"] == "REJECTED"
 
 
 def test_consolidate_api(client: TestClient) -> None:
