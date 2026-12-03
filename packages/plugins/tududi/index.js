@@ -14,6 +14,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import Schema from './schema.js'
+import { PLUGIN_CONFIG_FILENAME } from './local-config-bridge.js'
 
 export const name = 'dsh-plugin-tududi'
 export const inject = ['agents', 'tools', 'systemPrompt']
@@ -49,7 +50,7 @@ function getDshDir() {
 
 function readUiSavedConfig() {
   try {
-    const p = resolve(getDshDir(), 'openviking-plugins-config.json')
+    const p = resolve(getDshDir(), PLUGIN_CONFIG_FILENAME)
     if (existsSync(p)) {
       const all = JSON.parse(readFileSync(p, 'utf8'))
       return all[PKG_NAME] || all[SHORT_NAME] || {}

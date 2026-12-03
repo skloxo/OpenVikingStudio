@@ -42,13 +42,15 @@ if (Config && !Config['~standard']) {
   }
 }
 
+import { listenWithDynamicFallback, PLUGIN_CONFIG_FILENAME } from './local-config-bridge.js'
+
 function getDshDir() {
   const home = process.env.USERPROFILE || process.env.HOME || homedir()
   return resolve(home, '.dsh')
 }
 
 function getUiConfigStorePath() {
-  return resolve(getDshDir(), 'openviking-plugins-config.json')
+  return resolve(getDshDir(), PLUGIN_CONFIG_FILENAME)
 }
 
 function readUiSavedConfig() {
@@ -243,10 +245,7 @@ function ensureKpvProbeBridge() {
       res.end()
     })
 
-    srv.on('error', () => {})
-    srv.listen(19341, '127.0.0.1', () => {
-      try { srv.unref() } catch (_) {}
-    })
+    listenWithDynamicFallback(srv, 19341, getDshDir(), 'keepass-vault-probe')
     globalThis.__kpv_dsh_probe_server__ = srv
   } catch (_) {}
 }

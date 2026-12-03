@@ -15,23 +15,11 @@ import urllib.request
 from pathlib import Path
 
 
+from openviking_plugin_common import load_plugin_config as _load_plugin_config
+
+
 def load_plugin_config():
-    plugin_dir = Path(__file__).resolve().parent.parent
-    config_file = plugin_dir / "config.json"
-    api = os.environ.get("OPENVIKING_API", "").strip()
-    key = os.environ.get("OPENVIKING_API_KEY", "").strip()
-    if config_file.exists():
-        try:
-            with open(config_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if not api:
-                    api = data.get("api_url", "").strip()
-                if not key:
-                    key = data.get("api_key", "").strip()
-        except Exception:
-            pass
-    api = api or "http://127.0.0.1:1933"
-    return api.rstrip("/"), key, plugin_dir
+    return _load_plugin_config(__file__)
 
 
 def is_guard_enabled(api: str, key: str, plugin_dir: Path) -> bool:

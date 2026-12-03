@@ -27,15 +27,14 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 from typing import Any, Dict, Tuple
 
-FORBIDDEN_TAGS = {
-    "today", "someday", "汇报",
-    "p0", "p1", "p2", "p3", "urgent", "high", "medium", "low",
-    "紧急", "高优", "高优先级", "低优先级", "重要",
-    "todo", "done", "in_progress", "待办", "进行中", "已完成", "未开始",
-    "工作", "个人",
-}
+_PLUGIN_ROOT = str(Path(__file__).resolve().parent.parent)
+if _PLUGIN_ROOT not in sys.path:
+    sys.path.insert(0, _PLUGIN_ROOT)
+
+from openviking_plugin_common import FORBIDDEN_TAGS
 
 VALID_TASK_STATUS = {
     "not_started", "pending", "planned", "in_progress",

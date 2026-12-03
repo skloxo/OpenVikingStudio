@@ -10,6 +10,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { resolveOpenVikingCredentials } from './shared/credentials.mjs'
+import { ensureLocalConfigBridge as _ensureLocalConfigBridge, PLUGIN_CONFIG_FILENAME } from './local-config-bridge.js'
 
 const PKG_NAME = 'dsh-plugin-openviking-ops'
 const TARGET_PLUGIN = 'openviking-ops'
@@ -20,7 +21,7 @@ function getDshDir() {
 }
 
 function getUiConfigStorePath() {
-  return resolve(getDshDir(), 'openviking-plugins-config.json')
+  return resolve(getDshDir(), PLUGIN_CONFIG_FILENAME)
 }
 
 function readUiSavedConfig() {
@@ -46,65 +47,11 @@ function readUiSavedConfig() {
 }
 
 function ensureLocalConfigBridge(onConfigUpdated) {
-  if (!globalThis.__ov_dsh_listeners__) {
-    globalThis.__ov_dsh_listeners__ = new Set()
-  }
-  globalThis.__ov_dsh_listeners__.add(onConfigUpdated)
-
-  if (!globalThis.__ov_dsh_config_server__) {
-    try {
-      const srv = createServer((req, res) => {
-        res.setHeader('Access-Control-Allow-Origin', '*')
-        res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-        if (req.method === 'OPTIONS') {
-          res.writeHead(204)
-          res.end()
-          return
-        }
-        if (req.method === 'POST' && req.url === '/ov-dsh-config') {
-          let body = ''
-          req.on('data', chunk => { body += chunk })
-          req.on('end', () => {
-            try {
-              const payload = JSON.parse(body || '{}')
-              const storePath = getUiConfigStorePath()
-              mkdirSync(dirname(storePath), { recursive: true })
-              let existing = {}
-              if (existsSync(storePath)) {
-                try { existing = JSON.parse(readFileSync(storePath, 'utf8')) } catch (_) {}
-              }
-              if (payload.pluginId) existing[payload.pluginId] = payload.config || {}
-              if (payload.shortName) existing[payload.shortName] = payload.config || {}
-              writeFileSync(storePath, JSON.stringify(existing, null, 2), 'utf8')
-              for (const fn of globalThis.__ov_dsh_listeners__ || []) {
-                try { fn(payload) } catch (_) {}
-              }
-              res.writeHead(200, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ ok: true }))
-            } catch (err) {
-              res.writeHead(400, { 'Content-Type': 'application/json' })
-              res.end(JSON.stringify({ ok: false, error: String(err) }))
-            }
-          })
-          return
-        }
-        res.writeHead(404)
-        res.end()
-      })
-      srv.on('error', () => {})
-      srv.listen(19339, '127.0.0.1', () => {
-        try { srv.unref() } catch (_) {}
-      })
-      globalThis.__ov_dsh_config_server__ = srv
-    } catch (_) {}
-  }
-
-  return () => {
-    try {
-      globalThis.__ov_dsh_listeners__?.delete(onConfigUpdated)
-    } catch (_) {}
-  }
+  return _ensureLocalConfigBridge({
+    dshDir: getDshDir(),
+    storePath: getUiConfigStorePath(),
+    onConfigUpdated,
+  })
 }
 
 function selfHealLegacyResidues() {

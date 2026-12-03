@@ -23,6 +23,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from openviking_plugin_common import atomic_write_json, prune_pending_harvest
 from typing import Any, Dict, List, Optional, Tuple
 
 # SECTION: UTF-8 Safeguard
@@ -278,24 +280,22 @@ def main():
     if result["had_error"] and result["resolved_in_turn"] and not result["has_ledger"]:
         pending_dir = PLUGIN_DIR / "pending_harvest"
         pending_dir.mkdir(parents=True, exist_ok=True)
+        prune_pending_harvest(pending_dir, ttl_seconds=7 * 86400)
         session_id = extract_session_id(transcript_path)
         record_file = pending_dir / f"harvest_{session_id}.json"
         try:
-            with open(record_file, "w", encoding="utf-8") as f:
-                json.dump(
-                    {
-                        "session_id": session_id,
-                        "transcript_path": str(transcript_path),
-                        "peer_id": ws_state.get("peer_id", ""),
-                        "workspace_root": ws_state.get("workspace_root", ""),
-                        "timestamp": datetime.datetime.now().isoformat(),
-                        "error_summary": result["error_summary"],
-                        "note": "检测到会话成功自愈报错但未显式写入体外大脑，已加入待结晶对账队列",
-                    },
-                    f,
-                    ensure_ascii=False,
-                    indent=2,
-                )
+            atomic_write_json(
+                record_file,
+                {
+                    "session_id": session_id,
+                    "transcript_path": str(transcript_path),
+                    "peer_id": ws_state.get("peer_id", ""),
+                    "workspace_root": ws_state.get("workspace_root", ""),
+                    "timestamp": datetime.datetime.now().isoformat(),
+                    "error_summary": result["error_summary"],
+                    "note": "检测到会话成功自愈报错但未显式写入体外大脑，已加入待结晶对账队列",
+                },
+            )
             log(f"📌 已生成未回填经验候选题材: {record_file.name}")
         except Exception:
             pass

@@ -85,13 +85,8 @@ def _normalize_tools_schema(result_str: str) -> str:
 
 
 
-FORBIDDEN_TAGS = {
-    "today", "someday", "汇报",
-    "p0", "p1", "p2", "p3", "urgent", "high", "medium", "low",
-    "紧急", "高优", "高优先级", "低优先级", "重要",
-    "todo", "done", "in_progress", "待办", "进行中", "已完成", "未开始",
-    "工作", "个人",
-}
+from openviking_plugin_common import FORBIDDEN_TAGS
+
 
 def _sanitize_task_args(tool_name: str, args: Dict[str, Any]) -> tuple[Dict[str, Any], bool]:
     import re
