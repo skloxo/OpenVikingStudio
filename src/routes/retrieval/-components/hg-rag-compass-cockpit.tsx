@@ -100,6 +100,7 @@ export function HGRAGCompassCockpit() {
       const res = await ovClient.instance.get<CompassNodeResponse>(`/api/v1/rag/compass/node/${currentAnchorId}`)
       return res.data
     },
+    enabled: Boolean(currentAnchorId),
   })
 
   // 3. Navigation mutation

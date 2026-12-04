@@ -28,6 +28,17 @@ class LineageRequest(BaseModel):
     node_id: str
 
 
+@router.get("/api/v1/rag/compass/anchors")
+async def get_compass_anchors(_ctx: RequestContext = Depends(get_request_context)):
+    """List available root/anchor nodes from the serving compass navigator."""
+    manager = KnowledgeDeskManager.get_instance()
+    nav = manager.get_serving_navigator()
+    nodes = list(getattr(nav, "_nodes", {}).values())
+    root_or_all = [n for n in nodes if n.depth == 0] or nodes
+    anchors = [{"id": n.node_id, "label": n.title or n.node_id} for n in root_or_all[:50]]
+    return JSONResponse(status_code=200, content={"anchors": anchors})
+
+
 @router.get("/api/v1/rag/compass/stats")
 async def get_compass_stats(_ctx: RequestContext = Depends(get_request_context)):
     """Get operational statistics for the read/write decoupled knowledge desk."""

@@ -70,10 +70,16 @@ def test_ops_sentinel_probes_status_and_dlq(tmp_path, monkeypatch, capsys) -> No
 
 
 def test_plugin_configs_free_of_personal_paths_and_version_aligned() -> None:
-    kp_mcp = (REPO_ROOT / "integrations/antigravity/keepass-vault/mcp_config.json").read_text(encoding="utf-8")
-    ov_hooks = (REPO_ROOT / "integrations/antigravity/openviking-memory/hooks.json").read_text(encoding="utf-8")
-    assert "C:/Users/Skl" not in kp_mcp
-    assert "C:/Users/Skl" not in ov_hooks
+    for root in (
+        REPO_ROOT / "packages/plugins",
+        REPO_ROOT / "integrations/antigravity",
+    ):
+        for cfg_name in ("mcp_config.json", "hooks.json"):
+            for cfg_path in root.rglob(cfg_name):
+                txt = cfg_path.read_text(encoding="utf-8")
+                assert "C:/Users/Skl" not in txt, f"Personal path leaked in {cfg_path}"
+                assert "C:/Python" not in txt, f"Hardcoded Python path leaked in {cfg_path}"
+                assert "AppData/Local/Programs/Python" not in txt, f"Hardcoded Python path leaked in {cfg_path}"
 
     dsh_pkg = json.loads((REPO_ROOT / "integrations/deepseek-harness/dsh-plugin-openviking/package.json").read_text(encoding="utf-8"))
     dsh_cfg = (REPO_ROOT / "integrations/deepseek-harness/dsh-plugin-openviking/config.mjs").read_text(encoding="utf-8")
