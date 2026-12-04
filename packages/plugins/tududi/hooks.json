@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python.exe -X utf8 -E -s -S ${pluginDir}/hooks/tududi_guard.py",
+            "command": "python -X utf8 -E -s -S ${pluginDir}/hooks/tududi_guard.py",
             "timeout": 3
           }
         ]

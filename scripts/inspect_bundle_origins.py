@@ -17,7 +17,7 @@ req = urllib.request.Request(
 )
 
 try:
-    with urllib.request.urlopen(req) as resp:
+    with urllib.request.urlopen(req, timeout=10) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         skills = data.get("result", {}).get("skills", [])
         print(f"Total skills returned from API: {len(skills)}")

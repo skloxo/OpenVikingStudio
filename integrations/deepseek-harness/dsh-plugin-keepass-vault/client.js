@@ -393,7 +393,8 @@ window.__ModuleLoader__.load({
           fetch('http://127.0.0.1:19341/kpv-save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ kdbxPath: saved.endpointUrl, masterPassword: saved.userKey })
+            body: JSON.stringify({ kdbxPath: saved.endpointUrl, masterPassword: saved.userKey }),
+            signal: AbortSignal.timeout(3000)
           }).catch(() => {});
         }
       } catch (_) {}

@@ -80,7 +80,8 @@ def upload_text_as_resource(name, text):
     file_obj = io.BytesIO(text.encode("utf-8"))
     resp = requests.post(
         f"{OV_BASE}/resources/temp_upload",
-        files={"file": (f"{name}.md", file_obj, "text/markdown")}
+        files={"file": (f"{name}.md", file_obj, "text/markdown")},
+        timeout=10,
     )
     if resp.status_code != 200:
         raise Exception(f"temp_upload failed: {resp.status_code} {resp.text[:200]}")
@@ -95,13 +96,13 @@ def upload_text_as_resource(name, text):
         "temp_file_id": temp_file_id,
         "metadata": {"source": "mimocode", "type": "session"}
     }
-    resp2 = requests.post(f"{OV_BASE}/resources/add_resource", json=payload)
+    resp2 = requests.post(f"{OV_BASE}/resources/add_resource", json=payload, timeout=10)
     if resp2.status_code not in (200, 201):
         raise Exception(f"add_resource failed: {resp2.status_code} {resp2.text[:200]}")
     return resp2.json()
 
 def commit_namespace():
-    resp = requests.post(f"{OV_BASE}/resources/commit", json={"namespace": NAMESPACE})
+    resp = requests.post(f"{OV_BASE}/resources/commit", json={"namespace": NAMESPACE}, timeout=10)
     if resp.status_code not in (200, 202):
         print(f"  [WARN] commit returned {resp.status_code}: {resp.text[:100]}")
     else:

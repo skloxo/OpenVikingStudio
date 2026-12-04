@@ -1,50 +1,73 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""Check plugin version parity across packages/plugins, integrations/antigravity, and host config."""
+
 import json
+import sys
 from pathlib import Path
 
-repo_plugins = Path("integrations/antigravity")
-installed_plugins = Path.home() / ".gemini" / "config" / "plugins"
-cfg_path = Path.home() / ".gemini" / "config" / "config.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-with open(cfg_path, "r", encoding="utf-8") as f:
-    cfg = json.load(f)
-cfg_plugins = cfg.get("plugins", {})
+CANONICAL_PLUGINS = REPO_ROOT / "packages" / "plugins"
+LEGACY_PLUGINS = REPO_ROOT / "integrations" / "antigravity"
+INSTALLED_PLUGINS = Path.home() / ".gemini" / "config" / "plugins"
+CFG_PATH = Path.home() / ".gemini" / "config" / "config.json"
 
-print("| 插件名称 | 母本 plugin.json | 母本 setup.py | 已安装 plugin.json | 宿主 config.json | 状态 |")
-print("| :--- | :--- | :--- | :--- | :--- | :--- |")
 
-for p_dir in sorted(repo_plugins.iterdir()):
-    if not p_dir.is_dir():
-        continue
-    p_name = p_dir.name
-    pj = p_dir / "plugin.json"
-    repo_ver = "N/A"
-    if pj.exists():
-        with open(pj, "r", encoding="utf-8") as f:
-            repo_ver = json.load(f).get("version", "N/A")
+def _read_plugin_version(plugin_dir: Path) -> str:
+    pj = plugin_dir / "plugin.json"
+    if not pj.exists():
+        return "N/A"
+    try:
+        return str(json.loads(pj.read_text(encoding="utf-8")).get("version", "N/A"))
+    except Exception:
+        return "N/A"
 
-    setup_py = p_dir / "setup.py"
-    setup_ver = "N/A"
-    if setup_py.exists():
-        for line in setup_py.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line_str = line.strip()
-            if "VERSION =" in line_str or "PLUGIN_VERSION =" in line_str or "version=" in line_str:
-                setup_ver = line_str
-                break
 
-    inst_pj = installed_plugins / p_name / "plugin.json"
-    inst_ver = "N/A"
-    if inst_pj.exists():
-        with open(inst_pj, "r", encoding="utf-8") as f:
-            inst_ver = json.load(f).get("version", "N/A")
+def _discover_plugins() -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    for root in (LEGACY_PLUGINS, CANONICAL_PLUGINS):
+        if not root.is_dir():
+            continue
+        for p_dir in sorted(root.iterdir()):
+            if p_dir.is_dir() and (p_dir / "plugin.json").exists():
+                found[p_dir.name] = p_dir
+    return found
 
-    cfg_ver = "N/A"
-    if p_name in cfg_plugins:
-        p_info = cfg_plugins[p_name]
-        if isinstance(p_info, dict):
-            cfg_ver = p_info.get("installedFrom", {}).get("version", p_info.get("version", "N/A"))
 
-    ok = (repo_ver == inst_ver == cfg_ver) and repo_ver != "N/A"
-    status = "PASS" if ok else "DRIFT"
-    print(f"| {p_name} | {repo_ver} | {setup_ver} | {inst_ver} | {cfg_ver} | {status} |")
+def main() -> int:
+    cfg_plugins: dict = {}
+    if CFG_PATH.is_file():
+        try:
+            cfg_plugins = json.loads(CFG_PATH.read_text(encoding="utf-8")).get("plugins", {})
+        except Exception:
+            cfg_plugins = {}
+
+    print("| 插件名称 | 母本 plugin.json | 已安装 plugin.json | 宿主 config.json | 状态 |")
+    print("| :--- | :--- | :--- | :--- | :--- |")
+
+    drift_count = 0
+    for p_name, p_dir in sorted(_discover_plugins().items()):
+        repo_ver = _read_plugin_version(p_dir)
+        inst_ver = _read_plugin_version(INSTALLED_PLUGINS / p_name)
+        cfg_ver = "N/A"
+        if p_name in cfg_plugins and isinstance(cfg_plugins[p_name], dict):
+            p_info = cfg_plugins[p_name]
+            cfg_ver = str(p_info.get("installedFrom", {}).get("version", p_info.get("version", "N/A")))
+
+        if inst_ver == "N/A" and cfg_ver == "N/A":
+            ok = repo_ver != "N/A"
+        else:
+            ok = (repo_ver == inst_ver == cfg_ver) and repo_ver != "N/A"
+        status = "PASS" if ok else "DRIFT"
+        if not ok:
+            drift_count += 1
+        print(f"| {p_name} | {repo_ver} | {inst_ver} | {cfg_ver} | {status} |")
+
+    return 0 if drift_count == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -80,6 +80,7 @@ def test_plugin_configs_free_of_personal_paths_and_version_aligned() -> None:
                 assert "C:/Users/Skl" not in txt, f"Personal path leaked in {cfg_path}"
                 assert "C:/Python" not in txt, f"Hardcoded Python path leaked in {cfg_path}"
                 assert "AppData/Local/Programs/Python" not in txt, f"Hardcoded Python path leaked in {cfg_path}"
+                assert "python.exe" not in txt, f"Windows-only python.exe leaked in {cfg_path}"
 
     dsh_pkg = json.loads((REPO_ROOT / "integrations/deepseek-harness/dsh-plugin-openviking/package.json").read_text(encoding="utf-8"))
     dsh_cfg = (REPO_ROOT / "integrations/deepseek-harness/dsh-plugin-openviking/config.mjs").read_text(encoding="utf-8")

@@ -423,7 +423,8 @@ window.__ModuleLoader__.load({
           fetch('http://127.0.0.1:19339/ov-dsh-config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: saved })
+            body: JSON.stringify({ pluginId: PLUGIN_ID, shortName: SHORT_NAME, config: saved }),
+            signal: AbortSignal.timeout(3000)
           }).catch(() => {});
         }
       } catch (_) {}

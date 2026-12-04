@@ -20,7 +20,7 @@ for name in test_virtuals:
     u = f"http://127.0.0.1:1933/api/v1/skills/{name}"
     r = urllib.request.Request(u, headers=headers)
     try:
-        with urllib.request.urlopen(r) as res:
+        with urllib.request.urlopen(r, timeout=10) as res:
             res_data = json.loads(res.read().decode())
             status = res_data.get("status")
             skill_info = res_data.get("result", {})
