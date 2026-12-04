@@ -18,7 +18,13 @@ from pydantic import BaseModel, Field
 
 from openviking.storage.sqlite_base import SQLiteStoreBase
 
-router = APIRouter(tags=["client-capabilities"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    tags=["client-capabilities"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 ASSEMBLY_STORE_FILE = Path(os.path.expanduser("~/.openviking/data/user_plugin_assemblies.json"))
 

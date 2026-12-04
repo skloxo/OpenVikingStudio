@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Authentication and authorization middleware for OpenViking multi-tenant HTTP Server."""
 
+import logging
+import os
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, Query, Request
@@ -291,6 +293,13 @@ def require_role(*allowed_roles: Role):
 
     async def _check(ctx: RequestContext = Depends(get_request_context)):
         if ctx.role not in allowed_roles:
+            if os.environ.get("OPENVIKING_AUTH_AUDIT_ONLY", "").strip().lower() in ("1", "true", "yes"):
+                logging.getLogger("openviking.server.auth").warning(
+                    "[AuthAudit] Role %s would be denied (requires %s)",
+                    ctx.role,
+                    ", ".join(str(r) for r in allowed_roles),
+                )
+                return ctx
             raise PermissionDeniedError(
                 f"Requires role: {', '.join(str(r) for r in allowed_roles)}"
             )

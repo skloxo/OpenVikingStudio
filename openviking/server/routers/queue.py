@@ -21,7 +21,14 @@ from openviking.service.vector_sync_tracker import VectorSyncTracker
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/queue", tags=["queue"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/queue",
+    tags=["queue"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class RetryFailedPayload(BaseModel):
@@ -78,7 +85,7 @@ async def get_dead_letter(dlq_id: int) -> Dict[str, Any]:
     return {"status": "success", "item": item}
 
 
-@router.post("/dlq/{dlq_id}/resolve")
+@router.post("/dlq/{dlq_id}/resolve", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def resolve_dead_letter(dlq_id: int, req: ResolveDeadLetterRequest) -> Dict[str, Any]:
     """Mark a dead letter message as resolved."""
     dlq = DLQManager.get_instance()
@@ -92,7 +99,7 @@ async def resolve_dead_letter(dlq_id: int, req: ResolveDeadLetterRequest) -> Dic
     return {"status": "success", "resolved_id": dlq_id}
 
 
-@router.post("/dlq/{dlq_id}/retry")
+@router.post("/dlq/{dlq_id}/retry", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def retry_dead_letter(dlq_id: int) -> Dict[str, Any]:
     """Retry a dead letter by re-enqueuing its original payload into NamedQueue."""
     dlq = DLQManager.get_instance()
@@ -136,7 +143,7 @@ async def get_sync_metrics(account_id: Optional[str] = Query(None)) -> Dict[str,
     }
 
 
-@router.post("/sync-heal")
+@router.post("/sync-heal", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def heal_unindexed_stragglers(
     account_id: Optional[str] = Query(None),
     max_age_seconds: float = Query(300.0, ge=10.0),
@@ -168,7 +175,7 @@ async def heal_unindexed_stragglers(
     }
 
 
-@router.post("/retry_failed")
+@router.post("/retry_failed", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def retry_failed(
     payload: RetryFailedPayload = RetryFailedPayload(),
 ) -> Response:
@@ -182,7 +189,7 @@ async def retry_failed(
     return Response(status="ok", result=result)
 
 
-@router.post("/clear_dlq")
+@router.post("/clear_dlq", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def clear_dlq(
     payload: ClearDLQPayload = ClearDLQPayload(),
 ) -> Response:

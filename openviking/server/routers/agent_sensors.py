@@ -15,7 +15,14 @@ from openviking.core.agent_sensors import (
     AgentSensorsAggregator,
 )
 
-router = APIRouter(prefix="/api/v1/metrics/agent-sensors", tags=["agent-sensors"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/metrics/agent-sensors",
+    tags=["agent-sensors"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class RecordSampleRequest(BaseModel):

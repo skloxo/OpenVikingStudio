@@ -18,7 +18,14 @@ from openviking.storage.sqlite_base import SQLiteStoreBase
 from openviking_cli.session.user_id import UserIdentifier
 from openviking_gateway.overview import cache_alerts, overview_summary
 
-router = APIRouter(prefix="/api/v1/gateway", tags=["gateway"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/gateway",
+    tags=["gateway"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 _MAX_BUFFER_SIZE = 10_000
 

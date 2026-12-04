@@ -34,8 +34,19 @@ from openviking.storage.agent_principal_store import (
 
 logger = logging.getLogger("openviking.server.routers.agents")
 
-router = APIRouter(prefix="/api/v1/users", tags=["agents"])
-global_agents_router = APIRouter(prefix="/api/v1/agents", tags=["agents"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/users",
+    tags=["agents"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
+global_agents_router = APIRouter(
+    prefix="/api/v1/agents",
+    tags=["agents"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class VerifyAgentCallRequest(BaseModel):

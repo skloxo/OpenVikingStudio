@@ -18,7 +18,14 @@ from fastapi import APIRouter, Query
 from openviking.service.skill_eval_engine import EvalRunner
 from openviking.service.skill_eval_types import EvalRunResult, EvalSummary
 
-router = APIRouter(prefix="/api/v1/skill-eval", tags=["skill-eval"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/skill-eval",
+    tags=["skill-eval"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 # ---------------------------------------------------------------------------
 # 全局单例 EvalRunner（与服务同生命周期）
@@ -41,7 +48,7 @@ _runner = EvalRunner(evals_root=_get_evals_root())
 # 端点实现 (直接返回 Pydantic model，不使用 Response[T] 泛型)
 # ---------------------------------------------------------------------------
 
-@router.post("/run", response_model=EvalRunResult)
+@router.post("/run", response_model=EvalRunResult, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def run_skill_eval(
     skill_name: Optional[str] = Query(
         default="*",

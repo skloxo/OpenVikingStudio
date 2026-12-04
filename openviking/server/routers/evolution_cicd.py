@@ -41,6 +41,9 @@ async def _require_cicd_auth(request: Request) -> None:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
 router = APIRouter(
     prefix="/api/v1/evolution",
     tags=["evolution-cicd"],
@@ -74,7 +77,7 @@ class RollbackRequest(BaseModel):
     package_id: Optional[str] = Field(None, description="Optional specific package ID to revert")
 
 
-@router.post("/pipeline/package")
+@router.post("/pipeline/package", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def create_evolution_package(req: CreatePackageRequest) -> Dict[str, Any]:
     """Create a new candidate evolution package entering the pipeline."""
     pipeline = EvolutionCICDPipeline.get_instance()
@@ -104,7 +107,7 @@ def create_evolution_package(req: CreatePackageRequest) -> Dict[str, Any]:
     }
 
 
-@router.post("/pipeline/advance")
+@router.post("/pipeline/advance", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def advance_evolution_package(req: AdvancePackageRequest) -> Dict[str, Any]:
     """Advance a package through its current pipeline stage towards crystallization."""
     pipeline = EvolutionCICDPipeline.get_instance()
@@ -161,7 +164,7 @@ def list_evolution_packages() -> Dict[str, Any]:
     }
 
 
-@router.post("/dreaming/trigger")
+@router.post("/dreaming/trigger", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def trigger_offline_dreaming(req: Optional[TriggerDreamingRequest] = None) -> Dict[str, Any]:
     """Trigger offline asynchronous Dreaming defect mining and tri-gate fusion."""
     miner = DreamingDefectMiner.get_instance()
@@ -203,7 +206,7 @@ def get_governance_state() -> Dict[str, Any]:
     }
 
 
-@router.post("/governance/level")
+@router.post("/governance/level", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def set_autonomy_level(req: SetAutonomyLevelRequest) -> Dict[str, Any]:
     """Set the system autonomy level (Human Inviolable Decision Right)."""
     pipeline = EvolutionCICDPipeline.get_instance()
@@ -214,7 +217,7 @@ def set_autonomy_level(req: SetAutonomyLevelRequest) -> Dict[str, Any]:
     }
 
 
-@router.post("/governance/rollback")
+@router.post("/governance/rollback", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def emergency_rollback(req: Optional[RollbackRequest] = None) -> Dict[str, Any]:
     """Execute immediate emergency kill-switch, roll back canary, and drop to Level 0."""
     pipeline = EvolutionCICDPipeline.get_instance()

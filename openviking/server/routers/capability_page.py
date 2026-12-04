@@ -20,7 +20,14 @@ from openviking.core.negative_boundary_router import (
     boundary_router,
 )
 
-router = APIRouter(prefix="/api/v1/capability-pages", tags=["CapabilityPages"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/capability-pages",
+    tags=["CapabilityPages"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class CreateCapabilityPageRequest(BaseModel):
@@ -92,7 +99,7 @@ def get_capability_page(skill_id: str) -> CapabilityPage:
     return page
 
 
-@router.post("", response_model=CapabilityPage)
+@router.post("", response_model=CapabilityPage, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def create_or_update_capability_page(req: CreateCapabilityPageRequest) -> CapabilityPage:
     """Create or update a three-segment capability page."""
     page = CapabilityPage(
@@ -112,7 +119,7 @@ def create_or_update_capability_page(req: CreateCapabilityPageRequest) -> Capabi
     return capability_store.upsert_page(page)
 
 
-@router.delete("/{skill_id}")
+@router.delete("/{skill_id}", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def delete_capability_page(skill_id: str) -> Dict[str, Any]:
     """Delete a capability page."""
     success = capability_store.delete_page(skill_id)

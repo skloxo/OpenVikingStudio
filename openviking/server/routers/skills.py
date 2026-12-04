@@ -356,6 +356,22 @@ async def stream_skill_events(
 @router.websocket("/ws")
 async def websocket_skill_events(websocket: WebSocket) -> None:
     """Full-duplex WebSocket endpoint for real-time skill mutation and pipeline events."""
+    from openviking.server.auth import resolve_identity
+    from openviking_cli.exceptions import InvalidArgumentError, PermissionDeniedError, UnauthenticatedError
+
+    try:
+        api_key = websocket.headers.get("x-api-key") or websocket.query_params.get("api_key")
+        await resolve_identity(
+            websocket,  # type: ignore[arg-type]
+            x_api_key=api_key,
+            authorization=websocket.headers.get("authorization"),
+            x_openviking_account=websocket.headers.get("x-openviking-account"),
+            x_openviking_user=websocket.headers.get("x-openviking-user"),
+        )
+    except (UnauthenticatedError, PermissionDeniedError, InvalidArgumentError):
+        await websocket.close(code=1008)
+        return
+
     from openviking.service.skill_event_bus import SkillEventBus
     bus = SkillEventBus.get_instance()
     await bus.subscribe_ws(websocket)

@@ -20,7 +20,14 @@ from openviking.service.skill_fact_compiler import SkillFactCompiler
 from openviking.service.code_fact_compiler import CodeFactCompiler
 
 
-router = APIRouter(prefix="/api/v1/catalog", tags=["catalog"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/catalog",
+    tags=["catalog"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 from openviking.utils.ttl_cache import TTLCache

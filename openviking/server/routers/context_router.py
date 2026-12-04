@@ -22,7 +22,14 @@ from openviking_cli.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/api/v1/context-router", tags=["ContextRouter"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/context-router",
+    tags=["ContextRouter"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 @router.post("/route", response_model=ContextRouteResult)
@@ -60,7 +67,7 @@ async def get_router_stats() -> ContextRouterStats:
     return ContextRouterEngine.get_instance().get_stats()
 
 
-@router.post("/reset-stats")
+@router.post("/reset-stats", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def reset_router_stats() -> Dict[str, str]:
     """Reset cumulative context router statistics."""
     ContextRouterEngine.get_instance().reset_stats()

@@ -16,7 +16,14 @@ from openviking.models.plugin import PluginHealthProbe, QuadPluginDefinition
 from openviking.service.plugin_probes import PluginProbeRunner
 from openviking.service.plugin_registry import PluginRegistry
 
-router = APIRouter(prefix="/api/v1/plugins", tags=["plugins"])
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
+
+router = APIRouter(
+    prefix="/api/v1/plugins",
+    tags=["plugins"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class PluginsListResponse(BaseModel):
