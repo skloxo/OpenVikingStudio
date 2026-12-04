@@ -13,8 +13,6 @@ from openviking.service.skill_event_bus import SkillEventBus, SkillEvent
 from openviking.storage.skill_ingestion_store import SkillIngestionStore, IngestionStatus
 from openviking.service.skill_autonomous_pipeline import SkillAutonomousPipeline
 
-TEST_SKILLS_DIR = Path("/home/skloxo/.openviking/data/viking/default/agent/skills")
-
 SAMPLE_CARD165_SKILL = """---
 name: mock-card165-realtime-bus
 description: 全双工实时事件总线测试规约。

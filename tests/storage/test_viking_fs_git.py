@@ -46,17 +46,52 @@ async def test_show_without_limit_preserves_existing_binding_call():
     ]
 
 
-@pytest.mark.skip(reason="needs git-enabled VikingFS fixture")
-async def test_show_blob_raw_returns_envelope(viking_fs_with_two_commits):
+async def test_show_blob_raw_returns_envelope():
     """show_blob_raw must return the full {oid, size, bytes} dict, not strip it."""
-    vfs, _account, commit_oid, sample_path, sample_bytes = viking_fs_with_two_commits
+    sample_bytes = b"hello snapshot blob\n"
+    commit_oid = "c" * 40
 
-    raw = await vfs.show_blob_raw(commit_oid, path=sample_path)
+    class RecordingAGFS:
+        def __init__(self):
+            self.calls = []
+
+        async def run(self, operation, **kwargs):
+            self.calls.append((operation, kwargs))
+            return {"oid": commit_oid, "size": len(sample_bytes), "bytes": sample_bytes}
+
+    class ShowBlobVikingFS:
+        def __init__(self):
+            self._async_agfs = RecordingAGFS()
+
+        def _ctx_or_default(self, ctx):
+            return ctx
+
+        async def _ensure_access(self, path, ctx):
+            return None
+
+        def _uri_to_tree_path(self, path, *, ctx):
+            return path
+
+    vfs = ShowBlobVikingFS()
+
+    raw = await VikingFS.show_blob_raw(
+        vfs, commit_oid, path="viking://resources/doc.md", ctx=_request_context()
+    )
 
     assert isinstance(raw, dict)
     assert raw["bytes"] == sample_bytes
     assert raw["size"] == len(sample_bytes)
     assert isinstance(raw["oid"], str) and len(raw["oid"]) == 40
+    assert vfs._async_agfs.calls == [
+        (
+            "git_show",
+            {
+                "account": "account",
+                "target_ref": commit_oid,
+                "path": "viking://resources/doc.md",
+            },
+        )
+    ]
 
 
 async def test_diff_reads_blobs_from_resolved_commit_oids():

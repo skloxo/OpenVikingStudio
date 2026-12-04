@@ -14,8 +14,6 @@ from openviking.storage.skill_ingestion_store import (
 from openviking.service.skill_autonomous_pipeline import SkillAutonomousPipeline
 from openviking.service.skill_aliasing_router import SkillAliasingRouter
 
-TEST_SKILLS_DIR = Path("/home/skloxo/.openviking/data/viking/default/agent/skills")
-
 SAMPLE_VALID_SKILL = """---
 name: mock-edge-tunnel-probe
 description: 边缘路由器穿透探针与隧道健康诊断规约。

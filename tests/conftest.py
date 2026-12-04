@@ -357,6 +357,19 @@ def request_context() -> RequestContext:
 
 
 @pytest.fixture(autouse=True)
+def sandbox_host_home_in_tests(tmp_path, monkeypatch, request):
+    """Isolate HOME/USERPROFILE/APPDATA/OPENVIKING_CONFIG_DIR to tmp_path unless @pytest.mark.live_host."""
+    if request.node.get_closest_marker("live_host"):
+        return
+    fake_home = tmp_path / "ov_test_home"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("USERPROFILE", str(fake_home))
+    monkeypatch.setenv("APPDATA", str(fake_home / "AppData" / "Roaming"))
+    monkeypatch.setenv("OPENVIKING_CONFIG_DIR", str(fake_home / ".openviking"))
+
+
+@pytest.fixture(autouse=True)
 def sandbox_agent_sensors_in_tests(tmp_path, monkeypatch):
     """Ensure tests never write to canonical ~/.openviking/data/agent_metrics.jsonl."""
     from openviking.core.agent_sensors import AgentSensorsAggregator
