@@ -375,35 +375,85 @@ class _IdentityASGIMiddleware:
                 replay_receive = _replay_receive
 
                 try:
-                    payload = json.loads(body)
-                    calls = payload if isinstance(payload, list) else [payload]
-                    for call_obj in calls:
-                        if isinstance(call_obj, dict):
-                            m_name = call_obj.get("method")
-                            if m_name == "tools/list":
-                                is_tools_list = True
-                            elif m_name == "tools/call":
-                                params = call_obj.get("params") or {}
-                                tool_name = params.get("name")
-                                if tool_name and tool_name not in allowed_tools_set:
-                                    req_id = call_obj.get("id")
-                                    logger.warning(
-                                        f"Tool ACL Denied: Tool [{tool_name}] not authorized for plugin [{raw_plugin}]"
-                                    )
-                                    resp = JSONResponse(
-                                        {
-                                            "jsonrpc": "2.0",
-                                            "id": req_id,
-                                            "error": {
-                                                "code": -32003,
-                                                "message": f"Permission Denied: Tool [{tool_name}] is not part of plugin [{raw_plugin}] capability package.",
-                                            },
-                                        },
-                                        status_code=403,
-                                    )
-                                    return await resp(scope, _replay_receive, send)
-                except Exception as parse_err:
-                    logger.debug(f"Tool ACL bypass parse error: {parse_err}")
+                    payload = json.loads(body) if body else {}
+                except json.JSONDecodeError:
+                    resp = JSONResponse(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32700, "message": "Parse error: invalid JSON payload."},
+                        },
+                        status_code=400,
+                    )
+                    return await resp(scope, _replay_receive, send)
+
+                if not isinstance(payload, (dict, list)):
+                    resp = JSONResponse(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32600, "message": "Invalid Request: payload must be an object or batch array."},
+                        },
+                        status_code=400,
+                    )
+                    return await resp(scope, _replay_receive, send)
+
+                calls = payload if isinstance(payload, list) else [payload]
+                for call_obj in calls:
+                    if not isinstance(call_obj, dict):
+                        resp = JSONResponse(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": None,
+                                "error": {"code": -32600, "message": "Invalid Request: batch items must be JSON objects."},
+                            },
+                            status_code=400,
+                        )
+                        return await resp(scope, _replay_receive, send)
+
+                    m_name = call_obj.get("method")
+                    if m_name == "tools/list":
+                        is_tools_list = True
+                    elif m_name == "tools/call":
+                        params = call_obj.get("params")
+                        if not isinstance(params, dict):
+                            resp = JSONResponse(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": call_obj.get("id"),
+                                    "error": {"code": -32602, "message": "Invalid params: tools/call params must be an object."},
+                                },
+                                status_code=400,
+                            )
+                            return await resp(scope, _replay_receive, send)
+                        tool_name = params.get("name")
+                        if not isinstance(tool_name, str) or not tool_name.strip():
+                            resp = JSONResponse(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": call_obj.get("id"),
+                                    "error": {"code": -32602, "message": "Invalid params: tool name must be a non-empty string."},
+                                },
+                                status_code=400,
+                            )
+                            return await resp(scope, _replay_receive, send)
+                        if tool_name not in allowed_tools_set:
+                            req_id = call_obj.get("id")
+                            logger.warning(
+                                f"Tool ACL Denied: Tool [{tool_name}] not authorized for plugin [{raw_plugin}]"
+                            )
+                            resp = JSONResponse(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": req_id,
+                                    "error": {
+                                        "code": -32003,
+                                        "message": f"Permission Denied: Tool [{tool_name}] is not part of plugin [{raw_plugin}] capability package.",
+                                    },
+                                },
+                                status_code=403,
+                            )
+                            return await resp(scope, _replay_receive, send)
 
         except (UnauthenticatedError, PermissionDeniedError, InvalidArgumentError) as exc:
             status = (
@@ -2955,14 +3005,24 @@ async def openviking_diff(source_uri: str, target_uri: str) -> str:
     ctx = _get_ctx()
 
     async def _get_text(uri_or_path: str) -> str:
-        p = Path(uri_or_path)
-        if p.exists() and p.is_file():
-            return p.read_text(encoding="utf-8", errors="replace")
-        resolved = _safe_resolve_target_uri(uri_or_path, ctx)
-        try:
-            return await service.fs.read_visible(resolved, ctx=ctx)
-        except Exception:
-            return ""
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        if uri_or_path.startswith("viking://"):
+            resolved = _safe_resolve_target_uri(uri_or_path, ctx)
+            try:
+                return await service.fs.read_visible(resolved, ctx=ctx)
+            except Exception:
+                return ""
+
+        allowed_root = Path(get_openviking_data_dir()).resolve()
+        candidate = Path(uri_or_path).resolve()
+        if not candidate.is_relative_to(allowed_root):
+            raise PermissionError(
+                f"Access denied: path '{uri_or_path}' is outside allowed data root."
+            )
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8", errors="replace")
+        return ""
 
     text1 = await _get_text(source_uri)
     text2 = await _get_text(target_uri)
@@ -3031,7 +3091,7 @@ async def openviking_smart_read(
         return f"Error executing smart_read: {e}"
 
 
-@mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)
+@mcp.tool(annotations=_RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS)
 async def openviking_skills(
     action: str = "list",
     name: str = "",
