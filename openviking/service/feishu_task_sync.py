@@ -17,9 +17,12 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
+
+import httpx
 
 from openviking.service.task_tracker import TaskRecord, TaskStatus, get_task_tracker
 
@@ -77,18 +80,18 @@ class FeishuTaskSyncBridge:
     _instance: Optional["FeishuTaskSyncBridge"] = None
     _lock = threading.Lock()
 
-    def __init__(self) -> None:
+    def __init__(self, http_transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
         self._task_to_feishu: Dict[str, str] = {}
         self._feishu_to_task: Dict[str, str] = {}
         self._state_lock = threading.Lock()
-        self._history: List[FeishuSyncEvent] = []
+        self._history: Deque[FeishuSyncEvent] = deque(maxlen=500)
         self._stats = {
             "total_syncs": 0,
             "success_syncs": 0,
             "failed_syncs": 0,
             "retry_triggers": 0,
         }
-        self._mock_external_store: Dict[str, Dict[str, Any]] = {}
+        self._http_transport = http_transport
 
     @classmethod
     def get_instance(cls) -> "FeishuTaskSyncBridge":
@@ -108,12 +111,6 @@ class FeishuTaskSyncBridge:
         with self._state_lock:
             self._task_to_feishu[task_id] = feishu_task_id
             self._feishu_to_task[feishu_task_id] = task_id
-            if feishu_task_id not in self._mock_external_store:
-                self._mock_external_store[feishu_task_id] = {
-                    "feishu_task_id": feishu_task_id,
-                    "status": FeishuTaskStatus.TODO.value,
-                    "updated_at": time.time(),
-                }
 
     def get_feishu_task_id(self, task_id: str) -> Optional[str]:
         with self._state_lock:
@@ -178,8 +175,6 @@ class FeishuTaskSyncBridge:
             else:
                 self._stats["failed_syncs"] += 1
             self._history.append(event)
-            if len(self._history) > 500:
-                self._history.pop(0)
 
         return success
 
@@ -190,18 +185,9 @@ class FeishuTaskSyncBridge:
         feishu_status: FeishuTaskStatus,
         event_details: Dict[str, Any],
     ) -> bool:
-        """Dispatch update to Feishu task API with graceful fallback."""
-        with self._state_lock:
-            entry = self._mock_external_store.setdefault(feishu_task_id, {})
-            entry["feishu_task_id"] = feishu_task_id
-            entry["status"] = feishu_status.value
-            entry["last_task_id"] = task_id
-            entry["execution_run_id"] = task_id
-            entry["updated_at"] = time.time()
-            if event_details:
-                entry.update(event_details)
-
+        """Dispatch status update to Feishu Task v2 API, or record audit-only mode if unconfigured."""
         if not self.is_feishu_configured():
+            event_details.setdefault("mode", "audit_only")
             logger.debug(
                 "[FeishuTaskSync] Audit mode dispatch for task=%s feishu_id=%s status=%s",
                 task_id,
@@ -215,15 +201,60 @@ class FeishuTaskSyncBridge:
 
             client = FeishuOAuthClient.from_config()
             token = await client.get_tenant_access_token()
+            if not token:
+                logger.warning("[FeishuTaskSync] Empty tenant_access_token for task=%s", task_id)
+                return False
+
+            base_domain = (
+                getattr(client, "domain", None)
+                or os.environ.get("FEISHU_OPEN_BASE_URL", "https://open.feishu.cn")
+            ).rstrip("/")
+            url = f"{base_domain}/open-apis/task/v2/tasks/{feishu_task_id}"
+
+            task_patch: Dict[str, Any] = {
+                "completed_at": str(int(time.time() * 1000)) if feishu_status == FeishuTaskStatus.DONE else "0",
+            }
+            update_fields = ["completed_at"]
+            if event_details.get("result_summary") or event_details.get("error"):
+                note_text = str(event_details.get("result_summary") or event_details.get("error"))[:500]
+                task_patch["description"] = note_text
+                update_fields.append("description")
+
+            payload = {"task": task_patch, "update_fields": update_fields}
+            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8"}
+
+            async with httpx.AsyncClient(timeout=10.0, transport=self._http_transport) as http:
+                resp = await http.patch(url, json=payload, headers=headers)
+
+            if resp.status_code != 200:
+                logger.warning(
+                    "[FeishuTaskSync] Feishu API HTTP %s for feishu_id=%s: %s",
+                    resp.status_code,
+                    feishu_task_id,
+                    resp.text[:200],
+                )
+                return False
+
+            body = resp.json()
+            if isinstance(body, dict) and body.get("code", 0) != 0:
+                logger.warning(
+                    "[FeishuTaskSync] Feishu API error code=%s msg=%s",
+                    body.get("code"),
+                    body.get("msg"),
+                )
+                return False
+
+            event_details["mode"] = "remote_http"
             logger.info(
-                "[FeishuTaskSync] Authenticated dispatch to Feishu task %s (status=%s)",
+                "[FeishuTaskSync] Authenticated HTTP dispatch to Feishu task %s (status=%s)",
                 feishu_task_id,
                 feishu_status.value,
             )
-            return bool(token)
+            return True
         except Exception as exc:
             logger.warning(
-                "[FeishuTaskSync] Remote dispatch failed, falling back to audit mode: %s",
+                "[FeishuTaskSync] Remote dispatch failed for feishu_id=%s: %s",
+                feishu_task_id,
                 exc,
             )
             return False
@@ -330,5 +361,7 @@ class FeishuTaskSyncBridge:
             return dict(self._stats)
 
     def get_history(self, limit: int = 50) -> List[Dict[str, Any]]:
+        if limit <= 0:
+            return []
         with self._state_lock:
-            return [e.to_dict() for e in self._history[-limit:]]
+            return [e.to_dict() for e in list(self._history)[-limit:]]
