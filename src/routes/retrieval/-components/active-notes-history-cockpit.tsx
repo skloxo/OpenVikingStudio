@@ -333,17 +333,8 @@ export function ActiveNotesHistoryCockpit() {
                   </div>
                 ))
               )
-            ) : (
-              (windowsQuery.data && windowsQuery.data.length > 0
-                ? windowsQuery.data
-                : selectedPreset.history.map((h, i) => ({
-                    message_id: `msg_mock_${i}`,
-                    turn_index: i + 1,
-                    role: h.role,
-                    content: h.content,
-                    created_at: Date.now(),
-                  }))
-              ).map((msg) => (
+            ) : windowsQuery.data && windowsQuery.data.length > 0 ? (
+              windowsQuery.data.map((msg) => (
                 <div key={msg.message_id} className="rounded border border-border/40 bg-background/50 p-2.5 text-xs">
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-mono text-cyan-400 font-medium">Turn #{msg.turn_index} · [{msg.role}]</span>
@@ -352,6 +343,10 @@ export function ActiveNotesHistoryCockpit() {
                   <div className="font-mono text-foreground break-all">{msg.content}</div>
                 </div>
               ))
+            ) : (
+              <div className="rounded border border-dashed border-border/50 p-4 text-center text-xs text-muted-foreground">
+                暂无上下文窗口消息记录，请先注入场景数据或选择有效 Session。
+              </div>
             )}
           </div>
         </div>

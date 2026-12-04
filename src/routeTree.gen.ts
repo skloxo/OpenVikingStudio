@@ -42,7 +42,6 @@ import { Route as CompileNewRouteImport } from './routes/compile/new'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as OauthVerifyRouteImport } from './routes/oauth/verify'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
-import { Route as SkillsHarnessLogsRouteImport } from './routes/skills/harness-logs'
 import { Route as AdminConfigurationIndexRouteImport } from './routes/admin/configuration/index'
 import { Route as AdminConfigurationServerRouteImport } from './routes/admin/configuration/server'
 import { Route as AdminUsersGroupsRouteImport } from './routes/admin/users/groups'
@@ -216,11 +215,6 @@ const SessionsIndexRoute = SessionsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SessionsRouteRoute,
 } as any)
-const SkillsHarnessLogsRoute = SkillsHarnessLogsRouteImport.update({
-  id: '/harness-logs',
-  path: '/harness-logs',
-  getParentRoute: () => SkillsRouteRoute,
-} as any)
 const AdminConfigurationIndexRoute = AdminConfigurationIndexRouteImport.update({
   id: '/configuration/',
   path: '/configuration/',
@@ -272,7 +266,7 @@ export interface FileRoutesByFullPath {
   '/retrieval': typeof RetrievalRouteRoute
   '/sessions': typeof SessionsRouteRouteWithChildren
   '/settings': typeof SettingsRouteRoute
-  '/skills': typeof SkillsRouteRouteWithChildren
+  '/skills': typeof SkillsRouteRoute
   '/tasks': typeof TasksRouteRoute
   '/users': typeof UsersRouteRoute
   '/watches': typeof WatchesRouteRoute
@@ -284,7 +278,6 @@ export interface FileRoutesByFullPath {
   '/compile/new': typeof CompileNewRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/verify': typeof OauthVerifyRoute
-  '/skills/harness-logs': typeof SkillsHarnessLogsRoute
   '/admin/': typeof AdminIndexRoute
   '/agent-experience/': typeof AgentExperienceIndexRoute
   '/compile/': typeof CompileIndexRoute
@@ -310,7 +303,7 @@ export interface FileRoutesByTo {
   '/resources': typeof ResourcesRouteRoute
   '/retrieval': typeof RetrievalRouteRoute
   '/settings': typeof SettingsRouteRoute
-  '/skills': typeof SkillsRouteRouteWithChildren
+  '/skills': typeof SkillsRouteRoute
   '/tasks': typeof TasksRouteRoute
   '/users': typeof UsersRouteRoute
   '/watches': typeof WatchesRouteRoute
@@ -322,7 +315,6 @@ export interface FileRoutesByTo {
   '/compile/new': typeof CompileNewRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/verify': typeof OauthVerifyRoute
-  '/skills/harness-logs': typeof SkillsHarnessLogsRoute
   '/admin': typeof AdminIndexRoute
   '/agent-experience': typeof AgentExperienceIndexRoute
   '/compile': typeof CompileIndexRoute
@@ -353,7 +345,7 @@ export interface FileRoutesById {
   '/retrieval': typeof RetrievalRouteRoute
   '/sessions': typeof SessionsRouteRouteWithChildren
   '/settings': typeof SettingsRouteRoute
-  '/skills': typeof SkillsRouteRouteWithChildren
+  '/skills': typeof SkillsRouteRoute
   '/tasks': typeof TasksRouteRoute
   '/users': typeof UsersRouteRoute
   '/watches': typeof WatchesRouteRoute
@@ -365,7 +357,6 @@ export interface FileRoutesById {
   '/compile/new': typeof CompileNewRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/verify': typeof OauthVerifyRoute
-  '/skills/harness-logs': typeof SkillsHarnessLogsRoute
   '/admin/': typeof AdminIndexRoute
   '/agent-experience/': typeof AgentExperienceIndexRoute
   '/compile/': typeof CompileIndexRoute
@@ -409,7 +400,6 @@ export interface FileRouteTypes {
     | '/compile/new'
     | '/oauth/consent'
     | '/oauth/verify'
-    | '/skills/harness-logs'
     | '/admin/'
     | '/agent-experience/'
     | '/compile/'
@@ -447,7 +437,6 @@ export interface FileRouteTypes {
     | '/compile/new'
     | '/oauth/consent'
     | '/oauth/verify'
-    | '/skills/harness-logs'
     | '/admin'
     | '/agent-experience'
     | '/compile'
@@ -489,7 +478,6 @@ export interface FileRouteTypes {
     | '/compile/new'
     | '/oauth/consent'
     | '/oauth/verify'
-    | '/skills/harness-logs'
     | '/admin/'
     | '/agent-experience/'
     | '/compile/'
@@ -520,7 +508,7 @@ export interface RootRouteChildren {
   RetrievalRouteRoute: typeof RetrievalRouteRoute
   SessionsRouteRoute: typeof SessionsRouteRouteWithChildren
   SettingsRouteRoute: typeof SettingsRouteRoute
-  SkillsRouteRoute: typeof SkillsRouteRouteWithChildren
+  SkillsRouteRoute: typeof SkillsRouteRoute
   TasksRouteRoute: typeof TasksRouteRoute
   UsersRouteRoute: typeof UsersRouteRoute
   WatchesRouteRoute: typeof WatchesRouteRoute
@@ -765,13 +753,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionsIndexRouteImport
       parentRoute: typeof SessionsRouteRoute
     }
-    '/skills/harness-logs': {
-      id: '/skills/harness-logs'
-      path: '/harness-logs'
-      fullPath: '/skills/harness-logs'
-      preLoaderRoute: typeof SkillsHarnessLogsRouteImport
-      parentRoute: typeof SkillsRouteRoute
-    }
     '/admin/configuration/': {
       id: '/admin/configuration/'
       path: '/configuration'
@@ -880,18 +861,6 @@ const SessionsRouteRouteWithChildren = SessionsRouteRoute._addFileChildren(
   SessionsRouteRouteChildren,
 )
 
-interface SkillsRouteRouteChildren {
-  SkillsHarnessLogsRoute: typeof SkillsHarnessLogsRoute
-}
-
-const SkillsRouteRouteChildren: SkillsRouteRouteChildren = {
-  SkillsHarnessLogsRoute: SkillsHarnessLogsRoute,
-}
-
-const SkillsRouteRouteWithChildren = SkillsRouteRoute._addFileChildren(
-  SkillsRouteRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountsRouteRoute: AccountsRouteRoute,
@@ -910,7 +879,7 @@ const rootRouteChildren: RootRouteChildren = {
   RetrievalRouteRoute: RetrievalRouteRoute,
   SessionsRouteRoute: SessionsRouteRouteWithChildren,
   SettingsRouteRoute: SettingsRouteRoute,
-  SkillsRouteRoute: SkillsRouteRouteWithChildren,
+  SkillsRouteRoute: SkillsRouteRoute,
   TasksRouteRoute: TasksRouteRoute,
   UsersRouteRoute: UsersRouteRoute,
   WatchesRouteRoute: WatchesRouteRoute,
