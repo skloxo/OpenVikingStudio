@@ -342,32 +342,46 @@ class EntropyWatchdog:
             }
 
     async def dispatch_entropy_strategy(
-        self, strategy: str, target: Optional[str] = None, account_id: str = "default"
+        self,
+        strategy: str,
+        target: Optional[str] = None,
+        account_id: str = "default",
+        *,
+        dry_run: bool = True,
     ) -> str:
         from openviking.service.entropy_strategies import dispatch_entropy_strategy
         return await dispatch_entropy_strategy(
-            strategy, target, account_id=account_id, persist_fn=self._persist_task
+            strategy, target, account_id=account_id, persist_fn=self._persist_task, dry_run=dry_run
         )
 
-    async def dispatch_memory_dream(self, theme: str = "general_reflection", account_id: str = "default") -> str:
-        try:
-            from openviking.service.offline_dreamer import OfflineDreamer
-            OfflineDreamer.get_instance().run_dream_cycle(theme=theme, account_id=account_id)
-        except Exception as e:
-            logger.debug("[EntropyWatchdog] OfflineDreamer dispatch skipped: %s", e)
-        return await self.dispatch_entropy_strategy("memory_dream", target=theme, account_id=account_id)
+    async def dispatch_memory_dream(
+        self, theme: str = "general_reflection", account_id: str = "default", *, dry_run: bool = True
+    ) -> str:
+        if not dry_run:
+            try:
+                from openviking.service.offline_dreamer import OfflineDreamer
+                OfflineDreamer.get_instance().run_dream_cycle(theme=theme, account_id=account_id)
+            except Exception as e:
+                logger.debug("[EntropyWatchdog] OfflineDreamer dispatch skipped: %s", e)
+        return await self.dispatch_entropy_strategy("memory_dream", target=theme, account_id=account_id, dry_run=dry_run)
 
-    async def dispatch_memory_compaction(self, account_id: str = "default") -> str:
-        return await self.dispatch_entropy_strategy("memory_compaction", account_id=account_id)
+    async def dispatch_memory_compaction(self, account_id: str = "default", *, dry_run: bool = True) -> str:
+        return await self.dispatch_entropy_strategy("memory_compaction", account_id=account_id, dry_run=dry_run)
 
-    async def dispatch_fact_mutation(self, source_doc: str = "session_stream", account_id: str = "default") -> str:
-        return await self.dispatch_entropy_strategy("fact_mutation", target=source_doc, account_id=account_id)
+    async def dispatch_fact_mutation(
+        self, source_doc: str = "session_stream", account_id: str = "default", *, dry_run: bool = True
+    ) -> str:
+        return await self.dispatch_entropy_strategy("fact_mutation", target=source_doc, account_id=account_id, dry_run=dry_run)
 
-    async def dispatch_entity_summarization(self, entity: str = "OpenViking", account_id: str = "default") -> str:
-        return await self.dispatch_entropy_strategy("entity_summarization", target=entity, account_id=account_id)
+    async def dispatch_entity_summarization(
+        self, entity: str = "OpenViking", account_id: str = "default", *, dry_run: bool = True
+    ) -> str:
+        return await self.dispatch_entropy_strategy("entity_summarization", target=entity, account_id=account_id, dry_run=dry_run)
 
-    async def dispatch_four_tier_governance(self, topic: str = "vector_entropy", account_id: str = "default") -> str:
-        return await self.dispatch_entropy_strategy("four_tier_governance", target=topic, account_id=account_id)
+    async def dispatch_four_tier_governance(
+        self, topic: str = "vector_entropy", account_id: str = "default", *, dry_run: bool = True
+    ) -> str:
+        return await self.dispatch_entropy_strategy("four_tier_governance", target=topic, account_id=account_id, dry_run=dry_run)
 
     async def _persist_task(self, task_dict: Dict[str, Any]) -> None:
         """Persist task record to SQLite WAL and notify TaskTracker."""
