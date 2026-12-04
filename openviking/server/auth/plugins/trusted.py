@@ -5,7 +5,10 @@
 from __future__ import annotations
 
 import hmac
+import os
+import secrets
 import sys
+from pathlib import Path
 from typing import Optional
 
 from fastapi import Request
@@ -20,6 +23,9 @@ from openviking_cli.exceptions import (
 )
 
 _LOCALHOST_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_LOCALHOST_HEADER_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+_LOCAL_TRUST_TOKEN_HEADER = "X-OpenViking-Local-Token"
+_LOCAL_TRUST_TOKEN_FILENAME = ".ov_local_token"
 _TRUSTED_RELAXED_IDENTITY_PREFIXES = ("/api/v1/admin",)
 _TRUSTED_ROLE_HEADER = "X-OpenViking-Role"
 _TRUSTED_GROUPS_HEADER = "X-OpenViking-Groups"
@@ -31,6 +37,64 @@ _TRUSTED_ASSERTABLE_ROLES = {
 
 def _is_localhost(host: str) -> bool:
     return host in _LOCALHOST_HOSTS
+
+
+def _extract_host_without_port(raw_host: str) -> str:
+    host = raw_host.strip().lower()
+    if host.startswith("["):
+        end = host.find("]")
+        return host[: end + 1] if end != -1 else host
+    if ":" in host:
+        return host.rsplit(":", 1)[0]
+    return host
+
+
+def mint_local_trust_token(token_dir: Optional[Path] = None) -> tuple[str, Path]:
+    """Create a 0600 per-process local trust broker token in data dir."""
+    if token_dir is None:
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        token_path = get_openviking_data_dir(_LOCAL_TRUST_TOKEN_FILENAME)
+    else:
+        token_path = Path(token_dir) / _LOCAL_TRUST_TOKEN_FILENAME
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token = secrets.token_urlsafe(32)
+    token_path.write_text(token, encoding="utf-8")
+    try:
+        os.chmod(token_path, 0o600)
+    except OSError:
+        pass
+    return token, token_path
+
+
+def verify_local_trust_broker(request: Request) -> bool:
+    """Verify loopback-only .ov_local_token while rejecting X-Forwarded-For / Host spoofing."""
+    presented = _normalize_request_value(request.headers.get(_LOCAL_TRUST_TOKEN_HEADER))
+    if not presented:
+        return False
+
+    if request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
+        return False
+
+    client_host = getattr(getattr(request, "client", None), "host", None)
+    if client_host not in {"127.0.0.1", "::1"}:
+        return False
+
+    raw_host = _normalize_request_value(request.headers.get("Host"))
+    if raw_host and _extract_host_without_port(raw_host) not in _LOCALHOST_HEADER_HOSTS:
+        return False
+
+    expected = getattr(request.app.state, "local_trust_token", None)
+    if not expected:
+        token_path = getattr(request.app.state, "local_trust_token_path", None)
+        if token_path and Path(token_path).is_file():
+            try:
+                expected = Path(token_path).read_text(encoding="utf-8").strip()
+            except OSError:
+                expected = None
+    if not expected:
+        return False
+    return hmac.compare_digest(presented, expected)
 
 
 def _configured_root_api_key(request: Request) -> Optional[str]:
@@ -132,7 +196,12 @@ class TrustedAuthPlugin(AuthPlugin):
             except Exception:
                 resolved_key_identity = None
 
-        if configured_root_api_key:
+        local_broker_verified = False
+        if not is_root and not api_key and verify_local_trust_broker(request):
+            local_broker_verified = True
+            is_root = True
+
+        if configured_root_api_key and not local_broker_verified:
             if not api_key:
                 raise UnauthenticatedError(
                     "Missing API Key in trusted mode with Root API Key enabled."
@@ -143,7 +212,7 @@ class TrustedAuthPlugin(AuthPlugin):
                 )
         asserted_role = _asserted_role_from_header(
             request,
-            allow_assertion=bool(configured_root_api_key),
+            allow_assertion=is_root,
         )
 
         explicit_account_id, explicit_user_id = _explicit_identity_from_request(request)
@@ -182,11 +251,23 @@ class TrustedAuthPlugin(AuthPlugin):
         # they must not be mistaken for a partial caller identity.
         is_admin_path = request.url.path.startswith(_TRUSTED_RELAXED_IDENTITY_PREFIXES)
         if is_admin_path:
-            if configured_root_api_key:
+            if is_root:
                 return ResolvedIdentity(
                     role=Role.ROOT,
                     account_id=effective_account_id or "trusted",
                     user_id=effective_user_id or "trusted",
+                )
+            if configured_root_api_key:
+                resolved_role = (
+                    resolved_key_identity.role
+                    if resolved_key_identity is not None and resolved_key_identity.role
+                    else Role.USER
+                )
+                return ResolvedIdentity(
+                    role=resolved_role,
+                    account_id=effective_account_id or "trusted",
+                    user_id=effective_user_id or "trusted",
+                    group_ids=_group_ids_from_header(request),
                 )
             if bool(effective_account_id) != bool(effective_user_id):
                 raise InvalidArgumentError(

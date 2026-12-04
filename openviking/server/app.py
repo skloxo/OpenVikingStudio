@@ -423,6 +423,13 @@ def create_app(
         _configure_session_runtime(service)
         set_service(service)
 
+        if getattr(config, "host", "") in {"127.0.0.1", "localhost", "::1"}:
+            from openviking.server.auth.plugins.trusted import mint_local_trust_token
+
+            local_token, local_token_path = mint_local_trust_token()
+            app.state.local_trust_token = local_token
+            app.state.local_trust_token_path = local_token_path
+
         from openviking.metrics.global_api import (
             init_metrics_from_server_config,
         )
