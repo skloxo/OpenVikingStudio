@@ -27,9 +27,8 @@ def client() -> TestClient:
 
     async def _mock_ctx() -> RequestContext:
         return RequestContext(
-            user_id=UserIdentifier("test-user"),
+            user=UserIdentifier(account_id="test", user_id="test-user"),
             role=Role.ADMIN,
-            auth_mode="dev",
         )
 
     app.dependency_overrides[get_request_context] = _mock_ctx

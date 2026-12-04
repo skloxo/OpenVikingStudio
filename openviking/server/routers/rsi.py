@@ -24,19 +24,27 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from openviking.core.rsi_credit_allocator import RSICreditAllocator
 from openviking.core.rsi_day_night_engine import DualSplitGateResult, RSIDayNightEngine, RSIPhase
 from openviking.core.rsi_holdout_benchmark import BenchmarkSuiteReport, RSIHoldoutBenchmark
 from openviking.core.rsi_trajectory_store import RSITrajectoryStore
 from openviking.core.trainable_skill_policy import SurfaceInspectionResult, TrainableSkillDocument
+from openviking.server.auth import require_role
 from openviking.server.db_integrity_check import (
     get_last_database_check_report,
     run_database_integrity_self_check,
 )
+from openviking.server.identity import Role
 
-router = APIRouter(prefix="/api/v1/rsi", tags=["rsi"])
+_SLUG_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9_:/-]|\.[A-Za-z0-9_:/-]){0,127}$"
+
+router = APIRouter(
+    prefix="/api/v1/rsi",
+    tags=["rsi"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 def _get_engine() -> RSIDayNightEngine:
@@ -52,12 +60,12 @@ class SwitchPhaseRequest(BaseModel):
 
 
 class RecordTurnRequest(BaseModel):
-    session_id: str
+    session_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     turn_data: Dict[str, Any]
 
 
 class EvaluateCreditRequest(BaseModel):
-    session_id: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     turns: Optional[List[Dict[str, Any]]] = None
     gap_threshold: Optional[float] = None
 
@@ -90,7 +98,7 @@ async def get_rsi_status() -> Dict[str, Any]:
     return _get_engine().summary()
 
 
-@router.post("/phase/switch")
+@router.post("/phase/switch", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def switch_rsi_phase(req: SwitchPhaseRequest) -> Dict[str, Any]:
     """手动或定时切换昼夜状态。"""
     new_phase = _get_engine().switch_phase(req.target_phase)
@@ -127,7 +135,7 @@ async def inspect_surface(req: InspectSurfaceRequest) -> SurfaceInspectionResult
     return doc.inspect()
 
 
-@router.post("/surface/update")
+@router.post("/surface/update", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def update_surface(req: UpdateSurfaceRequest) -> Dict[str, Any]:
     """安全更新指定 index 的有界区块，确保外部冻结面绝对零篡改。"""
     try:
@@ -142,7 +150,7 @@ async def update_surface(req: UpdateSurfaceRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.post("/gate/verify_split", response_model=DualSplitGateResult)
+@router.post("/gate/verify_split", response_model=DualSplitGateResult, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def verify_dual_split(req: VerifySplitRequest) -> DualSplitGateResult:
     """双 Split 零退化回归门禁检验。"""
     return _get_engine().verify_dual_split_gate(
@@ -158,7 +166,7 @@ class RunNighttimeCycleRequest(BaseModel):
     holdout_results: Optional[List[bool]] = None
 
 
-@router.post("/cycle/run_nighttime")
+@router.post("/cycle/run_nighttime", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def run_nighttime_cycle_endpoint(req: Optional[RunNighttimeCycleRequest] = None) -> Dict[str, Any]:
     """运行夜间做梦与双 Split 零退化门禁自演进周期 (Card-20G / Card-26)。"""
     baseline = (req.baseline_holdout_pass_rate or 0.8) if req else 0.8
@@ -201,7 +209,7 @@ class EvolveSkillRequest(BaseModel):
     baseline_holdout_pass_rate: Optional[float] = 0.8
 
 
-@router.post("/evolve")
+@router.post("/evolve", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def evolve_skill_endpoint(req: EvolveSkillRequest) -> Dict[str, Any]:
     """物理受控演进闭环：更新 # EVOLVE-BLOCK 并经双 Split 门禁验证后决定是否保存落盘。"""
     try:
@@ -227,7 +235,7 @@ async def get_holdout_report() -> Dict[str, Any]:
     return report.model_dump()
 
 
-@router.post("/holdout/run")
+@router.post("/holdout/run", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def run_candidate_holdout(req: Optional[RunHoldoutRequest] = None) -> Dict[str, Any]:
     """对传入的候选策略文本执行 8 大物理安全不变量 Holdout 盲测。"""
     text = req.candidate_text if req else None
@@ -241,7 +249,7 @@ async def get_bootstrap_health_report() -> Dict[str, Any]:
     return get_last_database_check_report()
 
 
-@router.post("/bootstrap/health/run")
+@router.post("/bootstrap/health/run", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def trigger_bootstrap_health_check() -> Dict[str, Any]:
     """手动触发一次全局 SQLite PRAGMA quick_check 及 FTS5 完整性体检。"""
     return run_database_integrity_self_check()

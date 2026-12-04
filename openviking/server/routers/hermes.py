@@ -20,13 +20,21 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from openviking.core.hermes_experience_store import HermesExperienceStore
 from openviking.core.hermes_nudge_engine import HermesNudgeEngine
 from openviking.core.hermes_patch_engine import HermesPatchEngine, SkillPatch
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
 
-router = APIRouter(prefix="/api/v1/hermes", tags=["hermes"])
+_SLUG_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9_:/-]|\.[A-Za-z0-9_:/-]){0,127}$"
+
+router = APIRouter(
+    prefix="/api/v1/hermes",
+    tags=["hermes"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 _exp_store = HermesExperienceStore.get_instance()
 _nudge_engine = HermesNudgeEngine.get_instance()
@@ -38,7 +46,7 @@ _patch_engine = HermesPatchEngine.get_instance()
 # ---------------------------------------------------------------------------
 
 class RecordExperienceRequest(BaseModel):
-    session_id: str
+    session_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     role: str
     content: str
     tool_calls: Optional[Any] = None
@@ -51,11 +59,11 @@ class RecordExperienceBatchRequest(BaseModel):
 
 
 class TriggerNudgeRequest(BaseModel):
-    session_id: str
+    session_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
 
 
 class ProposePatchRequest(BaseModel):
-    skill_name: str
+    skill_name: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     file_path: str
     target_content: str
     replacement_content: str
@@ -158,7 +166,7 @@ async def get_nudge_status() -> Dict[str, Any]:
 # Patch 优先微手术端点
 # ---------------------------------------------------------------------------
 
-@router.post("/patch/propose", response_model=SkillPatch)
+@router.post("/patch/propose", response_model=SkillPatch, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def propose_patch(req: ProposePatchRequest) -> SkillPatch:
     """提议微手术补丁，强制校验 ≤30 行物理门禁。"""
     try:
@@ -173,7 +181,7 @@ async def propose_patch(req: ProposePatchRequest) -> SkillPatch:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.post("/patch/{patch_id}/apply", response_model=SkillPatch)
+@router.post("/patch/{patch_id}/apply", response_model=SkillPatch, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def apply_patch(patch_id: str) -> SkillPatch:
     """原子化应用微手术补丁。"""
     try:
@@ -184,7 +192,7 @@ async def apply_patch(patch_id: str) -> SkillPatch:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.post("/patch/{patch_id}/revert", response_model=SkillPatch)
+@router.post("/patch/{patch_id}/revert", response_model=SkillPatch, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def revert_patch(patch_id: str) -> SkillPatch:
     """一键回滚微手术补丁。"""
     try:

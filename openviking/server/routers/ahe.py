@@ -17,12 +17,20 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
 
 from openviking.core.ahe_engine import AHEEngine
 from openviking.core.ahe_manifest import AHEManifest, AHEStatus, MechanismKind
-from pydantic import BaseModel
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
 
-router = APIRouter(prefix="/api/v1/ahe", tags=["ahe"])
+_SLUG_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9_:/-]|\.[A-Za-z0-9_:/-]){0,127}$"
+
+router = APIRouter(
+    prefix="/api/v1/ahe",
+    tags=["ahe"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 _engine = AHEEngine.get_instance()
 
@@ -32,7 +40,7 @@ _engine = AHEEngine.get_instance()
 # ---------------------------------------------------------------------------
 
 class CreateManifestRequest(BaseModel):
-    skill_name: str
+    skill_name: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     assumptions: Optional[List[Dict[str, Any]]] = None
     snapshot_paths: Optional[List[str]] = None
 
@@ -46,7 +54,7 @@ class ViolateRequest(BaseModel):
 # 端点
 # ---------------------------------------------------------------------------
 
-@router.post("/manifest", response_model=AHEManifest)
+@router.post("/manifest", response_model=AHEManifest, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def create_manifest(req: CreateManifestRequest) -> AHEManifest:
     """创建并注册一个新的 AHE 契约 Manifest。"""
     return _engine.create_manifest(
@@ -74,13 +82,13 @@ async def get_manifest(manifest_id: str) -> Dict[str, Any]:
     return m
 
 
-@router.post("/manifest/{manifest_id}/verify")
+@router.post("/manifest/{manifest_id}/verify", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def verify_manifest(manifest_id: str, cwd: Optional[str] = Query(default=None)) -> Dict[str, Any]:
     """对 Manifest 中所有假设调用 Polar 判官，返回不可伪造的沙箱验证结果。"""
     return _engine.verify_manifest(manifest_id, cwd=cwd)
 
 
-@router.post("/manifest/{manifest_id}/violate")
+@router.post("/manifest/{manifest_id}/violate", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def violate_manifest(manifest_id: str, req: ViolateRequest) -> Dict[str, Any]:
     """手动上报 Manifest 违约，触发根因聚类 + 补丁冲突检测。"""
     return _engine.ingest_violation(
@@ -96,7 +104,7 @@ async def check_drift(manifest_id: str) -> Dict[str, Any]:
     return _engine.check_snapshot_drift(manifest_id)
 
 
-@router.post("/manifest/{manifest_id}/rollback")
+@router.post("/manifest/{manifest_id}/rollback", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def rollback_manifest(manifest_id: str) -> Dict[str, Any]:
     """执行物理回滚：将 Manifest 捕获的文件快照恢复到磁盘。"""
     return _engine.rollback_manifest(manifest_id)

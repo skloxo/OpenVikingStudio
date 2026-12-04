@@ -22,20 +22,28 @@ from openviking.core.reexecution_gate import (
     ReexecutionSandboxGate,
     skill_kd_store,
 )
+from openviking.server.auth import require_role
+from openviking.server.identity import Role
 
-router = APIRouter(prefix="/api/v1/skill-kd", tags=["SkillKD"])
+_SLUG_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9_:/-]|\.[A-Za-z0-9_:/-]){0,127}$"
+
+router = APIRouter(
+    prefix="/api/v1/skill-kd",
+    tags=["SkillKD"],
+    dependencies=[require_role(Role.ROOT, Role.ADMIN, Role.USER)],
+)
 
 
 class ExtractBifurcationRequest(BaseModel):
     student_trajectory: AgentTrajectory
     teacher_trajectory: AgentTrajectory
-    task_scenario: str = "python_backend"
+    task_scenario: str = Field("python_backend", min_length=1, max_length=128, pattern=_SLUG_PATTERN)
 
 
 class ReexecuteRequest(BaseModel):
-    patch_id: str
-    task_id: str
-    student_model_id: str = "student_local_7b"
+    patch_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
+    task_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
+    student_model_id: str = Field("student_local_7b", min_length=1, max_length=128, pattern=_SLUG_PATTERN)
     validation_command: Optional[str] = None
     test_command: Optional[str] = None
     cwd: Optional[str] = None
@@ -113,7 +121,7 @@ def _seed_canonical_demo_data() -> None:
 _seed_canonical_demo_data()
 
 
-@router.post("/bifurcation/extract")
+@router.post("/bifurcation/extract", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def extract_bifurcations_and_rules(req: ExtractBifurcationRequest) -> Dict[str, Any]:
     """Extract decision bifurcations and generate candidate rules."""
     bifs = DecisionBifurcationExtractor.extract_bifurcations(
@@ -131,7 +139,7 @@ def extract_bifurcations_and_rules(req: ExtractBifurcationRequest) -> Dict[str, 
     }
 
 
-@router.post("/reexecute", response_model=ReexecutionResult)
+@router.post("/reexecute", response_model=ReexecutionResult, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def reexecute_rule(req: ReexecuteRequest) -> ReexecutionResult:
     """Run weak student in sandbox with rule to verify if task turns green."""
     rule = skill_kd_store.get_rule(req.patch_id)
@@ -151,7 +159,7 @@ def reexecute_rule(req: ReexecuteRequest) -> ReexecutionResult:
     return result
 
 
-@router.post("/rules/consolidate", response_model=ConsolidationSummary)
+@router.post("/rules/consolidate", response_model=ConsolidationSummary, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 def consolidate_verified_rules(req: ConsolidateRequest) -> ConsolidationSummary:
     """Consolidate verified rules to prevent rule explosion (<= 300 lines)."""
     verified = skill_kd_store.list_rules(only_verified=True)
