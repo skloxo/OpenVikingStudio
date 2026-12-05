@@ -119,12 +119,16 @@ def is_model_available(model_name: str, available: list[str]) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def ollama_pull_model(model_name: str) -> bool:
+def ollama_pull_model(model_name: str, timeout: int = 600) -> bool:
     """Pull an Ollama model via CLI (shows native progress bar)."""
     try:
-        result = subprocess.run(["ollama", "pull", model_name], check=False)
+        result = subprocess.run(
+            ["ollama", "pull", model_name],
+            check=False,
+            timeout=timeout,
+        )
         return result.returncode == 0
-    except FileNotFoundError:
+    except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
 
 
@@ -133,27 +137,36 @@ def is_ollama_installed() -> bool:
     return shutil.which("ollama") is not None
 
 
-def install_ollama() -> bool:
+def install_ollama(timeout: int = 300) -> bool:
     """Install Ollama automatically based on the current platform."""
     system = platform.system()
 
-    if system == "Darwin":
-        if shutil.which("brew"):
-            result = subprocess.run(["brew", "install", "ollama"], check=False)
-            if result.returncode == 0:
-                return True
-        result = subprocess.run(
-            ["bash", "-c", "curl -fsSL https://ollama.com/install.sh | sh"],
-            check=False,
-        )
-        return result.returncode == 0
+    try:
+        if system == "Darwin":
+            if shutil.which("brew"):
+                result = subprocess.run(
+                    ["brew", "install", "ollama"],
+                    check=False,
+                    timeout=timeout,
+                )
+                if result.returncode == 0:
+                    return True
+            result = subprocess.run(
+                ["bash", "-c", "curl -fsSL https://ollama.com/install.sh | sh"],
+                check=False,
+                timeout=timeout,
+            )
+            return result.returncode == 0
 
-    elif system == "Linux":
-        result = subprocess.run(
-            ["bash", "-c", "curl -fsSL https://ollama.com/install.sh | sh"],
-            check=False,
-        )
-        return result.returncode == 0
+        elif system == "Linux":
+            result = subprocess.run(
+                ["bash", "-c", "curl -fsSL https://ollama.com/install.sh | sh"],
+                check=False,
+                timeout=timeout,
+            )
+            return result.returncode == 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return False
 
     return False
 

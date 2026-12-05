@@ -153,56 +153,68 @@ class _VLMInstanceMixin:
         """
         return self._match_provider(model)
 
+    def _get_vlm_instance_lock(self) -> threading.RLock:
+        lock = getattr(self, "_vlm_instance_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            object.__setattr__(self, "_vlm_instance_lock", lock)
+        return lock
+
     def get_vlm_instance(self) -> Any:
         """Get VLM instance with multi-credential failover support."""
         if self._vlm_instance is None:
-            from openviking.models.vlm import FailoverVLM, MultiCredentialVLM, VLMFactory
+            with self._get_vlm_instance_lock():
+                if self._vlm_instance is None:
+                    from openviking.models.vlm import FailoverVLM, MultiCredentialVLM, VLMFactory
 
-            if self.credentials:
-                # Build VLM instances for each credential
-                vlm_instances = []
-                for cred in self.credentials:
-                    config_dict = self._build_vlm_config_dict_for_credential(cred)
-                    vlm_instances.append(VLMFactory.create(config_dict))
+                    if self.credentials:
+                        # Build VLM instances for each credential
+                        vlm_instances = []
+                        for cred in self.credentials:
+                            config_dict = self._build_vlm_config_dict_for_credential(cred)
+                            vlm_instances.append(VLMFactory.create(config_dict))
 
-                if len(vlm_instances) == 1:
-                    self._vlm_instance = vlm_instances[0]
-                else:
-                    self._vlm_instance = MultiCredentialVLM(
-                        vlm_instances,
-                        credential_ids=[c.id for c in self.credentials],
-                        failback_timeout_seconds=self.failback_timeout_seconds,
-                        failback_request_count=self.failback_request_count,
-                    )
-            else:
-                # Legacy mode: single VLM with optional backup
-                config_dict = self._build_vlm_config_dict()
-                primary = VLMFactory.create(config_dict)
+                        if len(vlm_instances) == 1:
+                            instance = vlm_instances[0]
+                        else:
+                            instance = MultiCredentialVLM(
+                                vlm_instances,
+                                credential_ids=[c.id for c in self.credentials],
+                                failback_timeout_seconds=self.failback_timeout_seconds,
+                                failback_request_count=self.failback_request_count,
+                            )
+                    else:
+                        # Legacy mode: single VLM with optional backup
+                        config_dict = self._build_vlm_config_dict()
+                        primary = VLMFactory.create(config_dict)
 
-                if self.backup is not None and self.backup._has_any_config():
-                    backup_config_dict = self.backup._build_vlm_config_dict()
-                    backup = VLMFactory.create(backup_config_dict)
-                    self._vlm_instance = FailoverVLM(primary, backup)
-                else:
-                    self._vlm_instance = primary
+                        if self.backup is not None and self.backup._has_any_config():
+                            backup_config_dict = self.backup._build_vlm_config_dict()
+                            backup = VLMFactory.create(backup_config_dict)
+                            instance = FailoverVLM(primary, backup)
+                        else:
+                            instance = primary
 
-            if self._token_usage_tracker is not None:
-                _bind_token_usage_tracker(self._vlm_instance, self._token_usage_tracker)
+                    if self._token_usage_tracker is not None:
+                        _bind_token_usage_tracker(instance, self._token_usage_tracker)
+                    self._vlm_instance = instance
 
         return self._vlm_instance
 
     def set_token_usage_tracker(self, tracker: Any) -> None:
         """Bind an externally owned tracker without eagerly creating a client."""
-        if self._token_usage_tracker is tracker:
-            return
-        self._token_usage_tracker = tracker
-        if self._vlm_instance is not None:
-            _bind_token_usage_tracker(self._vlm_instance, tracker)
+        with self._get_vlm_instance_lock():
+            if self._token_usage_tracker is tracker:
+                return
+            self._token_usage_tracker = tracker
+            if self._vlm_instance is not None:
+                _bind_token_usage_tracker(self._vlm_instance, tracker)
 
     def close(self) -> None:
         """Close and clear the cached VLM instance."""
-        instance = self._vlm_instance
-        self._vlm_instance = None
+        with self._get_vlm_instance_lock():
+            instance = self._vlm_instance
+            self._vlm_instance = None
         if instance is not None:
             instance.close()
 

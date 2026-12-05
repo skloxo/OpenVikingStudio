@@ -203,51 +203,59 @@ def _probe_embedding_provider(
     from openviking.models.embedder.base import embed_compat
     from openviking_cli.utils.config.embedding_config import EmbeddingConfig, EmbeddingModelConfig
 
-    provider = dense.get("provider", "local")
-    model = dense.get("model", "bge-small-zh-v1.5-f16")
+    provider = dense.get("provider") or "local"
+    model = dense.get("model") or "bge-small-zh-v1.5-f16"
     label = _embedding_probe_label(provider, model, dense)
 
+    embedder = None
     try:
-        model_config = EmbeddingModelConfig(**dense)
-        config_kwargs = {
-            key: embedding[key]
-            for key in ("max_concurrent", "max_retries", "text_source", "max_input_tokens")
-            if key in embedding
-        }
-        embedding_config = EmbeddingConfig(dense=model_config, **config_kwargs)
-        embedder = embedding_config.get_embedder()
-        expected_dimension = (
-            model_config.dimension
-            if model_config.dimension is not None
-            else embedder.get_dimension()
-        )
-    except Exception as exc:
-        return (
-            False,
-            f"{label} (invalid embedding config: {exc})",
-            "Fix embedding.dense provider/model/api_base/dimension in ov.conf",
-        )
+        try:
+            model_config = EmbeddingModelConfig(**dense)
+            config_kwargs = {
+                key: embedding[key]
+                for key in ("max_concurrent", "max_retries", "text_source", "max_input_tokens")
+                if key in embedding
+            }
+            embedding_config = EmbeddingConfig(dense=model_config, **config_kwargs)
+            embedder = embedding_config.get_embedder()
+            expected_dimension = (
+                model_config.dimension
+                if model_config.dimension is not None
+                else embedder.get_dimension()
+            )
+        except Exception as exc:
+            return (
+                False,
+                f"{label} (invalid embedding config: {exc})",
+                "Fix embedding.dense provider/model/api_base/dimension in ov.conf",
+            )
 
-    async def _run_probe():
-        return await asyncio.wait_for(
-            embed_compat(embedder, "OpenViking doctor embedding probe", is_query=True),
-            timeout=10.0,
-        )
+        async def _run_probe():
+            return await asyncio.wait_for(
+                embed_compat(embedder, "OpenViking doctor embedding probe", is_query=True),
+                timeout=10.0,
+            )
 
-    try:
-        result = asyncio.run(_run_probe())
-    except TimeoutError:
-        return (
-            False,
-            f"{label} (probe timed out)",
-            "Check embedding.dense.api_base and make sure the embedding provider is reachable",
-        )
-    except Exception as exc:
-        return (
-            False,
-            f"{label} (probe failed: {exc})",
-            "Check the embedding provider service, model name, API key, and api_base",
-        )
+        try:
+            result = asyncio.run(_run_probe())
+        except TimeoutError:
+            return (
+                False,
+                f"{label} (probe timed out)",
+                "Check embedding.dense.api_base and make sure the embedding provider is reachable",
+            )
+        except Exception as exc:
+            return (
+                False,
+                f"{label} (probe failed: {exc})",
+                "Check the embedding provider service, model name, API key, and api_base",
+            )
+    finally:
+        if embedder is not None and hasattr(embedder, "close"):
+            try:
+                embedder.close()
+            except Exception:
+                pass
 
     vector = getattr(result, "dense_vector", None)
     if not vector:
@@ -278,10 +286,12 @@ def check_embedding() -> tuple[bool, str, Optional[str]]:
     if data is None:
         return False, "Cannot check (config unreadable)", None
 
-    embedding = data.get("embedding", {}) or {}
-    dense = embedding.get("dense", {}) or {}
-    provider = dense.get("provider", "local")
-    model = dense.get("model", "bge-small-zh-v1.5-f16")
+    raw_embedding = data.get("embedding")
+    embedding = raw_embedding if isinstance(raw_embedding, dict) else {}
+    raw_dense = embedding.get("dense")
+    dense = raw_dense if isinstance(raw_dense, dict) else {}
+    provider = dense.get("provider") or "local"
+    model = dense.get("model") or "bge-small-zh-v1.5-f16"
 
     if provider == "local":
         from openviking.models.embedder.local_embedders import (
@@ -327,8 +337,8 @@ def check_embedding() -> tuple[bool, str, Optional[str]]:
             None,
         )
 
-    api_key = dense.get("api_key", "")
-    api_base = dense.get("api_base", "")
+    api_key = dense.get("api_key") or ""
+    api_base = dense.get("api_base") or ""
     if provider != "ollama" and not api_base and (not api_key or api_key.startswith("{")):
         return (
             False,
@@ -349,7 +359,9 @@ def check_vlm() -> tuple[bool, str, Optional[str]]:
     if data is None:
         return False, "Cannot check (config unreadable)", None
 
-    raw_vlm = data.get("vlm", {})
+    raw_vlm = data.get("vlm")
+    if not isinstance(raw_vlm, dict):
+        raw_vlm = {}
     normalized_vlm = VLMConfig.sync_provider_backend(dict(raw_vlm))
     vlm = VLMConfig.model_construct(**normalized_vlm)
     _, provider = vlm.get_provider_config()
@@ -407,13 +419,14 @@ def check_ollama() -> tuple[bool, str, Optional[str]]:
         return True, "not configured", None
 
     # Detect whether config uses Ollama
-    dense = data.get("embedding", {}).get("dense", {})
-    vlm = data.get("vlm", {})
-    query_planner = data.get("query_planner") or {}
+    embedding = data.get("embedding") if isinstance(data.get("embedding"), dict) else {}
+    dense = embedding.get("dense") if isinstance(embedding.get("dense"), dict) else {}
+    vlm = data.get("vlm") if isinstance(data.get("vlm"), dict) else {}
+    query_planner = data.get("query_planner") if isinstance(data.get("query_planner"), dict) else {}
     uses_embedding = dense.get("provider") == "ollama"
-    uses_vlm = vlm.get("provider") == "litellm" and (vlm.get("model", "")).startswith("ollama/")
-    uses_query_planner = query_planner.get("provider") == "litellm" and (
-        query_planner.get("model", "")
+    uses_vlm = vlm.get("provider") == "litellm" and str(vlm.get("model") or "").startswith("ollama/")
+    uses_query_planner = query_planner.get("provider") == "litellm" and str(
+        query_planner.get("model") or ""
     ).startswith("ollama/")
 
     if not uses_embedding and not uses_vlm and not uses_query_planner:
@@ -642,7 +655,8 @@ def check_disk() -> tuple[bool, str, Optional[str]]:
     if config_path:
         data = _load_config_json(config_path)
         if data is not None:
-            ws = data.get("storage", {}).get("workspace", "")
+            storage = data.get("storage") if isinstance(data.get("storage"), dict) else {}
+            ws = storage.get("workspace") or ""
             if ws:
                 workspace = Path(ws).expanduser()
 

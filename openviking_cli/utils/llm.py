@@ -80,32 +80,45 @@ def parse_json_from_response(response: str) -> Optional[Any]:
 
 
 def _fix_json_quotes(json_str: str) -> str:
-    """
-    Fix quote issues in JSON string
-    """
-    # Match unescaped quotes in string values
-    # This is a simple fix strategy, may not be perfect but handles common cases
-
-    # First handle obvious unescaped quote issues
-    # Example: "title":"Use\"codex\"tool" -> "title":"Use\"codex\"tool"
-
-    import re
-
-    # Find all string values and fix quotes in them
-    def fix_quotes_in_match(match):
-        key = match.group(1)
-        value = match.group(2)
-        # Escape quotes in value
-        fixed_value = value.replace('"', '\\"')
-        return f'"{key}":"{fixed_value}"'
-
-    # Match "key":"value" pattern and fix quotes in value
-    pattern = r'"([^"]+)":"([^"]*(?:"[^"]*)*)"'
-    try:
-        fixed = re.sub(pattern, fix_quotes_in_match, json_str)
-        return fixed
-    except Exception:
+    """Fix unescaped interior quotes in JSON string values in O(n) linear time."""
+    if not json_str or '"' not in json_str:
         return json_str
+
+    out: list[str] = []
+    in_string = False
+    i = 0
+    n = len(json_str)
+    while i < n:
+        ch = json_str[i]
+        if not in_string:
+            if ch == '"':
+                in_string = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            out.append(ch)
+            out.append(json_str[i + 1])
+            i += 2
+            continue
+
+        if ch == '"':
+            j = i + 1
+            while j < n and json_str[j] in " \t\r\n":
+                j += 1
+            if j == n or json_str[j] in ",}]:":
+                in_string = False
+                out.append(ch)
+            else:
+                out.append('\\"')
+            i += 1
+            continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
 
 
 def parse_json_to_model(response: str, model_class: Type[T]) -> Optional[T]:

@@ -133,6 +133,7 @@ class VLMConfig(_VLMInstanceMixin, BaseModel):
     )
 
     _vlm_instance: Optional[Any] = None
+    _vlm_instance_lock: threading.RLock = PrivateAttr(default_factory=threading.RLock)
     _token_usage_tracker: Any = PrivateAttr(default=None)
     _media_semaphores: weakref.WeakKeyDictionary[
         asyncio.AbstractEventLoop,

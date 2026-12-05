@@ -14,11 +14,12 @@ T = TypeVar("T")
 _lock = threading.Lock()
 _loop: asyncio.AbstractEventLoop | None = None
 _loop_thread: threading.Thread | None = None
+_atexit_registered: bool = False
 
 
 def _get_loop() -> asyncio.AbstractEventLoop:
     """Get or create a shared event loop running in a background thread."""
-    global _loop, _loop_thread
+    global _loop, _loop_thread, _atexit_registered
     if _loop is not None and not _loop.is_closed():
         return _loop
     with _lock:
@@ -27,19 +28,29 @@ def _get_loop() -> asyncio.AbstractEventLoop:
         _loop = asyncio.new_event_loop()
         _loop_thread = threading.Thread(target=_loop.run_forever, daemon=True)
         _loop_thread.start()
-        atexit.register(_shutdown_loop)
+        if not _atexit_registered:
+            atexit.register(_shutdown_loop)
+            _atexit_registered = True
     return _loop
 
 
 def _shutdown_loop():
     """Shutdown the shared loop on process exit."""
     global _loop, _loop_thread
-    if _loop is not None and not _loop.is_closed() and _loop_thread is not None:
-        _loop.call_soon_threadsafe(_loop.stop)
-        _loop_thread.join(timeout=5)
-        _loop.close()
-    _loop = None
-    _loop_thread = None
+    with _lock:
+        loop = _loop
+        thread = _loop_thread
+        _loop = None
+        _loop_thread = None
+    if loop is not None and not loop.is_closed():
+        if thread is not None and thread.is_alive():
+            try:
+                loop.call_soon_threadsafe(loop.stop)
+            except RuntimeError:
+                pass
+            thread.join(timeout=5)
+        if (thread is None or not thread.is_alive()) and not loop.is_closed():
+            loop.close()
 
 
 def run_async(coro: Coroutine[None, None, T]) -> T:

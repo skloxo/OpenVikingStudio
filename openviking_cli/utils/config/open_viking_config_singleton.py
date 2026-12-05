@@ -6,8 +6,9 @@ import hashlib
 import json
 import logging
 import sys
+import threading
 from pathlib import Path
-from threading import Lock
+from threading import RLock
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from openviking_cli.session.user_id import UserIdentifier
@@ -54,8 +55,8 @@ class OpenVikingConfigSingleton:
     """
 
     _instance: Optional[OpenVikingConfig] = None
-    _lock: Lock = Lock()
-    _initializing: bool = False
+    _lock: RLock = RLock()
+    _initializing_thread: Optional[int] = None
     _config_file: Optional[Path] = None
     _config_file_revision: Optional[str] = None
     _config_file_content: Optional[bytes] = None
@@ -65,17 +66,24 @@ class OpenVikingConfigSingleton:
         """Get the global singleton instance.
 
         Raises FileNotFoundError if no config file is found.
-        Raises RuntimeError if called re-entrantly during initialization.
+        Raises RuntimeError if called re-entrantly on the same thread during initialization.
         """
-        if cls._initializing:
+        current_tid = threading.get_ident()
+        if cls._initializing_thread == current_tid:
             raise RuntimeError(
                 "OpenVikingConfigSingleton is still initializing "
                 "(re-entrant call detected, falling back to defaults)"
             )
+        initialized_now = False
         if cls._instance is None:
             with cls._lock:
+                if cls._initializing_thread == current_tid:
+                    raise RuntimeError(
+                        "OpenVikingConfigSingleton is still initializing "
+                        "(re-entrant call detected, falling back to defaults)"
+                    )
                 if cls._instance is None:
-                    cls._initializing = True
+                    cls._initializing_thread = current_tid
                     try:
                         config_path = resolve_config_path(
                             None, OPENVIKING_CONFIG_ENV, DEFAULT_OV_CONF
@@ -94,11 +102,13 @@ class OpenVikingConfigSingleton:
                                 f"or set {OPENVIKING_CONFIG_ENV}.\n"
                                 f"See: https://openviking.ai/docs"
                             )
+                        initialized_now = True
                     finally:
-                        cls._initializing = False
-                    from openviking_cli.utils.logger import reconfigure_logging
+                        cls._initializing_thread = None
+        if initialized_now:
+            from openviking_cli.utils.logger import reconfigure_logging
 
-                    reconfigure_logging()
+            reconfigure_logging()
         return cls._instance
 
     @classmethod
@@ -114,7 +124,7 @@ class OpenVikingConfigSingleton:
             config_path: Explicit path to ov.conf file.
         """
         with cls._lock:
-            cls._initializing = True
+            cls._initializing_thread = threading.get_ident()
             try:
                 if config_dict is not None:
                     cls._instance = _load_model_cls().from_dict(config_dict)
@@ -138,7 +148,7 @@ class OpenVikingConfigSingleton:
                             f"See: https://openviking.ai/docs"
                         )
             finally:
-                cls._initializing = False
+                cls._initializing_thread = None
         from openviking_cli.utils.logger import reconfigure_logging
 
         reconfigure_logging()
@@ -188,17 +198,20 @@ class OpenVikingConfigSingleton:
     @classmethod
     def get_config_file_content(cls) -> Optional[bytes]:
         """Return the exact startup bytes for recovery, even after subsequent saves."""
-        return cls._config_file_content
+        with cls._lock:
+            return cls._config_file_content
 
     @classmethod
     def get_config_file_revision(cls) -> Optional[str]:
         """Return the revision of the complete file read at startup."""
-        return cls._config_file_revision
+        with cls._lock:
+            return cls._config_file_revision
 
     @classmethod
     def get_config_file(cls) -> Optional[Path]:
         """Return the actual startup file, not a newly resolved default path."""
-        return cls._config_file
+        with cls._lock:
+            return cls._config_file
 
 
 # Global convenience function

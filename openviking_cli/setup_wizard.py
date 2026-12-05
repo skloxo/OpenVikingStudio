@@ -932,7 +932,7 @@ def _is_llamacpp_installed() -> bool:
         return False
 
 
-def _install_llamacpp() -> bool:
+def _install_llamacpp(timeout: int = 600) -> bool:
     """Attempt to install llama-cpp-python via pip.
 
     On the first attempt, uses the default build flags.  If compilation
@@ -943,9 +943,9 @@ def _install_llamacpp() -> bool:
     pip_cmd = [sys.executable, "-m", "pip", "install", "openviking[local-embed]"]
 
     try:
-        subprocess.run(pip_cmd, check=True)
+        subprocess.run(pip_cmd, check=True, timeout=timeout)
         return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         pass
 
     print(f"  {_yellow('Native build failed, retrying with generic CPU flags...')}")
@@ -953,9 +953,9 @@ def _install_llamacpp() -> bool:
     prev = env.get("CMAKE_ARGS", "")
     env["CMAKE_ARGS"] = f"{prev} -DGGML_NATIVE=OFF -DLLAMA_NATIVE=OFF".strip()
     try:
-        subprocess.run(pip_cmd, check=True, env=env)
+        subprocess.run(pip_cmd, check=True, env=env, timeout=timeout)
         return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
         return False
 
 
@@ -1971,7 +1971,10 @@ def _wizard_custom() -> dict[str, Any] | None:
                     config_path.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
                 except OSError:
                     pass
-            subprocess.run([editor, str(config_path)], check=False)
+            try:
+                subprocess.run([editor, str(config_path)], check=False)
+            except OSError as exc:
+                print(f"  {_red(f'Failed to launch editor {editor!r}: {exc}')}")
     else:
         print(f"\n  {_dim('Set $EDITOR to open the config file automatically.')}")
     return None
