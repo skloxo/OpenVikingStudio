@@ -24,6 +24,7 @@ Example workflow:
 Supported formats: MP3, WAV, OGG, FLAC, AAC, M4A, OPUS, AC3
 """
 
+import asyncio
 import base64
 import os
 import tempfile
@@ -82,30 +83,10 @@ class AudioParser(BaseParser):
         if not file_path.exists():
             raise FileNotFoundError(f"Audio file not found: {source}")
 
-        viking_fs = get_viking_fs()
-        temp_uri = viking_fs.create_temp_uri()
-
-        # Phase 1: Generate temporary files
-        audio_bytes = file_path.read_bytes()
         ext = file_path.suffix
+        ext_lower = ext.lower()
 
-        from openviking_cli.utils.uri import VikingURI
-
-        # Resolve the resource name from the caller's resource_name / source_name
-        # (falling back to the temp file name) so the filename, URI and title
-        # reflect the real upload, not the internal temp id — see resolve_media_names.
-        display_stem, stem, original_filename = resolve_media_names(file_path, ext, **kwargs)
-        # Root directory name: filename stem + _ + extension (without dot)
-        ext_no_dot = ext[1:] if ext else ""
-        root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
-        root_dir_uri = f"{temp_uri}/{root_dir_name}"
-        await viking_fs.mkdir(root_dir_uri, exist_ok=True)
-
-        # 1.1 Save original audio with original filename (sanitized)
-        await viking_fs.write_file_bytes(f"{root_dir_uri}/{original_filename}", audio_bytes)
-
-        # 1.2 Validate audio file using magic bytes
-        # Define magic bytes for supported audio formats
+        # Validate audio file header using magic bytes BEFORE allocating temp_uri or reading full file
         audio_magic_bytes = {
             ".mp3": [b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"],
             ".wav": [b"RIFF"],
@@ -117,24 +98,51 @@ class AudioParser(BaseParser):
             ".ac3": [b"\x0b\x77"],
         }
 
-        # Check magic bytes
-        valid = False
-        ext_lower = ext.lower()
-        magic_list = audio_magic_bytes.get(ext_lower, [])
-        for magic in magic_list:
-            if len(audio_bytes) >= len(magic) and audio_bytes.startswith(magic):
-                valid = True
-                break
+        def _read_header(p: Path) -> bytes:
+            with open(p, "rb") as fh:
+                return fh.read(16)
 
+        header_bytes = await asyncio.to_thread(_read_header, file_path)
+        magic_list = audio_magic_bytes.get(ext_lower, [])
+        valid = any(
+            len(header_bytes) >= len(magic) and header_bytes.startswith(magic)
+            for magic in magic_list
+        )
         if not valid:
             raise ValueError(
                 f"Invalid audio file: {file_path}. File signature does not match expected format {ext_lower}"
             )
 
-        # Extract real audio metadata via ffprobe / mutagen / stdlib wave
-        from openviking.parse.parsers.media.probe import probe_audio_metadata
+        audio_bytes = await asyncio.to_thread(file_path.read_bytes)
 
-        probed = probe_audio_metadata(str(file_path))
+        from openviking.parse.parsers.media.probe import probe_audio_metadata
+        from openviking_cli.utils.uri import VikingURI
+
+        viking_fs = get_viking_fs()
+        temp_uri = viking_fs.create_temp_uri()
+        try:
+            # Resolve the resource name from the caller's resource_name / source_name
+            # (falling back to the temp file name) so the filename, URI and title
+            # reflect the real upload, not the internal temp id — see resolve_media_names.
+            display_stem, stem, original_filename = resolve_media_names(file_path, ext, **kwargs)
+            # Root directory name: filename stem + _ + extension (without dot)
+            ext_no_dot = ext[1:] if ext else ""
+            root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
+            root_dir_uri = f"{temp_uri}/{root_dir_name}"
+            await viking_fs.mkdir(root_dir_uri, exist_ok=True)
+
+            # 1.1 Save original audio with original filename (sanitized)
+            await viking_fs.write_file_bytes(f"{root_dir_uri}/{original_filename}", audio_bytes)
+
+            # Extract real audio metadata via ffprobe / mutagen / stdlib wave off event loop
+            probed = await asyncio.to_thread(probe_audio_metadata, str(file_path))
+        except Exception:
+            try:
+                await viking_fs.rm(temp_uri, recursive=True)
+            except Exception:
+                pass
+            raise
+
         duration = probed["duration"]
         sample_rate = probed["sample_rate"]
         channels = probed["channels"]

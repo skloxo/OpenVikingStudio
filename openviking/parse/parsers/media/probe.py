@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -148,6 +149,26 @@ def probe_audio_metadata(file_path: str) -> Dict[str, Any]:
     return meta
 
 
+async def probe_video_metadata_async(file_path: str) -> Dict[str, Any]:
+    """Async wrapper for probe_video_metadata off the event loop."""
+    return await asyncio.to_thread(probe_video_metadata, file_path)
+
+
+async def probe_audio_metadata_async(file_path: str) -> Dict[str, Any]:
+    """Async wrapper for probe_audio_metadata off the event loop."""
+    return await asyncio.to_thread(probe_audio_metadata, file_path)
+
+
+def _write_base64_temp_file(content: str, suffix: str) -> str:
+    raw = content
+    if raw.startswith("data:") and "," in raw:
+        raw = raw.split(",", 1)[1]
+    media_bytes = base64.b64decode(raw, validate=True)
+    with tempfile.NamedTemporaryFile(mode="wb", suffix=suffix, delete=False) as temp_file:
+        temp_file.write(media_bytes)
+        return temp_file.name
+
+
 async def parse_base64_media_content(
     parse_fn: Callable[..., Awaitable[Any]],
     content: str,
@@ -159,17 +180,11 @@ async def parse_base64_media_content(
     """Decode base64/data-URI media content into a temporary file and invoke parse_fn."""
     temp_file_path = None
     try:
-        raw = content
-        if raw.startswith("data:") and "," in raw:
-            raw = raw.split(",", 1)[1]
-        media_bytes = base64.b64decode(raw, validate=True)
         suffix = Path(source_path).suffix if source_path else default_suffix
         if not suffix:
             suffix = default_suffix
 
-        with tempfile.NamedTemporaryFile(mode="wb", suffix=suffix, delete=False) as temp_file:
-            temp_file.write(media_bytes)
-            temp_file_path = temp_file.name
+        temp_file_path = await asyncio.to_thread(_write_base64_temp_file, content, suffix)
 
         result = await parse_fn(temp_file_path, instruction=instruction, **kwargs)
         if source_path:
@@ -181,7 +196,7 @@ async def parse_base64_media_content(
     finally:
         if temp_file_path and os.path.exists(temp_file_path):
             try:
-                os.remove(temp_file_path)
+                await asyncio.to_thread(os.remove, temp_file_path)
             except Exception as cleanup_error:
                 logger.warning(
                     "Failed to cleanup temporary parse file %s: %s",

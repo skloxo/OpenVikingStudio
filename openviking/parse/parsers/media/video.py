@@ -24,6 +24,7 @@ Example workflow:
 Supported formats: MP4, AVI, MOV, MKV, WEBM
 """
 
+import asyncio
 from pathlib import Path
 from typing import List, Optional, Union
 
@@ -77,30 +78,10 @@ class VideoParser(BaseParser):
         if not file_path.exists():
             raise FileNotFoundError(f"Video file not found: {source}")
 
-        viking_fs = get_viking_fs()
-        temp_uri = viking_fs.create_temp_uri()
-
-        # Phase 1: Generate temporary files
-        video_bytes = file_path.read_bytes()
         ext = file_path.suffix
+        ext_lower = ext.lower()
 
-        from openviking_cli.utils.uri import VikingURI
-
-        # Resolve the resource name from the caller's resource_name / source_name
-        # (falling back to the temp file name) so the filename, URI and title
-        # reflect the real upload, not the internal temp id — see resolve_media_names.
-        display_stem, stem, original_filename = resolve_media_names(file_path, ext, **kwargs)
-        # Root directory name: filename stem + _ + extension (without dot)
-        ext_no_dot = ext[1:] if ext else ""
-        root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
-        root_dir_uri = f"{temp_uri}/{root_dir_name}"
-        await viking_fs.mkdir(root_dir_uri, exist_ok=True)
-
-        # 1.1 Save original video with original filename (sanitized)
-        await viking_fs.write_file_bytes(f"{root_dir_uri}/{original_filename}", video_bytes)
-
-        # 1.2 Validate video file using magic bytes
-        # Define magic bytes for supported video formats
+        # Validate video file header using magic bytes BEFORE allocating temp_uri or reading full file
         video_magic_bytes = {
             ".mp4": [b"\x00\x00\x00", b"ftyp"],
             ".avi": [b"RIFF"],
@@ -111,22 +92,50 @@ class VideoParser(BaseParser):
             ".wmv": [b"\x30\x26\xb2\x75\x8e\x66\xcf\x11"],
         }
 
-        # Check magic bytes
-        valid = False
-        ext_lower = ext.lower()
-        magic_list = video_magic_bytes.get(ext_lower, [])
-        for magic in magic_list:
-            if len(video_bytes) >= len(magic) and video_bytes.startswith(magic):
-                valid = True
-                break
+        def _read_header(p: Path) -> bytes:
+            with open(p, "rb") as fh:
+                return fh.read(16)
 
+        header_bytes = await asyncio.to_thread(_read_header, file_path)
+        magic_list = video_magic_bytes.get(ext_lower, [])
+        valid = any(
+            len(header_bytes) >= len(magic) and header_bytes.startswith(magic)
+            for magic in magic_list
+        )
         if not valid:
             raise ValueError(
                 f"Invalid video file: {file_path}. File signature does not match expected format {ext_lower}"
             )
 
-        # Extract real video metadata via ffprobe (falls back to 0 when ffprobe is unavailable)
-        probed = probe_video_metadata(str(file_path))
+        video_bytes = await asyncio.to_thread(file_path.read_bytes)
+
+        from openviking_cli.utils.uri import VikingURI
+
+        viking_fs = get_viking_fs()
+        temp_uri = viking_fs.create_temp_uri()
+        try:
+            # Resolve the resource name from the caller's resource_name / source_name
+            # (falling back to the temp file name) so the filename, URI and title
+            # reflect the real upload, not the internal temp id — see resolve_media_names.
+            display_stem, stem, original_filename = resolve_media_names(file_path, ext, **kwargs)
+            # Root directory name: filename stem + _ + extension (without dot)
+            ext_no_dot = ext[1:] if ext else ""
+            root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
+            root_dir_uri = f"{temp_uri}/{root_dir_name}"
+            await viking_fs.mkdir(root_dir_uri, exist_ok=True)
+
+            # 1.1 Save original video with original filename (sanitized)
+            await viking_fs.write_file_bytes(f"{root_dir_uri}/{original_filename}", video_bytes)
+
+            # Extract real video metadata via ffprobe off event loop (falls back to 0 when unavailable)
+            probed = await asyncio.to_thread(probe_video_metadata, str(file_path))
+        except Exception:
+            try:
+                await viking_fs.rm(temp_uri, recursive=True)
+            except Exception:
+                pass
+            raise
+
         duration = probed["duration"]
         width = probed["width"]
         height = probed["height"]

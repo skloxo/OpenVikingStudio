@@ -332,7 +332,7 @@ class UnderstandingAPI(BaseParser):
             raise RuntimeError(f"{context}: {self._safe_error_summary(obj)}")
 
     async def _create_file(self, *, local_path: Path) -> Dict[str, Any]:
-        file_size = local_path.stat().st_size
+        file_size = (await asyncio.to_thread(local_path.stat)).st_size
         if file_size > self._upload_simple_max_bytes:
             if not self._enable_resumable_upload:
                 raise ValueError(
@@ -343,15 +343,15 @@ class UnderstandingAPI(BaseParser):
         data: Dict[str, Any] = {"purpose": "user_data"}
 
         content_type = mimetypes.guess_type(str(local_path))[0] or "application/octet-stream"
-        with open(local_path, "rb") as f:
-            files = {"file": (local_path.name, f, content_type)}
-            async with httpx.AsyncClient(timeout=1200.0, follow_redirects=True) as client:
-                rsp = await client.post(
-                    f"{self._api_base}/files",
-                    headers=self._auth_headers(),
-                    data=data,
-                    files=files,
-                )
+        file_bytes = await asyncio.to_thread(local_path.read_bytes)
+        files = {"file": (local_path.name, file_bytes, content_type)}
+        async with httpx.AsyncClient(timeout=1200.0, follow_redirects=True) as client:
+            rsp = await client.post(
+                f"{self._api_base}/files",
+                headers=self._auth_headers(),
+                data=data,
+                files=files,
+            )
         rsp.raise_for_status()
         body = rsp.json()
         self._raise_if_error(body, context="files api error")
@@ -610,24 +610,27 @@ class UnderstandingAPI(BaseParser):
                 uploaded_map[pn] = etag
 
         parts: Dict[int, str] = dict(uploaded_map)
-        file_size = file_path.stat().st_size
+        file_size = (await asyncio.to_thread(file_path.stat)).st_size
         total_parts = (file_size + part_size - 1) // part_size
 
-        with open(file_path, "rb") as f:
-            for n in range(1, total_parts + 1):
-                if n in parts:
-                    continue
-                f.seek((n - 1) * part_size)
-                chunk = f.read(part_size)
-                part_obj = await self._uploads_put_part(
-                    upload_id=upload_id, object_key=object_key, part_number=n, data=chunk
+        def _read_part(p: Path, offset: int, size: int) -> bytes:
+            with open(p, "rb") as fh:
+                fh.seek(offset)
+                return fh.read(size)
+
+        for n in range(1, total_parts + 1):
+            if n in parts:
+                continue
+            chunk = await asyncio.to_thread(_read_part, file_path, (n - 1) * part_size, part_size)
+            part_obj = await self._uploads_put_part(
+                upload_id=upload_id, object_key=object_key, part_number=n, data=chunk
+            )
+            etag = part_obj.get("etag")
+            if not etag:
+                raise RuntimeError(
+                    f"uploads part missing etag: part={n} resp={self._safe_error_summary(part_obj)}"
                 )
-                etag = part_obj.get("etag")
-                if not etag:
-                    raise RuntimeError(
-                        f"uploads part missing etag: part={n} resp={self._safe_error_summary(part_obj)}"
-                    )
-                parts[n] = etag
+            parts[n] = etag
 
         complete_obj = await self._uploads_complete(
             upload_id=upload_id,
@@ -642,9 +645,13 @@ class UnderstandingAPI(BaseParser):
         async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
             rsp = await client.get(zip_url)
         rsp.raise_for_status()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as f:
-            f.write(rsp.content)
-            return Path(f.name)
+
+        def _write_temp_zip(payload: bytes) -> Path:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as f:
+                f.write(payload)
+                return Path(f.name)
+
+        return await asyncio.to_thread(_write_temp_zip, rsp.content)
 
     async def _unpack_zip_to_temp_dir(self, zip_path: Path, resource_name: str) -> str:
         viking_fs = get_viking_fs()

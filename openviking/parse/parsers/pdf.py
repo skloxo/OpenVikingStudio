@@ -597,7 +597,7 @@ class PDFParser(BaseParser):
 
             for page in pdf.pages:
                 try:
-                    page_num = page.page_number + 1
+                    page_num = page.page_number
                     chars = sorted(page.chars, key=lambda c: (c["top"], c["x0"]))
 
                     current_line_chars: list = []
@@ -727,25 +727,25 @@ class PDFParser(BaseParser):
         }
 
         try:
+            pdf_bytes = await asyncio.to_thread(pdf_path.read_bytes)
             async with httpx.AsyncClient(timeout=self.config.mineru_timeout) as client:
                 # Prepare file upload
-                with open(pdf_path, "rb") as f:
-                    files = {"files": (pdf_path.name, f, "application/pdf")}
+                files = {"files": (pdf_path.name, pdf_bytes, "application/pdf")}
 
-                    # Prepare Form fields
-                    data: Dict[str, Any] = dict(self.config.mineru_bodys or {})
+                # Prepare Form fields
+                data: Dict[str, Any] = dict(self.config.mineru_bodys or {})
 
-                    # MinerU must return extracted images for the markdown refs.
-                    data["return_images"] = True
+                # MinerU must return extracted images for the markdown refs.
+                data["return_images"] = True
 
-                    # Make API request
-                    logger.info(f"Calling MinerU API: {url}")
-                    response = await client.post(
-                        url,
-                        files=files,
-                        data=data,
-                    )
-                    response.raise_for_status()
+                # Make API request
+                logger.info(f"Calling MinerU API: {url}")
+                response = await client.post(
+                    url,
+                    files=files,
+                    data=data,
+                )
+                response.raise_for_status()
 
             # Parse response
             result = response.json()

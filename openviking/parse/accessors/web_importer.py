@@ -126,6 +126,7 @@ class WebImporter:
                 "download_count": len(downloaded_files),
                 "crawl_result": _crawl_summary(crawl_result),
                 "original_filename": _host_name(root_url),
+                "_cleanup_path": str(temp_root),
             },
         )
 
