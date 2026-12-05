@@ -571,7 +571,12 @@ class TextEmbeddingHandler(DequeueHandlerBase):
                 if self._batch_task and not self._batch_task.done():
                     self._batch_task.cancel()
                 self._batch_task = None
-                asyncio.create_task(self._process_batch_items(batch))
+                from openviking.utils.async_task_registry import spawn_background_task
+
+                spawn_background_task(
+                    self._process_batch_items(batch),
+                    name="collection_schemas.process_batch_items",
+                )
             elif self._batch_task is None or self._batch_task.done():
                 self._batch_task = asyncio.create_task(self._batch_timer())
         return await future

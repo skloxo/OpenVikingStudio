@@ -202,7 +202,13 @@ class BlindspotLedger(SQLiteStoreBase):
                     user_id=user_id or "default",
                 )
 
-            loop.create_task(_record())
+            from openviking.utils.async_task_registry import spawn_background_task
+
+            spawn_background_task(
+                _record(),
+                name=f"knowledge_deficit.record.{task_id}",
+                loop=loop,
+            )
         except Exception:
             pass
         return task_id

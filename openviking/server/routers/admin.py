@@ -272,14 +272,17 @@ async def migrate_legacy_data(
         account_id=SYSTEM_TASK_ACCOUNT_ID,
         user_id=SYSTEM_TASK_USER_ID,
     )
-    asyncio.create_task(
+    from openviking.utils.async_task_registry import spawn_background_task
+
+    spawn_background_task(
         run_legacy_migration_task(
             task.task_id,
             migration,
             action=action,
             account_id=SYSTEM_TASK_ACCOUNT_ID,
             user_id=SYSTEM_TASK_USER_ID,
-        )
+        ),
+        name=f"admin.legacy_migration.{task.task_id}",
     )
     return Response(status="ok", result={"task_id": task.task_id})
 

@@ -173,13 +173,16 @@ class KnowledgeHygieneService:
             },
         )
 
-        asyncio.create_task(
+        from openviking.utils.async_task_registry import spawn_background_task
+
+        spawn_background_task(
             self._execute_audit(
                 task_id=task.task_id,
                 account_id=account_id,
                 user_id=user_id,
                 items=items,
-            )
+            ),
+            name=f"knowledge_hygiene.audit.{task.task_id}",
         )
         return task
 

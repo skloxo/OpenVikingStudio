@@ -497,7 +497,9 @@ def create_app(
         # Cleanup
         from openviking.metrics.global_api import shutdown_metrics_async
         from openviking.observability.usage_audit import shutdown_usage_audit
+        from openviking.utils.async_task_registry import cancel_background_tasks
 
+        await cancel_background_tasks(timeout=5.0)
         await shutdown_usage_audit(app=app)
         await shutdown_metrics_async(app=app)
         task_tracker.stop_cleanup_loop()

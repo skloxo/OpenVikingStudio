@@ -259,7 +259,13 @@ class ValetIngestionEngine:
 
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(_register())
+            from openviking.utils.async_task_registry import spawn_background_task
+
+            spawn_background_task(
+                _register(),
+                name=f"valet_ingestion.register.{ticket_id}",
+                loop=loop,
+            )
         except RuntimeError:
             if self._worker_loop and self._worker_loop.is_running():
                 asyncio.run_coroutine_threadsafe(_register(), self._worker_loop)

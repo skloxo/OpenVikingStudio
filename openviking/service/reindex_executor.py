@@ -248,7 +248,9 @@ class ReindexExecutor:
                 details={"uri": uri},
             )
 
-        asyncio.create_task(
+        from openviking.utils.async_task_registry import spawn_background_task
+
+        spawn_background_task(
             self._run_tracked(
                 task.task_id,
                 uri=uri,
@@ -258,7 +260,8 @@ class ReindexExecutor:
                 recursive=recursive,
                 ingest_options=ingest_options,
                 ctx=ctx,
-            )
+            ),
+            name=f"reindex_executor.{task.task_id}",
         )
         return {
             "task_id": task.task_id,

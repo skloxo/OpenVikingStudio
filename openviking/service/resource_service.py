@@ -2111,13 +2111,16 @@ class ResourceService:
                 result["task_id"] = task.task_id
                 if telemetry_id:
                     monitor_started = True
-                    asyncio.create_task(
+                    from openviking.utils.async_task_registry import spawn_background_task
+
+                    spawn_background_task(
                         self._monitor_queue_processing(
                             task.task_id,
                             telemetry_id,
                             ctx.account_id,
                             ctx.user.user_id,
-                        )
+                        ),
+                        name=f"resource_service.monitor.{task.task_id}",
                     )
                 else:
                     await task_tracker.start(

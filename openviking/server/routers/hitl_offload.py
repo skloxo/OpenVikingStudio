@@ -128,7 +128,12 @@ async def execute_hitl_offload_probe(
             except Exception as e:
                 logger.info(f"[HITLDrill] Drill completed/interrupted: {e}")
 
-        asyncio.create_task(_background_drill())
+        from openviking.utils.async_task_registry import spawn_background_task
+
+        spawn_background_task(
+            _background_drill(),
+            name=f"hitl_offload.drill.{tool}",
+        )
         await created_event.wait()
         await asyncio.sleep(0.02)
 

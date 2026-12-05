@@ -288,7 +288,9 @@ class TaskCardManager:
                 from openviking.service.task_tracker import get_task_tracker
                 tracker = get_task_tracker(optional=True)
                 if tracker:
-                    asyncio.create_task(
+                    from openviking.utils.async_task_registry import spawn_background_task
+
+                    spawn_background_task(
                         tracker.create(
                             task_type="agent_issue_card",
                             task_id=card_id,
@@ -296,7 +298,8 @@ class TaskCardManager:
                             account_id="default",
                             user_id="default",
                             meta={"title": title, "priority": norm_prio, "initiator": initiator},
-                        )
+                        ),
+                        name=f"task_card_manager.create.{card_id}",
                     )
             except Exception:
                 pass
@@ -402,7 +405,9 @@ class TaskCardManager:
                 from openviking.service.task_tracker import get_task_tracker
                 tracker = get_task_tracker(optional=True)
                 if tracker:
-                    asyncio.create_task(
+                    from openviking.utils.async_task_registry import spawn_background_task
+
+                    spawn_background_task(
                         tracker.complete(
                             task_id=card_id,
                             result={
@@ -410,7 +415,8 @@ class TaskCardManager:
                                 "commit_hash": commit_hash,
                                 "summary": summary,
                             },
-                        )
+                        ),
+                        name=f"task_card_manager.complete.{card_id}",
                     )
             except Exception:
                 pass
