@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 # Try to import LDAP library, provide helpful error if missing
 try:
     import ldap
+    import ldap.dn
     import ldap.filter
 
     LDAP_AVAILABLE = True
@@ -54,8 +55,25 @@ def _apply_ldap_connection_options(conn: Any) -> None:
     conn.set_option(ldap.OPT_TIMEOUT, _LDAP_OPERATION_TIMEOUT)
 
 
+def _escape_dn_chars(value: str) -> str:
+    """Escape RFC 4514 DN special characters in an attribute value."""
+    if LDAP_AVAILABLE and hasattr(ldap, "dn"):
+        return ldap.dn.escape_dn_chars(value)
+    if not value:
+        return value
+    escaped = value.replace("\\", "\\\\")
+    for ch in (",", "+", '"', "<", ">", ";", "="):
+        escaped = escaped.replace(ch, f"\\{ch}")
+    escaped = escaped.replace("\x00", "\\00")
+    if escaped.startswith((" ", "#")):
+        escaped = "\\" + escaped
+    if escaped.endswith(" ") and not escaped.endswith("\\ "):
+        escaped = escaped[:-1] + "\\ "
+    return escaped
+
+
 def _format_user_dn(pattern: str, username: str) -> str:
-    """Render a user DN pattern.
+    """Render a user DN pattern with RFC 4514 escaping.
 
     Supports two idioms:
 
@@ -63,10 +81,11 @@ def _format_user_dn(pattern: str, username: str) -> str:
       (``uid=%s,ou=users,dc=example,dc=com``).
     * ``"%(username)s"`` / ``"%(user)s"`` mapping substitution.
     """
+    safe_username = _escape_dn_chars(username)
     if "%(" in pattern:
-        return pattern % {"username": username, "user": username}
+        return pattern % {"username": safe_username, "user": safe_username}
     # Only substitute a single %s; treat %% as an escaped %.
-    return pattern % (username,)
+    return pattern % (safe_username,)
 
 
 class LDAPAuthPlugin(AuthPlugin):

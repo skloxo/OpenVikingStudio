@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from openviking.core.ahe_engine import AHEEngine
@@ -74,11 +74,11 @@ async def list_manifests(
 
 
 @router.get("/manifest/{manifest_id}", response_model=AHEManifest)
-async def get_manifest(manifest_id: str) -> Dict[str, Any]:
+async def get_manifest(manifest_id: str) -> AHEManifest:
     """查询单个 Manifest。"""
     m = _engine.get_manifest(manifest_id)
     if m is None:
-        return {"error": f"Not found: {manifest_id}"}
+        raise HTTPException(status_code=404, detail=f"Manifest not found: {manifest_id}")
     return m
 
 

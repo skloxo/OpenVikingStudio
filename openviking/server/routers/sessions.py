@@ -546,7 +546,7 @@ async def add_message(
             is_hb = True
         elif request.parts:
             for p in request.parts:
-                txt = getattr(p, "text", "") or ""
+                txt = (p.get("text", "") if isinstance(p, dict) else getattr(p, "text", "")) or ""
                 if any(k in txt.lower() for k in hb_keywords):
                     is_hb = True
                     break

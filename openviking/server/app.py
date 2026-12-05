@@ -1104,6 +1104,13 @@ def create_app(
                 child_scope["route"] = self
             return match, child_scope
 
+    # Register TTL internal routes BEFORE the catch-all /{filename:path} route so they are never shadowed.
+    if config is not None and getattr(config, "ttl_adapter", None) is not None and config.ttl_adapter.enabled:
+        from openviking.ttl.internal import router as ttl_internal_router
+
+        app.include_router(ttl_internal_router)
+        app.state.ttl_routes_registered = True
+
     app.routes.append(
         _ScopedRoute("/mcp", endpoint=create_mcp_app(), methods=["GET", "POST", "DELETE"])
     )

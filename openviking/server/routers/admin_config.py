@@ -126,7 +126,11 @@ async def patch_account_configuration(
         if "ttl" in body.settings:
             from openviking.ttl.wiring import get_ttl_adapter
 
-            await get_ttl_adapter().patch_configuration(body.settings, account_id)
+            adapter = get_ttl_adapter()
+            if adapter is not None:
+                await adapter.patch_configuration(body.settings, account_id)
+            else:
+                await get_runtime_config_manager().patch_account(account_id, body.settings)
         else:
             await get_runtime_config_manager().patch_account(account_id, body.settings)
     except (ConfigPatchError, ValueError) as exc:
@@ -367,7 +371,11 @@ async def patch_cluster_configuration(
         if "ttl" in body.settings:
             from openviking.ttl.wiring import get_ttl_adapter
 
-            await get_ttl_adapter().patch_configuration(body.settings)
+            adapter = get_ttl_adapter()
+            if adapter is not None:
+                await adapter.patch_configuration(body.settings)
+            else:
+                await runtime_config.patch_cluster(body.settings)
         else:
             await runtime_config.patch_cluster(body.settings)
     except (ConfigPatchError, ValueError) as exc:

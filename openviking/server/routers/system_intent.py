@@ -2,15 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Neural semantic intent matching and collision disambiguation endpoints."""
 
-import json
 import os
 from pathlib import Path
 import re
-import urllib.error
-import urllib.request
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
+import httpx
 
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
@@ -67,18 +65,17 @@ async def match_intent(
     rerank_url = os.environ.get("OPENVIKING_RERANK_URL", "").strip()
     if rerank_url:
         try:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            rerank_req = urllib.request.Request(
-                rerank_url,
-                data=json.dumps({
-                    "model": os.environ.get("OPENVIKING_RERANK_MODEL", "qwen3-vl-reranker"),
-                    "query": query,
-                    "documents": docs,
-                }).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with opener.open(rerank_req, timeout=5) as r:
-                resp_data = json.loads(r.read())
+            async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+                r = await client.post(
+                    rerank_url,
+                    json={
+                        "model": os.environ.get("OPENVIKING_RERANK_MODEL", "qwen3-vl-reranker"),
+                        "query": query,
+                        "documents": docs,
+                    },
+                )
+                r.raise_for_status()
+                resp_data = r.json()
                 results = sorted(resp_data.get("results", []), key=lambda x: x.get("relevance_score", 0), reverse=True)
                 logger.info(f"Reranker returned {len(results)} results, top: {results[:2]}")
         except Exception as e:

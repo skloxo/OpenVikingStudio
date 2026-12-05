@@ -196,7 +196,9 @@ async def _prepare_ttl_change(ctx: RequestContext, before: UserConfig, after: Us
         return
     from openviking.ttl.wiring import get_ttl_adapter
 
-    await get_ttl_adapter().prepare_user_configuration(ctx, before.ttl, after.ttl)
+    adapter = get_ttl_adapter()
+    if adapter is not None:
+        await adapter.prepare_user_configuration(ctx, before.ttl, after.ttl)
 
 
 async def _publish_ttl_change(ctx: RequestContext, config: UserConfig) -> None:
