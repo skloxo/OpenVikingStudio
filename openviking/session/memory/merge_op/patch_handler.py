@@ -1189,9 +1189,10 @@ def apply_str_patch(original_content: str, patch: StrPatch) -> str:
     # Check if all results are successful (including no-change cases)
     has_failures = any(not result.get("success", False) for result in diff_results)
 
-    if applied_count == 0 and has_failures:
+    if has_failures:
         raise PatchParseError(
-            f"Patch application failed: search content not found in original, original_content={original_content}, patch={patch}"
+            f"Patch application failed (applied={applied_count}/{len(diff_results)}): "
+            f"search content not found in original, original_content={original_content}, patch={patch}"
         )
 
     return final_content

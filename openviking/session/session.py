@@ -659,6 +659,111 @@ class Session:
         part.tool_output_group_budget_chars = cfg.assistant_turn_inline_budget_chars
         return True
 
+    def _apply_externalized_tool_result(
+        self,
+        part: ToolPart,
+        cfg: ToolOutputExternalizationConfig,
+        *,
+        original_output: str,
+        digest: str,
+        preview_chars: int,
+        reason: str,
+        group_id: str,
+        group_original_chars: int,
+        stored: Any,
+    ) -> None:
+        part.tool_output_externalized = True
+        part.tool_output_uri = stored.uri
+        part.tool_output_sha256 = stored.sha256
+        part.tool_output_original_chars = len(original_output)
+        part.tool_output_externalization_reason = reason
+        part.tool_output_externalization_group_id = group_id
+        part.tool_output_externalization_group_original_chars = group_original_chars
+        part.tool_output = stored.stub
+
+    def _handle_externalize_error(
+        self,
+        part: ToolPart,
+        cfg: ToolOutputExternalizationConfig,
+        *,
+        exc: Exception,
+        original_output: str,
+        digest: str,
+        preview_chars: int,
+        reason: str,
+    ) -> None:
+        error = f"{type(exc).__name__}: {exc}"
+        part.tool_output_externalization_error = error
+        if cfg.failure_mode == "reject":
+            raise FailedPreconditionError(
+                "Failed to externalize tool output",
+                details={"tool_id": part.tool_id, "error": error},
+            ) from exc
+        if cfg.failure_mode == "preview_only":
+            part.tool_output = make_preview(
+                original_output,
+                preview_chars=preview_chars,
+                tool_name=part.tool_name,
+                sha256=digest,
+                reason=f"{reason}:externalization_failed",
+                original_chars=len(original_output),
+            )
+
+    async def _externalize_tool_part_async(
+        self,
+        msg: Message,
+        part: ToolPart,
+        cfg: ToolOutputExternalizationConfig,
+        *,
+        preview_chars: int,
+        reason: str,
+        group_id: str,
+        group_original_chars: int,
+        synopsis: Optional[ToolResultSynopsis] = None,
+    ) -> None:
+        store = self._tool_result_store()
+        original_output = part.tool_output or ""
+        if not store or not original_output:
+            return
+
+        digest = sha256_text(original_output)
+        try:
+            stored = await store.write(
+                content=original_output,
+                tool_id=part.tool_id,
+                tool_name=part.tool_name,
+                message_id=msg.id,
+                user_id=self.ctx.user.user_id if self.ctx and self.ctx.user else None,
+                peer_id=msg.peer_id,
+                created_at=msg.created_at,
+                preview_chars=preview_chars,
+                mime_type=part.tool_output_mime_type or "text/plain",
+                synopsis=synopsis,
+            )
+        except Exception as exc:
+            self._handle_externalize_error(
+                part,
+                cfg,
+                exc=exc,
+                original_output=original_output,
+                digest=digest,
+                preview_chars=preview_chars,
+                reason=reason,
+            )
+            return
+
+        self._apply_externalized_tool_result(
+            part,
+            cfg,
+            original_output=original_output,
+            digest=digest,
+            preview_chars=preview_chars,
+            reason=reason,
+            group_id=group_id,
+            group_original_chars=group_original_chars,
+            stored=stored,
+        )
+
     def _externalize_tool_part(
         self,
         msg: Message,
@@ -869,6 +974,50 @@ class Session:
                 group_id=group_id,
                 group_original_chars=group_original_chars,
                 synopsis=synopsis,
+            )
+
+    async def _externalize_large_tool_output_group_async(self, messages: List[Message]) -> None:
+        cfg = self._tool_output_externalization_config()
+        if not cfg.enabled or not messages:
+            return
+        tool_parts: List[tuple[Message, ToolPart]] = []
+        for msg in messages:
+            for part in msg.parts:
+                if (
+                    isinstance(part, ToolPart)
+                    and not getattr(part, "tool_output_externalized", False)
+                    and (part.tool_output or "")
+                ):
+                    tool_parts.append((msg, part))
+        if not tool_parts:
+            return
+        group_original_chars = sum(len(part.tool_output or "") for _, part in tool_parts)
+        group_id = f"grp_{uuid4().hex[:12]}"
+        selected = [
+            idx
+            for idx, (_, part) in enumerate(tool_parts)
+            if len(part.tool_output or "") > cfg.threshold_chars
+        ]
+        if not selected and group_original_chars <= cfg.turn_budget_chars:
+            return
+        if not selected:
+            selected = list(range(len(tool_parts)))
+        preview_chars = self._effective_tool_preview_chars(cfg, len(selected))
+        for idx in selected:
+            msg, part = tool_parts[idx]
+            reason = (
+                "single_threshold"
+                if len(part.tool_output or "") > cfg.threshold_chars
+                else "turn_budget"
+            )
+            await self._externalize_tool_part_async(
+                msg,
+                part,
+                cfg,
+                preview_chars=preview_chars,
+                reason=reason,
+                group_id=group_id,
+                group_original_chars=group_original_chars,
             )
 
     def _externalize_large_tool_outputs(self, msg: Message) -> None:
@@ -1770,7 +1919,7 @@ class Session:
                 # physical assistant message. This catches N small tool outputs
                 # whose aggregate exceeds the configured inline budget.
                 for turn in build_turns(self._messages):
-                    self._externalize_large_tool_output_group(turn.messages)
+                    await self._externalize_large_tool_output_group_async(turn.messages)
                 retention_plan = plan_retention(
                     self._messages,
                     keep_recent_turn_count=effective_keep_turns,

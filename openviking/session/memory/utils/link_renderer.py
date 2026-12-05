@@ -182,6 +182,20 @@ class LinkRenderer:
         return None
 
     @staticmethod
+    def encode_markdown_target(target: str) -> str:
+        """Encode a Markdown link destination safely (spaces and parentheses)."""
+        raw = str(target or "").strip()
+        if not raw:
+            return ""
+        return (
+            raw.replace(" ", "%20")
+            .replace("(", "%28")
+            .replace(")", "%29")
+            .replace("<", "%3C")
+            .replace(">", "%3E")
+        )
+
+    @staticmethod
     def normalize_markdown_target(target: str) -> str:
         """Decode and normalize a parsed Markdown link destination."""
         target = unquote(target.strip())

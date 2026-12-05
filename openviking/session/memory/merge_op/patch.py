@@ -3,7 +3,10 @@
 """Patch merge operation for strings, direct replacement for other field types."""
 
 import asyncio
+import logging
 from typing import Any, Type
+
+logger = logging.getLogger(__name__)
 
 from openviking.session.memory.merge_op.base import (
     FieldType,
@@ -87,9 +90,10 @@ class PatchOp(MergeOpBase):
                     # Filter out empty-search blocks when there's existing content
                     valid_blocks = [b for b in blocks if b.search]
                     converted_patch = StrPatch(blocks=valid_blocks) if valid_blocks else None
-                except Exception:
-                    # If conversion fails, treat as simple replacement
-                    return str(patch_value) if patch_value is not None else ""
+                except Exception as exc:
+                    # Do not corrupt memory content with Python dict repr(); preserve current_value.
+                    logger.warning("Invalid StrPatch dict payload (%s); preserving current value", exc)
+                    return current_value
 
                 if converted_patch is not None:
                     return await asyncio.to_thread(

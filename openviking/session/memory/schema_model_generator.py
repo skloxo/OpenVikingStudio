@@ -89,6 +89,7 @@ class SchemaModelGenerator:
         self._model_cache: Dict[str, Type[BaseModel]] = {}
         self._flat_data_models: Dict[str, Type[BaseModel]] = {}
         self._operations_model: Optional[Type[BaseModel]] = None
+        self._operations_models_by_scope: Dict[Optional[RoleScope], Type[BaseModel]] = {}
 
     def _render_description(self, description: str) -> str:
         if not description:
@@ -229,8 +230,9 @@ class SchemaModelGenerator:
         Returns:
             Pydantic model for structured operations
         """
-        if self._operations_model is not None:
-            return self._operations_model
+        cached = self._operations_models_by_scope.get(role_scope)
+        if cached is not None:
+            return cached
 
         # Generate all flat data models
         self.generate_all_models(include_disabled=True)
@@ -358,8 +360,10 @@ class SchemaModelGenerator:
         # Every top-level field defaults to a list, so [] is a valid no-operations result.
         StructuredMemoryOperations._allow_empty_list_response = True  # type: ignore
 
-        self._operations_model = StructuredMemoryOperations
-        return self._operations_model
+        self._operations_models_by_scope[role_scope] = StructuredMemoryOperations
+        if role_scope is None:
+            self._operations_model = StructuredMemoryOperations
+        return StructuredMemoryOperations
 
 class SchemaPromptGenerator:
     """

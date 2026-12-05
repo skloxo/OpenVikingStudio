@@ -509,7 +509,9 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
         ls_dirs = set()  # directories to ls (for multi-file schemas)
         read_files = set()  # files to read directly (for single-file schemas)
 
-        rolescope: RoleScope = self._isolation_handler.get_read_scope()
+        rolescope: Optional[RoleScope] = (
+            self._isolation_handler.get_read_scope() if self._isolation_handler else None
+        )
 
         for schema in schemas:
             if not schema.directory:

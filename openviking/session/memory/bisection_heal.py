@@ -323,10 +323,16 @@ def merge_resolved_operations(ops_list: Sequence[ResolvedOperations]) -> Resolve
             content_val = getattr(up, "content", None)
             if content_val is None and hasattr(up, "memory_fields") and isinstance(up.memory_fields, dict):
                 content_val = up.memory_fields.get("content")
+            if hasattr(content_val, "model_dump"):
+                content_key = json.dumps(content_val.model_dump(), sort_keys=True, ensure_ascii=False, default=str)
+            elif isinstance(content_val, (dict, list, set, tuple)):
+                content_key = json.dumps(content_val, sort_keys=True, ensure_ascii=False, default=str)
+            else:
+                content_key = content_val
             sig = (
                 primary_uri,
                 getattr(up, "memory_type", None),
-                content_val,
+                content_key,
             )
             if sig not in seen_upsert_signatures:
                 seen_upsert_signatures.add(sig)
