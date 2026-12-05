@@ -431,7 +431,7 @@ class SessionCompressorV3:
                     collect_memory_diff=True,
                     allowed_memory_types=agent_memory_types,
                 )
-            elif not agent_evolution_enabled and allow_self_memory and session_skills_enabled:
+            elif allow_self_memory and session_skills_enabled:
                 train_result = await self.extract_session_skills(
                     messages=message_list,
                     ctx=ctx,

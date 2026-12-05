@@ -34,7 +34,7 @@ def test_render_graph_html_supports_relative_markdown_links():
     html = _render_graph_html(nodes, [])
 
     assert "function resolveRelativeUri(baseUri, relativeUri)" in html
-    assert "const resolvedUri = resolveRelativeUri(baseUri, href);" in html
+    assert "const resolvedUri = resolveRelativeUri(baseUri, trimmedHref);" in html
     assert 'data-target-uri="${resolvedUri}"' in html
 
 
@@ -240,7 +240,7 @@ def test_render_graph_html_edge_details_include_source_and_target_uris():
     assert "const sourceUri = edge.from || edge.source || '';" in html
     assert "const targetUri = edge.to || edge.target || '';" in html
     assert (
-        r"""detailContent.innerHTML = renderMarkdown(`- from_uri: ${escapeHtml(sourceUri)}\n- to_uri: ${escapeHtml(targetUri)}\n\n${escapeHtml(edge.description || '(no description)')}`);"""
+        r"""detailContent.innerHTML = renderMarkdown(`- from_uri: ${sourceUri}\n- to_uri: ${targetUri}\n\n${edge.description || '(no description)'}`);"""
         in html
     )
 

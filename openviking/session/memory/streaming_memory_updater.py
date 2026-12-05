@@ -160,6 +160,7 @@ class StreamingMemoryUpdater:
         if self._closed:
             return None
         self._closed = True
+        _streaming_memory_updater_registry.remove_value(self)
         async with self._group_batchers_lock:
             batchers = list(self._group_batchers.values())
             self._group_batchers = {}
@@ -897,6 +898,8 @@ async def merge_one_memory_type_operations(
 
     if force_merge:
         fast_path, fast_path_reason = False, "cross_session_batch"
+    elif delete_count > 0:
+        fast_path, fast_path_reason = False, "has_deletes"
     else:
         fast_path, fast_path_reason = await classify_memory_merge_mode(operations, schema=schema)
     if fast_path:

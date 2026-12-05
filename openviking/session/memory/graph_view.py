@@ -473,11 +473,16 @@ function renderMarkdown(text, baseUri = '') {{
   html = html.replace(/^#\s+(.*)$/gm, '<h1>$1</h1>');
   html = html.replace(/^>\s?(.*)$/gm, '<blockquote>$1</blockquote>');
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {{
-    const resolvedUri = resolveRelativeUri(baseUri, href);
-    if (resolvedUri.startsWith('viking://')) {{
-      return `<a href="${{href}}" data-target-uri="${{resolvedUri}}">${{label}}</a>`;
+    const trimmedHref = String(href || '').trim();
+    const isSafeHref = /^(https?:\/\/|viking:\/\/|\.\.?\/|\/)/i.test(trimmedHref);
+    if (!isSafeHref) {{
+      return label;
     }}
-    return `<a href="${{href}}">${{label}}</a>`;
+    const resolvedUri = resolveRelativeUri(baseUri, trimmedHref);
+    if (resolvedUri.startsWith('viking://')) {{
+      return `<a href="${{trimmedHref}}" data-target-uri="${{resolvedUri}}">${{label}}</a>`;
+    }}
+    return `<a href="${{trimmedHref}}" rel="noopener noreferrer">${{label}}</a>`;
   }});
   html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
@@ -557,7 +562,7 @@ function showEdgeDetails(edge) {{
   detailMeta.textContent = `${{edge.link_type}} · weight=${{edge.weight}}`;
   const sourceUri = edge.from || edge.source || '';
   const targetUri = edge.to || edge.target || '';
-  detailContent.innerHTML = renderMarkdown(`- from_uri: ${{escapeHtml(sourceUri)}}\n- to_uri: ${{escapeHtml(targetUri)}}\n\n${{escapeHtml(edge.description || '(no description)')}}`);
+  detailContent.innerHTML = renderMarkdown(`- from_uri: ${{sourceUri}}\n- to_uri: ${{targetUri}}\n\n${{edge.description || '(no description)'}}`);
 }}
 
 function renderLegend() {{

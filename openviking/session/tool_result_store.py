@@ -6,9 +6,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from openviking.session.tool_result_synopsis import (
     ToolResultSynopsis,
@@ -332,6 +336,21 @@ class ToolResultStore:
         import time
         from datetime import datetime
         entries_resp = await self.list(limit=10_000)
+        def _parse_utc_ts(raw: Any) -> float:
+            if not raw or not isinstance(raw, str):
+                return 0.0
+            try:
+                norm = raw.strip()
+                if norm.endswith("Z"):
+                    norm = norm[:-1] + "+00:00"
+                dt = datetime.fromisoformat(norm)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.timestamp()
+            except Exception as exc:
+                logger.warning("Failed to parse tool_result created_at %r: %s", raw, exc)
+                return 0.0
+
         tool_results = entries_resp.get("tool_results", [])
         pruned_ids: List[str] = []
         now = time.time()
@@ -340,12 +359,9 @@ class ToolResultStore:
             created_at_str = tr.get("created_at")
             should_prune = False
             if max_age_seconds is not None and created_at_str:
-                try:
-                    dt = datetime.fromisoformat(created_at_str)
-                    if (now - dt.timestamp()) > max_age_seconds:
-                        should_prune = True
-                except Exception:
-                    pass
+                ts = _parse_utc_ts(created_at_str)
+                if ts > 0.0 and (now - ts) > max_age_seconds:
+                    should_prune = True
             if should_prune and tr_id:
                 try:
                     if hasattr(self._viking_fs, "rm"):
@@ -354,11 +370,12 @@ class ToolResultStore:
                         await self._viking_fs.delete_file(f"{self._result_uri(tr_id)}/output.txt", ctx=self._ctx)
                         await self._viking_fs.delete_file(f"{self._result_uri(tr_id)}/metadata.json", ctx=self._ctx)
                     pruned_ids.append(tr_id)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to prune expired tool result %s: %s", tr_id, exc)
         if max_entries is not None and max_entries > 0:
             remaining = [tr for tr in tool_results if tr.get("tool_result_id") not in pruned_ids]
             if len(remaining) > max_entries:
+                remaining.sort(key=lambda tr: _parse_utc_ts(tr.get("created_at")))
                 excess = len(remaining) - max_entries
                 for tr in remaining[:excess]:
                     tr_id = tr.get("tool_result_id")
@@ -370,6 +387,6 @@ class ToolResultStore:
                                 await self._viking_fs.delete_file(f"{self._result_uri(tr_id)}/output.txt", ctx=self._ctx)
                                 await self._viking_fs.delete_file(f"{self._result_uri(tr_id)}/metadata.json", ctx=self._ctx)
                             pruned_ids.append(tr_id)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.warning("Failed to prune excess tool result %s: %s", tr_id, exc)
         return {"pruned_count": len(pruned_ids), "pruned_ids": pruned_ids}

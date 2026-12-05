@@ -40,6 +40,14 @@ class KeyedSingletonRegistry(Generic[K, T]):
         with self._lock:
             return self._items.get(key)
 
+    def remove_value(self, value: T) -> int:
+        """Remove all registry entries pointing to ``value`` (by identity)."""
+        with self._lock:
+            keys = [k for k, v in self._items.items() if v is value]
+            for k in keys:
+                self._items.pop(k, None)
+            return len(keys)
+
     def clear(self) -> None:
         """Clear all registered instances (primarily for test isolation)."""
         with self._lock:
