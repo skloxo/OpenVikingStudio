@@ -82,6 +82,8 @@ class VoyageDenseEmbedder(DenseEmbedderBase):
         self.client = openai.OpenAI(
             api_key=self.api_key,
             base_url=self.api_base,
+            timeout=60.0,
+            max_retries=0,
         )
         self._async_client_cache = LoopScopedAsyncClientCache()
 
@@ -98,6 +100,8 @@ class VoyageDenseEmbedder(DenseEmbedderBase):
             lambda: openai.AsyncOpenAI(
                 api_key=self.api_key,
                 base_url=self.api_base,
+                timeout=60.0,
+                max_retries=0,
             )
         )
 
@@ -159,3 +163,9 @@ class VoyageDenseEmbedder(DenseEmbedderBase):
     def get_dimension(self) -> int:
         """Get embedding dimension."""
         return self._dimension
+
+    def close(self) -> None:
+        """Release sync and cached async HTTP clients."""
+        if hasattr(self, "client") and self.client is not None:
+            self.client.close()
+        self._async_client_cache.close_all_with_close()

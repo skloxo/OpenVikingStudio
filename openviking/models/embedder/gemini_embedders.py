@@ -155,12 +155,13 @@ class GeminiDenseEmbedder(DenseEmbedderBase):
             self.client = genai.Client(
                 api_key=api_key,
                 http_options=HttpOptions(
+                    timeout=60_000,
                     retry_options=HttpRetryOptions(
-                        attempts=max(self.max_retries + 1, 1),
+                        attempts=1,
                         initial_delay=0.5,
                         max_delay=8.0,
                         exp_base=2.0,
-                    )
+                    ),
                 ),
             )
         else:

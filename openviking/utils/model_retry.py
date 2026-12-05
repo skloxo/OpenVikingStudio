@@ -192,6 +192,34 @@ def classify_api_error(error: Exception) -> str:
             return ERROR_CLASS_AUTH
         return ERROR_CLASS_UNKNOWN
 
+    if isinstance(error, (TimeoutError, ConnectionError)):
+        return ERROR_CLASS_TRANSIENT
+
+    # Inspect structured ModelError.kind before falling back to message pattern matching.
+    err_kind = getattr(error, "kind", None)
+    if err_kind is not None:
+        kind_val = str(getattr(err_kind, "value", err_kind)).lower()
+        if any(k in kind_val for k in ("transient", "rate_limit", "timeout", "unavailable", "network", "server")):
+            return ERROR_CLASS_TRANSIENT
+        if "quota" in kind_val:
+            return ERROR_CLASS_QUOTA_EXCEEDED
+        if "auth" in kind_val or "unauth" in kind_val or "permission" in kind_val:
+            return ERROR_CLASS_AUTH
+        if "safety" in kind_val or "content_filter" in kind_val:
+            return ERROR_CLASS_CONTENT_SAFETY
+
+    # Walk __cause__ / __context__ when outer wrapper hides the underlying transient error.
+    wrapped = getattr(error, "__cause__", None) or getattr(error, "__context__", None)
+    if isinstance(wrapped, Exception) and wrapped is not error:
+        wrapped_class = classify_api_error(wrapped)
+        if wrapped_class in (
+            ERROR_CLASS_TRANSIENT,
+            ERROR_CLASS_QUOTA_EXCEEDED,
+            ERROR_CLASS_AUTH,
+            ERROR_CLASS_CONTENT_SAFETY,
+        ):
+            return wrapped_class
+
     for exc in (error, getattr(error, "__cause__", None)):
         if exc is not None and isinstance(exc, _PERMANENT_IO_ERRORS):
             return ERROR_CLASS_PERMANENT
@@ -378,6 +406,19 @@ def _retry_delay(
     )
 
 
+def _should_retry_exception(
+    e: Exception,
+    *,
+    is_retryable: Callable[[Exception], bool],
+    model_errors_only: bool,
+) -> bool:
+    if model_errors_only and isinstance(
+        e, (TypeError, KeyError, AttributeError, ValueError, ZeroDivisionError, NameError)
+    ):
+        return False
+    return is_retryable(e)
+
+
 def retry_sync(
     func: Callable[[], T],
     *,
@@ -391,14 +432,19 @@ def retry_sync(
     operation_name: str = "operation",
 ) -> T:
     """Retry a sync function on known transient errors."""
-    del model_errors_only
     attempt = 0
 
     while True:
         try:
             return func()
         except Exception as e:
-            if max_retries <= 0 or attempt >= max_retries or not is_retryable(e):
+            if (
+                max_retries <= 0
+                or attempt >= max_retries
+                or not _should_retry_exception(
+                    e, is_retryable=is_retryable, model_errors_only=model_errors_only
+                )
+            ):
                 raise
 
             delay = _retry_delay(
@@ -434,14 +480,19 @@ async def retry_async(
     operation_name: str = "operation",
 ) -> T:
     """Retry an async function on known transient errors."""
-    del model_errors_only
     attempt = 0
 
     while True:
         try:
             return await func()
         except Exception as e:
-            if max_retries <= 0 or attempt >= max_retries or not is_retryable(e):
+            if (
+                max_retries <= 0
+                or attempt >= max_retries
+                or not _should_retry_exception(
+                    e, is_retryable=is_retryable, model_errors_only=model_errors_only
+                )
+            ):
                 raise
 
             delay = _retry_delay(

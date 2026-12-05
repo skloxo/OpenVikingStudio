@@ -30,7 +30,13 @@ class LiteLLMRerankClient(RerankBase):
     LiteLLM rerank API client.
     """
 
-    def __init__(self, api_key: Optional[str], api_base: Optional[str], model_name: str):
+    def __init__(
+        self,
+        api_key: Optional[str],
+        api_base: Optional[str],
+        model_name: str,
+        timeout: float = 60.0,
+    ):
         """
         Initialize LiteLLM rerank client.
 
@@ -38,11 +44,13 @@ class LiteLLMRerankClient(RerankBase):
             api_key: API key for LiteLLM providers (optional, can come from env)
             api_base: API base for LiteLLM providers (optional, can come from env)
             model_name: Model name to use for reranking
+            timeout: Request timeout in seconds
         """
         super().__init__()
         self.api_key = api_key
         self.api_base = api_base
         self.model_name = model_name
+        self.timeout = float(timeout) if timeout else 60.0
         self.provider = "litellm"
 
     def rerank_batch(self, query: str, documents: List[str]) -> Optional[List[float]]:
@@ -70,6 +78,7 @@ class LiteLLMRerankClient(RerankBase):
                 documents=documents,
                 api_key=self.api_key,
                 api_base=self.api_base,
+                timeout=self.timeout,
             )
 
             # Update token usage tracking (estimate from response or input)
@@ -132,4 +141,9 @@ class LiteLLMRerankClient(RerankBase):
             api_key=config.api_key,
             api_base=config.api_base,
             model_name=config.model,
+            timeout=getattr(config, "timeout", 60.0) or 60.0,
         )
+
+    def close(self) -> None:
+        """Release resources (no persistent pool owned by LiteLLM rerank client)."""
+        pass

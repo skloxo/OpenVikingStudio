@@ -121,7 +121,7 @@ class VolcengineDenseEmbedder(DenseEmbedderBase):
             raise ValueError("api_key is required")
 
         # Initialize Volcengine client
-        ark_kwargs = {"api_key": self.api_key}
+        ark_kwargs = {"api_key": self.api_key, "timeout": 60.0, "max_retries": 0}
         if self.api_base:
             ark_kwargs["base_url"] = self.api_base
         self.client = volcenginesdkarkruntime.Ark(**ark_kwargs)
@@ -264,6 +264,12 @@ class VolcengineDenseEmbedder(DenseEmbedderBase):
 
     def get_dimension(self) -> int:
         return self._dimension
+
+    def close(self) -> None:
+        """Release sync and cached async Volcengine clients."""
+        if hasattr(self, "client") and self.client is not None and hasattr(self.client, "close"):
+            self.client.close()
+        self._async_client_cache.close_all_with_close()
 
 
 class VolcengineSparseEmbedder(SparseEmbedderBase):
@@ -603,3 +609,9 @@ class VolcengineHybridEmbedder(HybridEmbedderBase):
 
     def get_dimension(self) -> int:
         return self._dimension
+
+    def close(self) -> None:
+        """Release sync and cached async Volcengine clients."""
+        if hasattr(self, "client") and self.client is not None and hasattr(self.client, "close"):
+            self.client.close()
+        self._async_client_cache.close_all_with_close()
