@@ -106,14 +106,13 @@ class CodexVLM(OpenAIVLM):
 
     def _build_text_kwargs(self, *args, **kwargs):
         request_kwargs = super()._build_text_kwargs(*args, **kwargs)
-        if self.stream:
-            request_kwargs["stream"] = True
+        # CodexCompletionsAdapter does not implement streaming responses; force non-streaming.
+        request_kwargs["stream"] = False
         return request_kwargs
 
     def _build_vision_kwargs(self, *args, **kwargs):
         request_kwargs = super()._build_vision_kwargs(*args, **kwargs)
-        if self.stream:
-            request_kwargs["stream"] = True
+        request_kwargs["stream"] = False
         return request_kwargs
 
     def get_client(self):

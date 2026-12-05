@@ -312,7 +312,7 @@ class OpenAIVLM(VLMBase):
         kwargs: Dict[str, Any] = {
             "model": model,
             "messages": kwargs_messages,
-            "stream": self.stream,
+            "stream": False if tools is not None else self.stream,
         }
         effective_reasoning_effort = (
             self.reasoning_effort if reasoning_effort is None else reasoning_effort
@@ -358,7 +358,7 @@ class OpenAIVLM(VLMBase):
         kwargs: Dict[str, Any] = {
             "model": model,
             "messages": kwargs_messages,
-            "stream": self.stream,
+            "stream": False if tools is not None else self.stream,
         }
         if is_reasoning:
             kwargs["reasoning_effort"] = self.reasoning_effort

@@ -274,8 +274,13 @@ class EmbedderBase(ABC):
         self.provider = self.config.get("provider", "unknown")
 
         # Token usage tracking
+        from contextvars import ContextVar
+
         self._token_tracker = _get_token_tracker()
-        self._active_call_started_at: float | None = None
+        self._active_call_started_at_var: ContextVar[float | None] = ContextVar(
+            f"embedder_active_call_started_at_{id(self)}",
+            default=None,
+        )
 
     def prepare_embedding_input(self, content: "EmbeddingInput") -> "EmbeddingInput":
         """Apply this embedder's input guard before provider calls.
@@ -362,12 +367,11 @@ class EmbedderBase(ABC):
 
     def _run_with_retry(self, func: Callable[[], T], *, logger=None, operation_name: str) -> T:
         def _wrapped() -> T:
-            previous_started_at = self._active_call_started_at
-            self._active_call_started_at = time.monotonic()
+            token = self._active_call_started_at_var.set(time.monotonic())
             try:
                 return func()
             finally:
-                self._active_call_started_at = previous_started_at
+                self._active_call_started_at_var.reset(token)
 
         return retry_sync(
             _wrapped,
@@ -399,8 +403,7 @@ class EmbedderBase(ABC):
             telemetry.set("embedding.async.wait_ms", round(wait_elapsed * 1000, 3))
 
             started = time.monotonic()
-            previous_started_at = self._active_call_started_at
-            self._active_call_started_at = started
+            token = self._active_call_started_at_var.set(started)
             try:
                 return await func()
             finally:
@@ -415,7 +418,7 @@ class EmbedderBase(ABC):
                         wait_elapsed * 1000,
                         elapsed * 1000,
                     )
-                self._active_call_started_at = previous_started_at
+                self._active_call_started_at_var.reset(token)
                 if semaphore is not None:
                     semaphore.release()
 
@@ -449,9 +452,10 @@ class EmbedderBase(ABC):
             normalized_duration = 0.0
         if normalized_duration > 0:
             return normalized_duration
-        if self._active_call_started_at is None:
+        started_at = self._active_call_started_at_var.get()
+        if started_at is None:
             return 0.0
-        return max(time.monotonic() - self._active_call_started_at, 0.0)
+        return max(time.monotonic() - started_at, 0.0)
 
     def update_token_usage(
         self,

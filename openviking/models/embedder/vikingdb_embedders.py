@@ -68,7 +68,11 @@ class VikingDBClientMixin:
                 logger.warning(
                     f"VikingDB API returned bad code: {response.status_code}, message: {response.text}"
                 )
-                return []
+                if hasattr(response, "raise_for_status"):
+                    response.raise_for_status()
+                raise RuntimeError(
+                    f"VikingDB API returned HTTP {response.status_code}: {response.text}"
+                )
 
             result = response.json()
             return result.get("result", {}).get("data", [])
@@ -107,7 +111,7 @@ class VikingDBClientMixin:
                 response.status_code,
                 response.text,
             )
-            return []
+            response.raise_for_status()
 
         result = response.json()
         return result.get("result", {}).get("data", [])

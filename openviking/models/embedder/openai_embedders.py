@@ -382,7 +382,7 @@ class OpenAIDenseEmbedder(DenseEmbedderBase):
                 operation_name="OpenAI embedding",
             )
         except openai.APIError as e:
-            if "exceed" in str(e).lower() and len(text) > 3000:
+            if isinstance(text, str) and "exceed" in str(e).lower() and len(text) > 3000:
                 logger.warning(
                     f"Embedding text exceeded model context length ({len(text)} chars). "
                     "Auto-truncating text to 3000 chars for safe embedding fallback."
@@ -420,7 +420,7 @@ class OpenAIDenseEmbedder(DenseEmbedderBase):
                 operation_name="OpenAI async embedding",
             )
         except openai.APIError as e:
-            if "exceed" in str(e).lower() and len(text) > 3000:
+            if isinstance(text, str) and "exceed" in str(e).lower() and len(text) > 3000:
                 logger.warning(
                     f"Async embedding text exceeded model context length ({len(text)} chars). "
                     "Auto-truncating text to 3000 chars for safe embedding fallback."

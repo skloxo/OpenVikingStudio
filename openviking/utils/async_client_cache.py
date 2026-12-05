@@ -113,7 +113,13 @@ class LoopScopedAsyncClientCache:
             loop = None
 
         if loop and loop.is_running():
-            loop.create_task(self._close_clients(clients, close_client))
+            from openviking.utils.async_task_registry import spawn_background_task
+
+            spawn_background_task(
+                self._close_clients(clients, close_client),
+                name="async_client_cache.close_all",
+                loop=loop,
+            )
         else:
             asyncio.run(self._close_clients(clients, close_client))
 

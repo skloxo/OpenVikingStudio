@@ -193,15 +193,23 @@ class MinimaxDenseEmbedder(DenseEmbedderBase):
                 raise RuntimeError("MiniMax API returned empty vectors")
 
             return vectors
-        except httpx.HTTPError as e:
-            raise RuntimeError(f"MiniMax network error: {str(e)}") from e
+        except httpx.HTTPError:
+            # Propagate httpx errors to retry layer (model_retry) so transient network/5xx/429 retry works.
+            raise
         except Exception as e:
             raise RuntimeError(f"MiniMax embedding failed: {str(e)}") from e
 
     def embed(self, text: str, is_query: bool = False) -> EmbedResult:
         """Perform dense embedding on text"""
-        vectors = self._call_api([text], is_query=is_query)
-        result = EmbedResult(dense_vector=vectors[0])
+        def _call() -> EmbedResult:
+            vectors = self._call_api([text], is_query=is_query)
+            return EmbedResult(dense_vector=vectors[0])
+
+        result = self._run_with_retry(
+            _call,
+            logger=logger,
+            operation_name="MiniMax embedding",
+        )
         # Estimate token usage
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
