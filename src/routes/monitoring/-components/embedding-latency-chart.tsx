@@ -151,14 +151,14 @@ export function EmbeddingLatencyChart({
                   <XAxis
                     dataKey="percentile"
                     stroke="#64748b"
-                    fontSize={11}
+                    fontSize={12}
                     tickLine={false}
                     axisLine={false}
                     className="font-mono font-medium"
                   />
                   <YAxis
                     stroke="#64748b"
-                    fontSize={10}
+                    fontSize={12}
                     tickLine={false}
                     axisLine={false}
                     className="font-mono"

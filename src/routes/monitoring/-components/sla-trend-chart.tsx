@@ -114,7 +114,7 @@ export function SlaTrendChart({
                 <XAxis
                   dataKey="date"
                   stroke="#64748b"
-                  fontSize={10}
+                  fontSize={12}
                   tickLine={false}
                   axisLine={false}
                   className="font-mono"
@@ -122,7 +122,7 @@ export function SlaTrendChart({
                 <YAxis
                   domain={[70, 100]}
                   stroke="#64748b"
-                  fontSize={10}
+                  fontSize={12}
                   tickLine={false}
                   axisLine={false}
                   className="font-mono"

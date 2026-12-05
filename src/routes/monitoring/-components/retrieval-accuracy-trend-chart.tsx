@@ -123,7 +123,7 @@ export function RetrievalAccuracyTrendChart({
                 <XAxis
                   dataKey="date"
                   stroke="#64748b"
-                  fontSize={10}
+                  fontSize={12}
                   tickLine={false}
                   axisLine={false}
                   className="font-mono"
@@ -132,7 +132,7 @@ export function RetrievalAccuracyTrendChart({
                   yAxisId="left"
                   domain={[0, 100]}
                   stroke="#06b6d4"
-                  fontSize={10}
+                  fontSize={12}
                   tickLine={false}
                   axisLine={false}
                   className="font-mono"
@@ -143,7 +143,7 @@ export function RetrievalAccuracyTrendChart({
                   orientation="right"
                   domain={[0, 1.0]}
                   stroke="#0284c7"
-                  fontSize={10}
+                  fontSize={12}
                   tickLine={false}
                   axisLine={false}
                   className="font-mono"

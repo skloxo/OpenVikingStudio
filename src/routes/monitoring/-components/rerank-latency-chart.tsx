@@ -164,13 +164,13 @@ export function RerankLatencyChart({
                   <XAxis
                     dataKey="percentile"
                     stroke="#888888"
-                    fontSize={11}
+                    fontSize={12}
                     tickLine={false}
                     axisLine={false}
                   />
                   <YAxis
                     stroke="#888888"
-                    fontSize={11}
+                    fontSize={12}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(val) => `${val}ms`}
