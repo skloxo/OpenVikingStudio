@@ -557,7 +557,7 @@ class OpenVikingService(_CoreRuntimeConfigMixin):
             fs=self._fs_service,
             resources=self._resource_service,
             search=self._search_service,
-            vlm_resolver=None,
+            vlm_resolver=getattr(self, "_vlm_resolver", None),
             rules_config=config.rules,
             config=config,
         )

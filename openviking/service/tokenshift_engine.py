@@ -44,6 +44,7 @@ class TokenShiftTelemetry:
 
     def __init__(self):
         self._stats = TokenShiftStats()
+        self._invalid_calls = 0
 
     @classmethod
     def get_instance(cls) -> "TokenShiftTelemetry":
@@ -55,6 +56,8 @@ class TokenShiftTelemetry:
     def record(self, orig_tok: int, comp_tok: int, valid: bool) -> None:
         with self._lock:
             self._stats.total_calls += 1
+            if not valid:
+                self._invalid_calls += 1
             self._stats.total_original_tokens += orig_tok
             self._stats.total_compressed_tokens += comp_tok
             saved = max(0, orig_tok - comp_tok)
@@ -63,10 +66,9 @@ class TokenShiftTelemetry:
                 self._stats.average_reduction_ratio = round(
                     self._stats.total_tokens_saved / self._stats.total_original_tokens, 4
                 )
-            if not valid:
-                self._stats.syntax_pass_rate = round(
-                    (self._stats.total_calls - 1) / self._stats.total_calls, 4
-                )
+            self._stats.syntax_pass_rate = round(
+                (self._stats.total_calls - self._invalid_calls) / self._stats.total_calls, 4
+            )
 
     def get_stats(self) -> TokenShiftStats:
         with self._lock:
@@ -75,6 +77,7 @@ class TokenShiftTelemetry:
     def reset(self) -> None:
         with self._lock:
             self._stats = TokenShiftStats()
+            self._invalid_calls = 0
 
 
 class TokenShiftEngine:

@@ -41,8 +41,21 @@ DANGEROUS_CALLS = {
 }
 
 DANGEROUS_MODULES = {
+    "os",
+    "subprocess",
+    "shutil",
+    "socket",
+    "importlib",
+    "builtins",
     "pty",
     "ctypes",
+}
+
+DANGEROUS_BUILTIN_CALLS = {
+    "__import__",
+    "builtins.__import__",
+    "compile",
+    "builtins.compile",
 }
 
 
@@ -73,21 +86,39 @@ class SkillSandboxRunner:
         except SyntaxError as e:
             return False, [f"AST 语法树解析错误: {e.msg} (Line {e.lineno})"]
 
+        aliased_dangerous: set[str] = set()
         for node in ast.walk(tree):
             # 1. 检查危险模块 import
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name in DANGEROUS_MODULES:
+                    top_mod = alias.name.split(".")[0]
+                    if top_mod in DANGEROUS_MODULES:
                         issues.append(f"安全拦截: 禁止导入高危模块 '{alias.name}'")
+                        aliased_dangerous.add(alias.asname or top_mod)
             elif isinstance(node, ast.ImportFrom):
-                if node.module in DANGEROUS_MODULES:
+                top_mod = (node.module or "").split(".")[0]
+                if top_mod in DANGEROUS_MODULES:
                     issues.append(f"安全拦截: 禁止从高危模块 '{node.module}' 导入")
+                    for alias in node.names:
+                        aliased_dangerous.add(alias.asname or alias.name)
 
             # 2. 检查危险函数调用
             elif isinstance(node, ast.Call):
                 call_name = cls._resolve_call_name(node.func)
-                if call_name in DANGEROUS_CALLS:
+                root_name = call_name.split(".")[0] if call_name else ""
+                if call_name in DANGEROUS_CALLS or call_name in DANGEROUS_BUILTIN_CALLS:
                     issues.append(f"安全拦截: 禁止调用高危指令 '{call_name}()'")
+                elif root_name in aliased_dangerous:
+                    issues.append(f"安全拦截: 禁止通过别名调用高危模块指令 '{call_name}()'")
+                elif call_name in ("open", "builtins.open"):
+                    mode_val = None
+                    if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
+                        mode_val = str(node.args[1].value)
+                    for kw in node.keywords:
+                        if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                            mode_val = str(kw.value.value)
+                    if mode_val and any(flag in mode_val for flag in ("w", "a", "x", "+")):
+                        issues.append(f"安全拦截: 禁止在沙箱内以写模式 open(..., mode={mode_val!r}) 写盘")
 
         return len(issues) == 0, issues
 

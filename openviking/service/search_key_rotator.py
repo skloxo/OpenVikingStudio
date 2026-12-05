@@ -277,11 +277,12 @@ class SearchKeyRotator:
         """记录调用流水账并打印脱敏审计日志。"""
         fp = key_item.fingerprint if key_item else f"local_{engine[:4]}"
         if key_item:
-            key_item.total_calls += 1
-            if status_code != 200:
-                key_item.failed_calls += 1
-            if status_code == 429:
-                key_item.mark_rate_limited(60.0)
+            with self._keys_lock:
+                key_item.total_calls += 1
+                if status_code != 200:
+                    key_item.failed_calls += 1
+                if status_code == 429:
+                    key_item.mark_rate_limited(60.0)
 
         # 1. 日志模块标准化输出 (脱敏安全)
         logger.info(

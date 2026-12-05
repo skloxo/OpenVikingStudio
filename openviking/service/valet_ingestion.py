@@ -290,7 +290,7 @@ class ValetIngestionEngine:
             persisted = self._persisted_count
             queue_depth = self._inbox.qsize()
 
-        avg_ms = (total_ms / max(1, total)) if total > 0 else 1.2
+        avg_ms = (total_ms / max(1, total)) if total > 0 else 0.0
         dedup_ratio = (merged / max(1, total)) if total > 0 else 0.0
 
         return {
@@ -477,6 +477,7 @@ class ValetIngestionEngine:
                 action_msg = f"异常或更正记录已标记"
 
         # Update ticket final state
+        final_ticket: Optional[ValetTicket] = None
         with self._tickets_lock:
             if ticket_id in self._tickets:
                 t = self._tickets[ticket_id]
@@ -486,6 +487,7 @@ class ValetIngestionEngine:
                 t.matched_uri = decision.matched_uri
                 t.deliverable_uri = deliverable.get("uri") if deliverable else uri
                 t.message = action_msg
+                final_ticket = t
 
             if decision.action == "noop":
                 self._merged_count += 1
@@ -493,6 +495,9 @@ class ValetIngestionEngine:
                 self._persisted_count += 1
             else:
                 self._rejected_count += 1
+
+        if final_ticket is not None:
+            self._persist_ticket_final_state(final_ticket)
 
         # Update TaskTracker record to completed with progress 1/1
         if task_tracker is not None:
@@ -548,17 +553,48 @@ class ValetIngestionEngine:
         except Exception as e:
             logger.error("Failed to physically write valet file: %s", e)
 
-    def _resolve_uri_to_path(self, uri: str) -> Optional[Path]:
+    def _persist_ticket_final_state(self, ticket: ValetTicket) -> None:
+        """Atomically persist final ticket state and remove processed row from valet_inbox."""
+        try:
+            with self._db_lock:
+                with self._db_conn:
+                    self._db_conn.execute(
+                        """
+                        INSERT OR REPLACE INTO valet_tickets (ticket_id, status, payload_json, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (
+                            ticket.ticket_id,
+                            ticket.status,
+                            json.dumps(ticket.to_dict(), ensure_ascii=False),
+                            time.time(),
+                        ),
+                    )
+                    self._db_conn.execute(
+                        "DELETE FROM valet_inbox WHERE ticket_id = ?",
+                        (ticket.ticket_id,),
+                    )
+        except Exception as exc:
+            logger.warning("Failed to persist final valet ticket %s: %s", ticket.ticket_id, exc)
+
+    def _resolve_uri_to_path(self, uri: str, account_id: str = "default") -> Optional[Path]:
         data_dir = os.environ.get("OPENVIKING_DATA_DIR")
-        base_data = Path(data_dir) if data_dir else (Path.home() / ".openviking" / "data")
+        base_data = (Path(data_dir) if data_dir else (Path.home() / ".openviking" / "data")).resolve()
+        safe_account = (account_id or "default").strip().replace("/", "_").replace("\\", "_")
+        if not safe_account or safe_account in (".", ".."):
+            safe_account = "default"
         clean_uri = uri.strip()
         if clean_uri.startswith("viking://"):
             rel_part = clean_uri[len("viking://") :].lstrip("/")
             parts = rel_part.split("/", 1)
             collection = parts[0] if parts else "resources"
             subpath = parts[1] if len(parts) > 1 else ""
-            return base_data / "viking" / "default" / collection / subpath
-        return base_data / "viking" / "default" / "resources" / clean_uri.lstrip("/")
+            candidate = (base_data / "viking" / safe_account / collection / subpath).resolve()
+        else:
+            candidate = (base_data / "viking" / safe_account / "resources" / clean_uri.lstrip("/")).resolve()
+        if not candidate.is_relative_to(base_data):
+            raise ValueError(f"Path traversal blocked for valet URI: {uri!r}")
+        return candidate
 
 
 # Ergonomic class alias

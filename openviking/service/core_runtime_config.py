@@ -54,7 +54,9 @@ class _CoreRuntimeConfigMixin:
     async def _on_account_vector_config_change(self, event: Any) -> None:
         from openviking.config.manager import ConfigChangeReason
 
-        if event.reason is not ConfigChangeReason.EVICT and "vectordb" not in event.changed_sections:
+        if event.reason is not ConfigChangeReason.EVICT and not (
+            {"vectordb", "embedding"} & set(event.changed_sections)
+        ):
             return
         account_id = event.scope.key
         if account_id:
