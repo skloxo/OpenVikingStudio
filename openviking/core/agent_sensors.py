@@ -11,12 +11,15 @@ Computes and aggregates the three physical gauges:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -78,44 +81,43 @@ class AgentSensorsAggregator:
         interventions_count: int,
     ) -> AgentSensorTelemetry:
         """Calculate and persist a single telemetry event."""
-        # Deduplication guard: ignore exact duplicate within recent window (e.g. queue replay or dual-hook)
+        snr = min(1.0, max(0.0, effective_tokens / total_tokens)) if total_tokens > 0 else 0.0
+        p5 = min(1.0, max(0.0, top5_hits / 5.0))
+        intervention_flag = interventions_count > 0
+
+        # Hold lock across dedup check, in-memory append, and JSONL write to prevent TOCTOU races
         with self._lock:
+            now = time.time()
             for p in reversed(self._history[-10:]):
                 if (
                     p.session_id == session_id
                     and p.effective_tokens == effective_tokens
                     and p.total_tokens == total_tokens
-                    and abs(time.time() - p.timestamp) < 60.0
+                    and abs(now - p.timestamp) < 60.0
                 ):
                     return p
 
-        snr = min(1.0, max(0.0, effective_tokens / total_tokens)) if total_tokens > 0 else 0.0
-        p5 = min(1.0, max(0.0, top5_hits / 5.0))
-        intervention_flag = interventions_count > 0
+            point = AgentSensorTelemetry(
+                session_id=session_id,
+                token_snr=round(snr, 4),
+                p5_precision=round(p5, 4),
+                human_intervention_flag=intervention_flag,
+                effective_tokens=effective_tokens,
+                total_tokens=total_tokens,
+                top5_hits=top5_hits,
+                interventions_count=interventions_count,
+                timestamp=now,
+            )
 
-        point = AgentSensorTelemetry(
-            session_id=session_id,
-            token_snr=round(snr, 4),
-            p5_precision=round(p5, 4),
-            human_intervention_flag=intervention_flag,
-            effective_tokens=effective_tokens,
-            total_tokens=total_tokens,
-            top5_hits=top5_hits,
-            interventions_count=interventions_count,
-            timestamp=time.time(),
-        )
-
-        with self._lock:
             self._history.append(point)
             if len(self._history) > self._max_history:
                 self._history.pop(0)
 
-        # Append to JSONL file
-        try:
-            with open(self.metrics_file, "a", encoding="utf-8") as f:
-                f.write(json.dumps(asdict(point), ensure_ascii=False) + "\n")
-        except Exception:
-            pass
+            try:
+                with open(self.metrics_file, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(asdict(point), ensure_ascii=False) + "\n")
+            except OSError as exc:
+                logger.warning("Failed to persist agent sensor telemetry to %s: %s", self.metrics_file, exc)
 
         return point
 

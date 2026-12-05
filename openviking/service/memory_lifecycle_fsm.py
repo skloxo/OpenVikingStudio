@@ -263,6 +263,18 @@ class MemoryLifecycleStore(SQLiteStoreBase):
             total = sum(counts.values())
             return records, total, counts
 
+    def delete_record(self, uri: str) -> bool:
+        clean_uri = uri.strip()
+        with self._get_connection() as conn:
+            cursor = conn.execute(
+                "DELETE FROM memory_lifecycle WHERE uri = ?",
+                (clean_uri,),
+            )
+            deleted = cursor.rowcount > 0
+        with self._cache_lock:
+            self._cache.pop(clean_uri, None)
+        return deleted
+
 
 from collections.abc import MutableMapping, Iterator
 
@@ -280,7 +292,9 @@ class _LifecycleRegistryProxy(MutableMapping[str, MemoryLifecycleRecord]):
         MemoryLifecycleStore.get_instance().save_record(value)
 
     def __delitem__(self, key: str) -> None:
-        pass
+        deleted = MemoryLifecycleStore.get_instance().delete_record(key)
+        if not deleted:
+            raise KeyError(key)
 
     def __iter__(self) -> Iterator[str]:
         records, _, _ = MemoryLifecycleStore.get_instance().list_records(limit=100000)

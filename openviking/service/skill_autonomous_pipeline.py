@@ -507,8 +507,8 @@ class SkillAutonomousPipeline:
                     data["absorbed_skills"] = absorbed
                     data["last_updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
                     prov_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, ValueError) as exc:
+                logger.warning("Failed to update absorption provenance %s: %s", prov_file, exc)
 
     def _land_new_bundle(self, bundle_name: str, content: str, triggers: list[str]) -> None:
         bundle_dir = self.skills_root / bundle_name

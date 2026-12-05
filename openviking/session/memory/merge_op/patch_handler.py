@@ -828,9 +828,9 @@ class MultiSearchReplaceDiffStrategy:
             for line in header.split("\n"):
                 if line.startswith(":start_line:"):
                     try:
-                        start_line = int(line.split(":")[1].strip())
-                    except:
-                        pass
+                        start_line = int(line.split(":", 2)[2].strip())
+                    except (IndexError, ValueError) as exc:
+                        logger.warning("Invalid :start_line: header %r: %s", line, exc)
 
             matches.append(
                 {

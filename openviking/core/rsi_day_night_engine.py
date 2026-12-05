@@ -18,11 +18,14 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from pydantic import BaseModel, Field
 
@@ -68,8 +71,8 @@ class RSIDayNightEngine:
                 recovered = self._store.load_trajectories(limit_sessions=50)
                 if recovered:
                     self._trajectories.update(recovered)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed to load persisted RSI trajectories: %s", exc)
 
     def load_persisted_trajectories(self, limit_sessions: int = 50) -> int:
         """从持久化存储中显式恢复会话轨迹。返回恢复的会话数。"""
@@ -121,8 +124,8 @@ class RSIDayNightEngine:
             if self._store:
                 try:
                     self._store.record_turn(session_id, turn_data)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to persist RSI turn for session %s: %s", session_id, exc)
 
     def evaluate_session_credits(self, session_id: str) -> Optional[CreditAllocationResult]:
         """对指定会话的轨迹执行局部信用分配。"""
@@ -138,8 +141,8 @@ class RSIDayNightEngine:
             if self._store:
                 try:
                     self._store.mark_evaluated(session_id)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to mark RSI session %s evaluated: %s", session_id, exc)
 
             return res
 
@@ -189,8 +192,8 @@ class RSIDayNightEngine:
                         regression_detected=result.regression_detected,
                         details=result.details,
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to persist RSI dual-split gate result: %s", exc)
 
         return result
 
@@ -311,8 +314,8 @@ class RSIDayNightEngine:
                     gate_passed=gate_passed,
                     file_path=str(p),
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed to persist RSI evolution record for %s: %s", orig_doc.skill_name, exc)
 
         return {
             "status": status,
@@ -333,8 +336,8 @@ class RSIDayNightEngine:
             if self._store:
                 try:
                     persisted_info = self._store.count_summary()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to read RSI persistence summary: %s", exc)
 
             return {
                 "current_phase": self._current_phase.value,

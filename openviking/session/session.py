@@ -1209,16 +1209,47 @@ class Session:
         # planning and extraction progress cannot overwrite one another.
         async with self._archive_meta_merge_lock:
             meta: Dict[str, Any] = {}
+            meta_uri = f"{archive_uri}/.meta.json"
             try:
-                content = await self._viking_fs.read_file(f"{archive_uri}/.meta.json", ctx=self.ctx)
+                content = await self._viking_fs.read_file(meta_uri, ctx=self.ctx)
                 parsed = json.loads(content)
                 if isinstance(parsed, dict):
                     meta = parsed
-            except Exception:
-                pass
+            except (FileNotFoundError, NotFoundError):
+                meta = {}
+            except json.JSONDecodeError as exc:
+                logger.warning(
+                    "Corrupt archive metadata JSON at %s (%s); quarantining before rewrite",
+                    meta_uri,
+                    exc,
+                )
+                try:
+                    import time
+
+                    quarantine_uri = f"{archive_uri}/.meta.json.corrupt.{int(time.time())}"
+                    await self._viking_fs.write_file(
+                        uri=quarantine_uri,
+                        content=content,
+                        ctx=self.ctx,
+                        lease_ref=lease_ref,
+                    )
+                except Exception as q_exc:
+                    logger.warning("Failed to quarantine corrupt metadata %s: %s", meta_uri, q_exc)
+                meta = {}
+            except Exception as exc:
+                exc_name = type(exc).__name__
+                if "NotFound" in exc_name or "not found" in str(exc).lower():
+                    meta = {}
+                else:
+                    logger.warning(
+                        "Failed to read archive metadata %s due to I/O error; aborting overwrite: %s",
+                        meta_uri,
+                        exc,
+                    )
+                    raise
             meta.update(updates)
             await self._viking_fs.write_file(
-                uri=f"{archive_uri}/.meta.json",
+                uri=meta_uri,
                 content=json.dumps(meta, ensure_ascii=False),
                 ctx=self.ctx,
                 lease_ref=lease_ref,
