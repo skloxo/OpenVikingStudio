@@ -149,7 +149,9 @@ async def report_business_job(
 @router.get("/tasks/valet/ticket/{ticket_id}")
 async def get_valet_ticket(ticket_id: str, _ctx: RequestContext = Depends(get_request_context)):
     """Retrieve ticket status from the Valet Ingestion Engine."""
+    from openviking.server.routers.valet import _can_access_valet_ticket
     from openviking.service.valet_ingestion import ValetIngestionEngine
+    from openviking_cli.exceptions import PermissionDeniedError
 
     engine = ValetIngestionEngine.get_instance()
     ticket = engine.get_ticket(ticket_id)
@@ -159,6 +161,8 @@ async def get_valet_ticket(ticket_id: str, _ctx: RequestContext = Depends(get_re
             code="NOT_FOUND",
             details={"ticket_id": ticket_id},
         )
+    if not _can_access_valet_ticket(_ctx, ticket):
+        raise PermissionDeniedError(f"Access denied for valet ticket: {ticket_id}")
     return Response(status="ok", result=ticket.to_dict())
 
 

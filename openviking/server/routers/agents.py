@@ -388,10 +388,32 @@ async def verify_agent_bridge_and_tool_call(
             status_code=403,
             detail=f"Agent '{agent_id}' does not belong to user '{user_id}' (owner: '{actual_user_id}')"
         )
+    # Re-enforce ownership on global /api/v1/agents/{agent_id}/verify where path user_id is None
+    if not user_id:
+        await _enforce_agent_access(request, target_user_id=actual_user_id)
 
     user_key = req.user_key.strip() if req and req.user_key else None
-    if user_key and not (user_key.startswith("vk-") or user_key.startswith("sk-") or len(user_key) >= 8):
-        raise HTTPException(status_code=401, detail="Invalid userKey credential format")
+    if user_key:
+        if getattr(request.app.state, "auth_plugin", None) is not None:
+            try:
+                key_identity = await resolve_identity(
+                    request,
+                    x_api_key=user_key,
+                    x_openviking_account=request.headers.get("X-OpenViking-Account"),
+                    x_openviking_user=actual_user_id,
+                )
+            except UnauthenticatedError as exc:
+                raise HTTPException(status_code=401, detail=f"Invalid userKey credential: {exc}") from exc
+            except PermissionDeniedError as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            key_role = getattr(key_identity, "role", Role.USER)
+            if key_role not in (Role.ROOT, Role.ADMIN) and str(key_identity.user_id) != actual_user_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"userKey does not belong to agent owner '{actual_user_id}'",
+                )
+        elif not (user_key.startswith("vk-") or user_key.startswith("sk-") or len(user_key) >= 8):
+            raise HTTPException(status_code=401, detail="Invalid userKey credential format")
 
     registry = PluginRegistry.get_instance()
     allowed_tools = agent.allowed_tools or []
@@ -420,19 +442,56 @@ async def verify_agent_bridge_and_tool_call(
 
     start_t = time.perf_counter()
     tool_plugin_id = registry.get_plugin_id_by_tool(test_tool) or "openviking-memory"
-    
+
+    from openviking.server.auth import _is_shared_brain_enabled
+    from openviking.server.dependencies import get_service_or_none
+    from openviking.server.identity import RequestContext
+    from openviking_cli.session.user_id import UserIdentifier
+
+    service = get_service_or_none()
+    probe_account = request.headers.get("X-OpenViking-Account") or "default"
+    probe_ctx = RequestContext(
+        user=UserIdentifier(probe_account, actual_user_id),
+        role=Role.USER,
+        shared_brain=_is_shared_brain_enabled(),
+    )
+    probe_status = "success"
+    probe_detail: Dict[str, Any] = {
+        "agent_id": clean_id,
+        "user_id": actual_user_id,
+        "service_ready": service is not None,
+    }
+    try:
+        if test_tool in ("find", "search") and service is not None:
+            res = await service.search.find(
+                query="agent_bridge_probe",
+                target_uri="viking://resources",
+                limit=1,
+                ctx=probe_ctx,
+            )
+            probe_detail["probe"] = "search.find"
+            probe_detail["hit_count"] = len(res) if isinstance(res, list) else int(bool(res))
+        elif test_tool == "list" and service is not None:
+            entries = await service.fs.ls("viking://resources", ctx=probe_ctx)
+            probe_detail["probe"] = "fs.ls"
+            probe_detail["entry_count"] = len(entries) if isinstance(entries, list) else 0
+        elif test_tool == "health":
+            probe_detail["probe"] = "service.health"
+            probe_detail["initialized"] = bool(service is not None)
+        else:
+            probe_detail["probe"] = "registry.verify"
+            probe_detail["registered_plugin"] = tool_plugin_id
+    except Exception as exc:
+        probe_status = "degraded"
+        probe_detail["error"] = str(exc)
+
     tool_result: Dict[str, Any] = {
         "tool": test_tool,
         "plugin_id": tool_plugin_id,
-        "status": "success",
-        "result": {
-            "message": f"MCP tool '{test_tool}' invoked successfully via client bridge",
-            "agent_id": clean_id,
-            "user_id": actual_user_id,
-            "engine": "FastMCP 2026 Core Gateway",
-        }
+        "status": probe_status,
+        "result": probe_detail,
     }
-    latency_ms = round((time.perf_counter() - start_t) * 1000.0 + 0.8, 2)
+    latency_ms = round((time.perf_counter() - start_t) * 1000.0, 2)
 
     active_plugins = list(plugin_grants.keys()) if plugin_grants else ["openviking-memory"]
     active_hooks = ["ov_pre_invocation", "ov_lesson_crystallizer"]

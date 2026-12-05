@@ -281,6 +281,12 @@ async def write(
     # Valet Parking Ingestion: driver drops keys, returns ticket immediately (<2ms)
     if valet or not request.wait:
         from openviking.service.valet_ingestion import ValetIngestionEngine
+        from openviking.storage.acl import AclAction
+
+        viking_fs = getattr(service, "viking_fs", None)
+        if viking_fs is not None and hasattr(viking_fs, "_ensure_access"):
+            await viking_fs._ensure_access(uri, _ctx, action=AclAction.WRITE)
+
         caller_name = request.caller or ""
         if not caller_name:
             if hasattr(_ctx, "actor_peer_id") and _ctx.actor_peer_id:
@@ -298,6 +304,8 @@ async def write(
             source="content_write",
             metadata={"tags": request.tags, "tag_mode": request.tag_mode, "mode": request.mode},
             caller=caller_name,
+            account_id=_ctx.user.account_id,
+            user_id=_ctx.user.user_id,
         )
         return Response(
             status="ok",

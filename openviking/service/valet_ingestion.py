@@ -41,6 +41,8 @@ class ValetTicket:
     deliverable_uri: Optional[str] = None
     human_title: str = ""
     initiator: str = "Agent"
+    account_id: str = "default"
+    user_id: str = "default"
     message: str = "数据已安全接管，正在异步执行治理与入库裁决..."
 
     def to_dict(self) -> Dict[str, Any]:
@@ -130,6 +132,8 @@ class ValetIngestionEngine:
         source: str = "api",
         metadata: Optional[Dict[str, Any]] = None,
         caller: str = "Agent",
+        account_id: str = "default",
+        user_id: str = "default",
     ) -> ValetTicket:
         """Driver hands over payload, immediately receives ticket (<2ms)."""
         t_start = time.perf_counter()
@@ -149,6 +153,8 @@ class ValetIngestionEngine:
             uri=uri,
             human_title=human_title,
             initiator=caller,
+            account_id=account_id or "default",
+            user_id=user_id or "default",
             message=f"已接管「{title_summary}」，正在执行原子入库与轻量准入...",
         )
 

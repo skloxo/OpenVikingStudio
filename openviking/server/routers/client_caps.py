@@ -191,12 +191,7 @@ async def _verify_auth(request: Request) -> Dict[str, Any]:
                 raise HTTPException(status_code=401, detail="请在客户端配置有效的用户密钥 (User API Key)")
 
             role_header = request.headers.get("X-OpenViking-Role")
-            if role_header:
-                role = role_header.lower()
-            elif "admin" in token.lower() or "root" in token.lower():
-                role = "admin"
-            else:
-                role = "user"
+            role = role_header.strip().lower() if role_header else "user"
 
             account_id = request.headers.get("X-OpenViking-Account") or "default"
             user_id = request.headers.get("X-OpenViking-User") or "default"
@@ -285,51 +280,79 @@ async def _run_full_probes(
     # 3. 运维治理特权探针 (Ops Probe)
     if target_plugin is None or target_plugin in ("openviking-ops", "ops"):
         t0 = time.perf_counter()
-        ops_latency = round((time.perf_counter() - t0) * 1000, 1)
-        is_admin = auth_info["role"] == "admin"
+        from openviking.server.dependencies import get_service_or_none
+
+        svc = get_service_or_none()
+        is_admin = auth_info["role"] in ("admin", "root")
+        ops_latency = round((time.perf_counter() - t0) * 1000, 2)
+        ops_status = ("ok" if svc is not None else "idle") if is_admin else "warning"
         probes["ops"] = {
-            "status": "ok" if is_admin else "warning",
+            "status": ops_status,
             "name": "系统运维治理特权中枢",
             "latency_ms": ops_latency,
             "engine": "QueueFS DLQ Auto-Healer + Concept Drift Sentinel",
             "tools_count": ops_count,
-            "message": f"运维哨兵就绪 ({ops_latency}ms) · {ops_count} 项运维特权工具已授权" if is_admin else "非管理员模式：17项高危运维工具受限保护",
+            "message": (
+                f"运维哨兵就绪 ({ops_latency}ms) · {ops_count} 项运维特权工具已授权"
+                if is_admin and svc is not None
+                else (
+                    "运维服务尚未初始化，等待核心引擎就绪"
+                    if is_admin
+                    else "非管理员模式：17项高危运维工具受限保护"
+                )
+            ),
         }
 
     # 4. 卫星集群跨机同频探针 (Fleet Probe)
     if target_plugin is None or target_plugin in ("fleet-mesh", "openviking-fleet", "fleet"):
         t0 = time.perf_counter()
-        fleet_latency = round((time.perf_counter() - t0) * 1000, 1)
+        from openviking.service.plugin_registry import PluginRegistry
+
+        registry = PluginRegistry.get_instance()
+        fleet_plugin = registry.get_plugin("fleet-mesh") or registry.get_plugin("openviking-fleet")
+        fleet_latency = round((time.perf_counter() - t0) * 1000, 2)
+        fleet_ok = fleet_plugin is not None
         probes["fleet"] = {
-            "status": "ok",
+            "status": "ok" if fleet_ok else "idle",
             "name": "卫星集群跨机同频中枢",
             "latency_ms": fleet_latency,
             "engine": "Cluster Mesh Sync (RTX 3070 / RTX 2080Ti / Mac)",
-            "tools_count": fleet_count,
-            "message": f"集群通信拓扑正常 ({fleet_latency}ms) · 2 项集群运维工具就绪",
+            "tools_count": len(fleet_plugin.tools) if fleet_ok else fleet_count,
+            "message": (
+                f"集群插件已注册 ({fleet_latency}ms) · {len(fleet_plugin.tools)} 项集群运维工具就绪"
+                if fleet_ok
+                else f"集群插件未在注册表激活 ({fleet_latency}ms)"
+            ),
         }
 
     # 5. FastMCP 协议流通道真实反射探测 (MCP Probe)
     t0 = time.perf_counter()
-    mcp_latency = round((time.perf_counter() - t0) * 1000, 1)
+    from openviking.service.plugin_registry import PluginRegistry
+
+    reg_plugins = PluginRegistry.get_instance().list_plugins()
+    registered_tool_count = sum(len(p.tools) for p in reg_plugins)
+    mcp_latency = round((time.perf_counter() - t0) * 1000, 2)
     probes["mcp"] = {
-        "status": "ok",
+        "status": "ok" if registered_tool_count > 0 else "idle",
         "name": "FastMCP 协议流通道",
         "latency_ms": mcp_latency,
         "protocol": "Streamable-HTTP (/mcp)",
         "total_tools": total_tools,
-        "message": f"FastMCP 协议流通道就绪 ({mcp_latency}ms) · {total_tools} 项原子 MCP 工具已授权挂载",
+        "registered_tools": registered_tool_count,
+        "message": f"FastMCP 协议流通道就绪 ({mcp_latency}ms) · 注册表 {registered_tool_count} 项 / 授权 {total_tools} 项",
     }
 
     # 6. 智能 Hooks 与技能导轨真实链路探测 (Hooks Probe)
     t0 = time.perf_counter()
-    hooks_latency = round((time.perf_counter() - t0) * 1000, 1)
+    total_official_hooks = len(OFFICIAL_HOOKS)
+    hooks_latency = round((time.perf_counter() - t0) * 1000, 2)
     probes["hooks"] = {
-        "status": "ok",
+        "status": "ok" if active_hooks > 0 else "idle",
         "name": "智能 Hooks 与技能导轨",
         "latency_ms": hooks_latency,
         "active_hooks": active_hooks,
-        "message": f"{active_hooks} 项生命周期拦截链全部生效",
+        "total_hooks": total_official_hooks,
+        "message": f"{active_hooks}/{total_official_hooks} 项生命周期拦截链生效",
     }
 
     return probes
@@ -345,6 +368,13 @@ async def get_user_assembly(
     auth_info = await _verify_auth(request)
     target_account = account_id or auth_info["account_id"]
     target_user = user_id or auth_info["user_id"]
+    if auth_info["role"] not in ("admin", "root") and (
+        target_account != auth_info["account_id"] or target_user != auth_info["user_id"]
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Cross-tenant assembly read denied for {target_user}@{target_account}",
+        )
     assembly = _load_user_assembly_data(target_account, target_user)
     return {
         "status": "ok",
@@ -360,6 +390,13 @@ async def save_user_assembly(payload: UserAssemblyPayload, request: Request):
     auth_info = await _verify_auth(request)
     target_account = payload.account_id or auth_info["account_id"]
     target_user = payload.user_id or auth_info["user_id"]
+    if auth_info["role"] not in ("admin", "root") and (
+        target_account != auth_info["account_id"] or target_user != auth_info["user_id"]
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Cross-tenant assembly write denied for {target_user}@{target_account}",
+        )
     _save_user_assembly_data(target_account, target_user, payload.selected_tools, payload.hooks_state)
     return {
         "status": "ok",
