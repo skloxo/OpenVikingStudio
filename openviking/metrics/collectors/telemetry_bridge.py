@@ -246,7 +246,7 @@ class TelemetryBridgeCollector(EventMetricCollector):
         semantic_nodes = summary.get("semantic_nodes") or {}
         for k, v in semantic_nodes.items():
             value = int(v or 0)
-            if value < 0:
+            if value <= 0:
                 continue
             registry.inc_counter(
                 self.SEMANTIC_NODES_TOTAL,

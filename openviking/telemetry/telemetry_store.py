@@ -264,17 +264,26 @@ class TelemetryStore:
             try:
                 item = self._queue.get(timeout=0.05)
                 batch.append(item)
-                self._queue.task_done()
             except queue.Empty:
                 pass
 
-            if batch and conn:
-                self._flush_batch(conn, batch)
-                batch.clear()
+            if batch:
+                try:
+                    if conn:
+                        self._flush_batch(conn, batch)
+                finally:
+                    for _ in range(len(batch)):
+                        self._queue.task_done()
+                    batch.clear()
 
-        if batch and conn:
-            self._flush_batch(conn, batch)
-            batch.clear()
+        if batch:
+            try:
+                if conn:
+                    self._flush_batch(conn, batch)
+            finally:
+                for _ in range(len(batch)):
+                    self._queue.task_done()
+                batch.clear()
 
         if conn:
             try:
@@ -524,9 +533,14 @@ class TelemetryStore:
                     "total_tokens": int(row["total_sum"] or 0),
                     "last_updated": float(row["last_ts"] or time.time()),
                 }
-            conn.close()
         except Exception as e:
             logger.warning("Failed to query model baseline from telemetry store: %s", e)
+        finally:
+            if "conn" in locals() and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
         return result
 
     def get_retrieval_baseline(self) -> Dict[str, Any]:
@@ -588,10 +602,14 @@ class TelemetryStore:
             )
             for r in cur.fetchall():
                 baseline["queries_by_type"][r["context_type"]] = int(r["cnt"] or 0)
-
-            conn.close()
         except Exception as e:
             logger.warning("Failed to query retrieval baseline from telemetry store: %s", e)
+        finally:
+            if "conn" in locals() and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
         return baseline
 
     def get_model_usage_by_window(self, window: str = "all") -> Dict[str, Any]:
@@ -643,9 +661,14 @@ class TelemetryStore:
                     "total_tokens": tot,
                     "last_updated": float(row["last_ts"] or time.time()),
                 }
-            conn.close()
         except Exception as e:
             logger.warning("Failed to query windowed model usage: %s", e)
+        finally:
+            if "conn" in locals() and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         return {
             "window": window,
@@ -675,9 +698,10 @@ class TelemetryStore:
                     uconn = sqlite3.connect(str(usage_db_path), timeout=30.0)
                     uconn.execute("PRAGMA busy_timeout=30000;")
                     ucur = uconn.cursor()
+                    start_iso = datetime.fromtimestamp(start_ts, tz=timezone.utc).isoformat() if start_ts > 0 else ""
                     ucur.execute(
                         "SELECT count(*), sum(case when status_code >= 400 then 1 else 0 end) FROM request_audit WHERE created_at >= ?",
-                        (start_ts,),
+                        (start_iso,),
                     )
                     urow = ucur.fetchone()
                     if urow and urow[0]:
@@ -686,13 +710,13 @@ class TelemetryStore:
 
                     ucur.execute(
                         "SELECT count(*) FROM request_audit WHERE (route LIKE '%find%' OR route LIKE '%search%') AND created_at >= ?",
-                        (start_ts,),
+                        (start_iso,),
                     )
                     find_calls = ucur.fetchone()[0] or 0
 
                     ucur.execute(
                         "SELECT count(*) FROM request_audit WHERE (route LIKE '%store%' OR route LIKE '%write%' OR route LIKE '%commit%') AND created_at >= ?",
-                        (start_ts,),
+                        (start_iso,),
                     )
                     store_calls = ucur.fetchone()[0] or 0
                 except Exception as e:
@@ -730,10 +754,14 @@ class TelemetryStore:
             if srow:
                 active_skills_count = srow[0] or 0
                 tokens_saved_total = srow[1] or 0
-
-            conn.close()
         except Exception as e:
             logger.warning("Error calculating windowed harness metrics: %s", e)
+        finally:
+            if "conn" in locals() and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         heal_metrics = {}
         try:
@@ -1064,10 +1092,14 @@ class TelemetryStore:
                             "maxLatencyMs": round(float(r["max_lat"] or 0.0), 1),
                         }
                     )
-
-            conn.close()
         except Exception as e:
             logger.warning("Error fetching trend data for %s: %s", metric, e)
+        finally:
+            if "conn" in locals() and conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         return points
 

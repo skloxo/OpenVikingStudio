@@ -115,24 +115,30 @@ class VLMCollector(EventMetricCollector):
             label_names=("provider", "model_name"),
             account_id=account_id,
         )
-        registry.inc_counter(
-            self.TOKENS_INPUT_TOTAL,
-            labels=labels,
-            label_names=("provider", "model_name"),
-            amount=int(prompt_tokens),
-            account_id=account_id,
-        )
-        registry.inc_counter(
-            self.TOKENS_OUTPUT_TOTAL,
-            labels=labels,
-            label_names=("provider", "model_name"),
-            amount=int(completion_tokens),
-            account_id=account_id,
-        )
-        registry.inc_counter(
-            self.TOKENS_TOTAL,
-            labels=labels,
-            label_names=("provider", "model_name"),
-            amount=int(prompt_tokens) + int(completion_tokens),
-            account_id=account_id,
-        )
+        prompt_amount = int(prompt_tokens)
+        completion_amount = int(completion_tokens)
+        total_amount = prompt_amount + completion_amount
+        if prompt_amount > 0:
+            registry.inc_counter(
+                self.TOKENS_INPUT_TOTAL,
+                labels=labels,
+                label_names=("provider", "model_name"),
+                amount=prompt_amount,
+                account_id=account_id,
+            )
+        if completion_amount > 0:
+            registry.inc_counter(
+                self.TOKENS_OUTPUT_TOTAL,
+                labels=labels,
+                label_names=("provider", "model_name"),
+                amount=completion_amount,
+                account_id=account_id,
+            )
+        if total_amount > 0:
+            registry.inc_counter(
+                self.TOKENS_TOTAL,
+                labels=labels,
+                label_names=("provider", "model_name"),
+                amount=total_amount,
+                account_id=account_id,
+            )
