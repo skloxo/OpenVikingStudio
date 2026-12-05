@@ -103,7 +103,7 @@ class MinHashDedup:
                 start = band_idx * self.rows_per_band
                 end = start + self.rows_per_band
                 band_key = hashlib.md5(
-                    "".join(str(x) for x in sig[start:end]).encode("utf-8")
+                    ",".join(str(x) for x in sig[start:end]).encode("utf-8")
                 ).hexdigest()
 
                 if band_key in buckets[band_idx]:

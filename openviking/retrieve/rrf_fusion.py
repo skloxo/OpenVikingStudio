@@ -55,15 +55,27 @@ def rrf_fuse(
         Sorted list of FusedCandidate ordered by descending rrf_score.
     """
     candidates_by_uri: Dict[str, FusedCandidate] = {}
+    seen_dense: set[str] = set()
+    seen_sparse: set[str] = set()
 
-    # 1. Ingest Dense Stream
-    for rank, item in enumerate(dense_results, start=1):
+    def _extract_score(item: Dict[str, Any], *keys: str) -> float:
+        for key in keys:
+            val = item.get(key)
+            if val is not None:
+                return float(val)
+        return 0.0
+
+    # 1. Ingest Dense Stream (deduplicate by keeping highest rank / first occurrence)
+    dense_rank = 0
+    for item in dense_results:
         uri = item.get("uri") or item.get("id")
-        if not uri:
+        if not uri or uri in seen_dense:
             continue
+        seen_dense.add(uri)
+        dense_rank += 1
 
-        dense_score = float(item.get("score") or item.get("similarity") or 0.0)
-        rrf_contrib = dense_weight / (k + rank)
+        dense_score = _extract_score(item, "score", "_score", "similarity")
+        rrf_contrib = dense_weight / (k + dense_rank)
 
         candidates_by_uri[uri] = FusedCandidate(
             uri=uri,
@@ -72,29 +84,32 @@ def rrf_fuse(
             context_type=item.get("context_type", "resource"),
             snippet=item.get("snippet") or item.get("abstract") or item.get("text") or "",
             origin="dense_only",
-            dense_rank=rank,
+            dense_rank=dense_rank,
             dense_score=dense_score,
             rrf_score=rrf_contrib,
             extra_metadata={
                 k_meta: v_meta
                 for k_meta, v_meta in item.items()
-                if k_meta not in ("uri", "title", "level", "context_type", "snippet", "score")
+                if k_meta not in ("uri", "title", "level", "context_type", "snippet", "score", "_score")
             },
         )
 
-    # 2. Ingest Sparse BM25 Stream
-    for rank, item in enumerate(sparse_results, start=1):
+    # 2. Ingest Sparse BM25 Stream (deduplicate by keeping highest rank / first occurrence)
+    sparse_rank = 0
+    for item in sparse_results:
         uri = item.get("uri") or item.get("id")
-        if not uri:
+        if not uri or uri in seen_sparse:
             continue
+        seen_sparse.add(uri)
+        sparse_rank += 1
 
-        sparse_score = float(item.get("bm25_score") or item.get("score") or 0.0)
-        rrf_contrib = sparse_weight / (k + rank)
+        sparse_score = _extract_score(item, "bm25_score", "score", "_score")
+        rrf_contrib = sparse_weight / (k + sparse_rank)
 
         if uri in candidates_by_uri:
             cand = candidates_by_uri[uri]
             cand.origin = "hybrid"
-            cand.sparse_rank = rank
+            cand.sparse_rank = sparse_rank
             cand.bm25_score = sparse_score
             cand.rrf_score += rrf_contrib
             if not cand.snippet and (item.get("snippet") or item.get("text")):
@@ -107,13 +122,13 @@ def rrf_fuse(
                 context_type=item.get("context_type", "resource"),
                 snippet=item.get("snippet") or item.get("text") or "",
                 origin="sparse_only",
-                sparse_rank=rank,
+                sparse_rank=sparse_rank,
                 bm25_score=sparse_score,
                 rrf_score=rrf_contrib,
                 extra_metadata={
                     k_meta: v_meta
                     for k_meta, v_meta in item.items()
-                    if k_meta not in ("uri", "title", "level", "context_type", "snippet", "bm25_score", "score")
+                    if k_meta not in ("uri", "title", "level", "context_type", "snippet", "bm25_score", "score", "_score")
                 },
             )
 

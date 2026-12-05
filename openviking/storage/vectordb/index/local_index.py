@@ -1132,6 +1132,9 @@ class LocalIndex(IIndex):
             with self._dense_search_lock.write():
                 self.dense_search.close()
                 self.dense_search = None
+        if self.engine_proxy:
+            self.engine_proxy.drop()
+            self.engine_proxy = None
         return None
 
     def drop(self):
@@ -1505,15 +1508,22 @@ class PersistentIndex(LocalIndex):
             now_ns_ts = str(int(time.time_ns()))
             index_path = str(safe_join(self.version_dir, now_ns_ts))
             os.makedirs(index_path, exist_ok=True)
-            dump_version = self.engine_proxy.dump(index_path)
-            if dump_version < 0:
-                return 0
-            # todo get dump timestamp
-            dump_index_path = str(safe_join(self.version_dir, str(dump_version)))
-            shutil.move(index_path, dump_index_path)
-            Path(dump_index_path + ".write_done").touch()
-            self._clean_index([self.now_version, str(dump_version)])
-            return dump_version
+            moved = False
+            try:
+                dump_version = self.engine_proxy.dump(index_path)
+                if dump_version < 0:
+                    return 0
+                # todo get dump timestamp
+                dump_index_path = str(safe_join(self.version_dir, str(dump_version)))
+                shutil.move(index_path, dump_index_path)
+                moved = True
+                Path(dump_index_path + ".write_done").touch()
+                self._clean_index([self.now_version, str(dump_version)])
+                self.now_version = str(dump_version)
+                return dump_version
+            finally:
+                if not moved and os.path.exists(index_path):
+                    shutil.rmtree(index_path, ignore_errors=True)
         return 0
 
     def _clean_index(self, not_clean: List[str]):

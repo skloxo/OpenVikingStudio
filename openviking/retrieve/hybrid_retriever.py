@@ -237,9 +237,9 @@ class HybridRetriever:
         from openviking.service.memory_lifecycle_fsm import get_lifecycle_records_batch
         decay_engine = AsymmetricDecayEngine()
 
-        # Batch query physical FSM store to eliminate data schism
+        # Batch query physical FSM store off the event loop to eliminate data schism
         uris_to_check = [item.uri for item in fused]
-        fsm_records = get_lifecycle_records_batch(uris_to_check)
+        fsm_records = await asyncio.to_thread(get_lifecycle_records_batch, uris_to_check)
 
         for item in fused:
             # Prefer physical FSM persistent status over stale vector metadata
@@ -293,7 +293,8 @@ class HybridRetriever:
         sparse_only = sum(1 for f in fused if f.origin == "sparse_only")
         symbol_boost = any(f.origin == "sparse_only" and f.fused_rank <= 3 for f in fused)
 
-        self.telemetry.record(
+        await asyncio.to_thread(
+            self.telemetry.record,
             dense_count=len(dense_candidates),
             sparse_count=len(sparse_candidates),
             fused_count=len(fused),
