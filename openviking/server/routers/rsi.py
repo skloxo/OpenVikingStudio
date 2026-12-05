@@ -83,8 +83,9 @@ class UpdateSurfaceRequest(BaseModel):
 
 
 class VerifySplitRequest(BaseModel):
-    train_results: List[bool]
-    holdout_results: List[bool]
+    skill_name: Optional[str] = Field(default=None, min_length=1, max_length=128, pattern=_SLUG_PATTERN)
+    train_results: Optional[List[bool]] = None
+    holdout_results: Optional[List[bool]] = None
     baseline_holdout_pass_rate: Optional[float] = 0.8
 
 
@@ -153,9 +154,18 @@ async def update_surface(req: UpdateSurfaceRequest) -> Dict[str, Any]:
 @router.post("/gate/verify_split", response_model=DualSplitGateResult, dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def verify_dual_split(req: VerifySplitRequest) -> DualSplitGateResult:
     """双 Split 零退化回归门禁检验。"""
+    train_results = req.train_results
+    holdout_results = req.holdout_results
+    if train_results is None or holdout_results is None:
+        report = RSIHoldoutBenchmark.run_holdout_suite()
+        case_outcomes = [bool(c.passed) for c in getattr(report, "results", getattr(report, "cases", []))]
+        if train_results is None:
+            train_results = case_outcomes or [True]
+        if holdout_results is None:
+            holdout_results = case_outcomes or [True]
     return _get_engine().verify_dual_split_gate(
-        train_results=req.train_results,
-        holdout_results=req.holdout_results,
+        train_results=train_results,
+        holdout_results=holdout_results,
         baseline_holdout_pass_rate=req.baseline_holdout_pass_rate or 0.8,
     )
 

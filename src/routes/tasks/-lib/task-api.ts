@@ -195,13 +195,12 @@ export async function executeTaskRetry(
 
   // 异步托管入库重新执行 (Retry Managed Ingestion)
   if (task.task_type === 'managed_ingestion' || task.task_type === 'valet_parking') {
-    const resp = await ovClient.instance.post('/api/v1/content/write', {
-      uri: task.meta?.uri || task.resource_id,
-      content: task.meta?.content || '',
-      valet: true,
-    })
+    const resp = await ovClient.instance.post(
+      `/api/v1/tasks/${encodeURIComponent(task.task_id)}/retry`,
+      { reason: 'ui_task_retry' },
+    )
     const json = resp.data
-    return { res: json, task, newTaskId: json?.result?.task_id || json?.result?.ticket_id }
+    return { res: json, task, newTaskId: json?.result?.task_id || task.task_id }
   }
 
   if (!task.resource_id) {

@@ -150,10 +150,14 @@ export function SkillOptCockpit({ skills = [], initialSkillSlug }: SkillOptCockp
     setOptimizeResult(null)
     setAttemptResult(null)
     try {
-      const res = await ovClient.instance.get<{ content?: string; overview?: string }>(
+      const res = await ovClient.instance.get<{
+        content?: string
+        overview?: string
+        result?: { content?: string; overview?: string }
+      }>(
         `/api/v1/skills/${encodeURIComponent(slug)}?include_content=true`
       )
-      const rawContent = res.data.content || ''
+      const rawContent = res.data?.result?.content ?? res.data?.content ?? ''
       if (rawContent) {
         setContent(rawContent)
         auditMutation.mutate(rawContent)

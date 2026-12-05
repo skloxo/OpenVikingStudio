@@ -220,10 +220,16 @@ function ConsentPage() {
     }
     setPhase({ kind: decision === 'approve' ? 'verifying' : 'denying' })
     try {
-      await ovClient.instance.post('/api/v1/auth/oauth-verify', {
-        pending_id: pending,
-        decision,
-      })
+      await ovClient.instance.post(
+        '/api/v1/auth/oauth-verify',
+        {
+          pending_id: pending,
+          decision,
+        },
+        effectiveKey
+          ? { headers: { Authorization: `Bearer ${effectiveKey}` } }
+          : undefined,
+      )
       if (decision === 'deny') {
         setPhase({ kind: 'denied' })
         return

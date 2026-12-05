@@ -143,10 +143,16 @@ export function CrossDeviceVerifyForm({
       const resp = await ovClient.instance.post<{
         client_name?: string | null
         scopes?: string[]
-      }>('/api/v1/auth/oauth-verify', {
-        code: normalized,
-        decision: 'approve',
-      })
+      }>(
+        '/api/v1/auth/oauth-verify',
+        {
+          code: normalized,
+          decision: 'approve',
+        },
+        effectiveKey
+          ? { headers: { Authorization: `Bearer ${effectiveKey}` } }
+          : undefined,
+      )
       const body = resp.data || {}
       setPhase({
         kind: 'success',

@@ -115,7 +115,7 @@ export function B6HermesAheCockpit() {
   // 6. 应用 Hermes 微补丁
   const applyPatchMutation = useMutation({
     mutationFn: async (patchId: string) => {
-      const res = await ovClient.instance.post(`/api/v1/hermes/patch/apply?patch_id=${patchId}`)
+      const res = await ovClient.instance.post(`/api/v1/hermes/patch/${encodeURIComponent(patchId)}/apply`)
       return (res as { data: any }).data
     },
     onSuccess: () => {
@@ -131,7 +131,7 @@ export function B6HermesAheCockpit() {
   // 6. 回滚 Hermes 微补丁
   const revertPatchMutation = useMutation({
     mutationFn: async (patchId: string) => {
-      const res = await ovClient.instance.post(`/api/v1/hermes/patch/revert?patch_id=${patchId}`)
+      const res = await ovClient.instance.post(`/api/v1/hermes/patch/${encodeURIComponent(patchId)}/revert`)
       return (res as { data: any }).data
     },
     onSuccess: () => {

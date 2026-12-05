@@ -82,6 +82,14 @@ async def get_manifest(manifest_id: str) -> Dict[str, Any]:
     return m
 
 
+@router.post("/verify", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
+async def verify_all_manifests(cwd: Optional[str] = Query(default=None)) -> Dict[str, Any]:
+    """批量核验所有已注册 AHE Manifest 契约假设。"""
+    manifests = _engine.list_manifests()
+    results = [_engine.verify_manifest(m.manifest_id, cwd=cwd) for m in manifests]
+    return {"verified_count": len(results), "results": results}
+
+
 @router.post("/manifest/{manifest_id}/verify", dependencies=[require_role(Role.ROOT, Role.ADMIN)])
 async def verify_manifest(manifest_id: str, cwd: Optional[str] = Query(default=None)) -> Dict[str, Any]:
     """对 Manifest 中所有假设调用 Polar 判官，返回不可伪造的沙箱验证结果。"""
