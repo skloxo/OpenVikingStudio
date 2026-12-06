@@ -13,19 +13,121 @@ import { applyClientRedaction } from '../-lib/settings-types'
 const DEFAULT_SAMPLE_TEXT =
   'Authorization: Bearer sk-mock-token-sample-12345, contact: security@example.com, phone: +86-13800138000, client_ip: 192.168.1.100'
 
+const PRIVACY_PREFS_STORAGE_KEY = 'ov_studio_privacy_prefs'
+
+interface PrivacyPrefs {
+  maskCredentials: boolean
+  maskPii: boolean
+}
+
+function loadPrivacyPrefs(): PrivacyPrefs {
+  if (typeof window === 'undefined') {
+    return { maskCredentials: true, maskPii: true }
+  }
+  try {
+    const raw = window.localStorage.getItem(PRIVACY_PREFS_STORAGE_KEY)
+    if (!raw) return { maskCredentials: true, maskPii: true }
+    const parsed = JSON.parse(raw) as Partial<PrivacyPrefs>
+    return {
+      maskCredentials: typeof parsed.maskCredentials === 'boolean' ? parsed.maskCredentials : true,
+      maskPii: typeof parsed.maskPii === 'boolean' ? parsed.maskPii : true,
+    }
+  } catch {
+    return { maskCredentials: true, maskPii: true }
+  }
+}
+
+interface RedactionRuleRow {
+  id: string
+  name: string
+  pattern: string
+  actionKey: 'hub.privacy.actionMask' | 'hub.privacy.actionRedact'
+  actionTone: string
+  category: 'credentials' | 'pii'
+}
+
+const REDACTION_RULES: RedactionRuleRow[] = [
+  {
+    id: 'api-key',
+    name: 'API Key / Token',
+    pattern: 'sk-[a-zA-Z0-9]{20,}',
+    actionKey: 'hub.privacy.actionMask',
+    actionTone: 'text-cyan-500',
+    category: 'credentials',
+  },
+  {
+    id: 'bearer',
+    name: 'Bearer Auth',
+    pattern: 'Bearer\\s+[a-zA-Z0-9._-]+',
+    actionKey: 'hub.privacy.actionRedact',
+    actionTone: 'text-amber-500',
+    category: 'credentials',
+  },
+  {
+    id: 'phone',
+    name: 'Phone Number (CN/Intl)',
+    pattern: '\\+?[0-9]{10,14}',
+    actionKey: 'hub.privacy.actionMask',
+    actionTone: 'text-cyan-500',
+    category: 'pii',
+  },
+  {
+    id: 'email',
+    name: 'Email Address',
+    pattern: '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+',
+    actionKey: 'hub.privacy.actionMask',
+    actionTone: 'text-cyan-500',
+    category: 'pii',
+  },
+  {
+    id: 'ipv4',
+    name: 'IPv4 / Private Address',
+    pattern: '\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b',
+    actionKey: 'hub.privacy.actionMask',
+    actionTone: 'text-cyan-500',
+    category: 'pii',
+  },
+]
+
 export function PrivacyTab() {
   const { i18n, t } = useTranslation('settings')
   const isZh = i18n.resolvedLanguage?.startsWith('zh')
 
-  const [maskCredentials, setMaskCredentials] = React.useState(true)
-  const [maskPii, setMaskPii] = React.useState(true)
+  const initialPrefs = React.useMemo(() => loadPrivacyPrefs(), [])
+  const [maskCredentials, setMaskCredentials] = React.useState(initialPrefs.maskCredentials)
+  const [maskPii, setMaskPii] = React.useState(initialPrefs.maskPii)
   const [sampleInput, setSampleInput] = React.useState(DEFAULT_SAMPLE_TEXT)
   const [sanitizedPreview, setSanitizedPreview] = React.useState(() =>
-    applyClientRedaction(DEFAULT_SAMPLE_TEXT, {
-      maskCredentials: true,
-      maskPii: true,
-    }),
+    applyClientRedaction(DEFAULT_SAMPLE_TEXT, initialPrefs),
   )
+
+  const persistPrefs = React.useCallback((next: PrivacyPrefs) => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(PRIVACY_PREFS_STORAGE_KEY, JSON.stringify(next))
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [])
+
+  const handleToggleCredentials = (checked: boolean) => {
+    setMaskCredentials(checked)
+    const next = { maskCredentials: checked, maskPii }
+    persistPrefs(next)
+    setSanitizedPreview(applyClientRedaction(sampleInput, next))
+  }
+
+  const handleTogglePii = (checked: boolean) => {
+    setMaskPii(checked)
+    const next = { maskCredentials, maskPii: checked }
+    persistPrefs(next)
+    setSanitizedPreview(applyClientRedaction(sampleInput, next))
+  }
+
+  const activeRuleCount = REDACTION_RULES.filter((rule) =>
+    rule.category === 'credentials' ? maskCredentials : maskPii,
+  ).length
 
   const handlePreviewRedaction = () => {
     const result = applyClientRedaction(sampleInput, {
@@ -59,7 +161,7 @@ export function PrivacyTab() {
               variant="outline"
               className="text-xs font-mono border-amber-500/30 bg-amber-500/10 text-amber-500"
             >
-              {t('hub.privacy.activeRules')}: 5
+              {t('hub.privacy.activeRules')}: {activeRuleCount}
             </Badge>
           </div>
         </CardHeader>
@@ -76,7 +178,7 @@ export function PrivacyTab() {
               </div>
               <Switch
                 checked={maskCredentials}
-                onCheckedChange={setMaskCredentials}
+                onCheckedChange={handleToggleCredentials}
               />
             </div>
             <div className="flex items-center justify-between rounded-md border bg-muted/20 p-3">
@@ -88,7 +190,7 @@ export function PrivacyTab() {
                   {t('hub.privacy.piiMaskDesc')}
                 </div>
               </div>
-              <Switch checked={maskPii} onCheckedChange={setMaskPii} />
+              <Switch checked={maskPii} onCheckedChange={handleTogglePii} />
             </div>
           </div>
 
@@ -104,101 +206,35 @@ export function PrivacyTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50 font-mono text-xs">
-                <tr>
-                  <td className="py-2 px-3 font-sans font-medium text-foreground">
-                    API Key / Token
-                  </td>
-                  <td className="py-2 px-3 text-muted-foreground">
-                    sk-[a-zA-Z0-9]{'{20,}'}
-                  </td>
-                  <td className="py-2 px-3 font-sans text-cyan-500">
-                    {t('hub.privacy.actionMask')}
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500"
-                    >
-                      Active
-                    </Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 font-sans font-medium text-foreground">
-                    Bearer Auth
-                  </td>
-                  <td className="py-2 px-3 text-muted-foreground">
-                    Bearer\s+[a-zA-Z0-9._-]+
-                  </td>
-                  <td className="py-2 px-3 font-sans text-amber-500">
-                    {t('hub.privacy.actionRedact')}
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500"
-                    >
-                      Active
-                    </Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 font-sans font-medium text-foreground">
-                    Phone Number (CN/Intl)
-                  </td>
-                  <td className="py-2 px-3 text-muted-foreground">
-                    \+?[0-9]{'{10,14}'}
-                  </td>
-                  <td className="py-2 px-3 font-sans text-cyan-500">
-                    {t('hub.privacy.actionMask')}
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500"
-                    >
-                      Active
-                    </Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 font-sans font-medium text-foreground">
-                    Email Address
-                  </td>
-                  <td className="py-2 px-3 text-muted-foreground">
-                    [a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+
-                  </td>
-                  <td className="py-2 px-3 font-sans text-cyan-500">
-                    {t('hub.privacy.actionMask')}
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500"
-                    >
-                      Active
-                    </Badge>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 font-sans font-medium text-foreground">
-                    IPv4 / Private Address
-                  </td>
-                  <td className="py-2 px-3 text-muted-foreground">
-                    \b(?:[0-9]{'{1,3}'}\.){'{3}'}[0-9]{'{1,3}'}\b
-                  </td>
-                  <td className="py-2 px-3 font-sans text-cyan-500">
-                    {t('hub.privacy.actionMask')}
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <Badge
-                      variant="outline"
-                      className="px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500"
-                    >
-                      Active
-                    </Badge>
-                  </td>
-                </tr>
+                {REDACTION_RULES.map((rule) => {
+                  const isActive =
+                    rule.category === 'credentials' ? maskCredentials : maskPii
+                  return (
+                    <tr key={rule.id}>
+                      <td className="py-2 px-3 font-sans font-medium text-foreground">
+                        {rule.name}
+                      </td>
+                      <td className="py-2 px-3 text-muted-foreground">
+                        {rule.pattern}
+                      </td>
+                      <td className={`py-2 px-3 font-sans ${rule.actionTone}`}>
+                        {t(rule.actionKey)}
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <Badge
+                          variant="outline"
+                          className={
+                            isActive
+                              ? 'px-1.5 py-0 text-xs border-cyan-500/30 text-cyan-500'
+                              : 'px-1.5 py-0 text-xs border-border/60 text-muted-foreground'
+                          }
+                        >
+                          {isActive ? 'Active' : 'Disabled'}
+                        </Badge>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

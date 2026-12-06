@@ -97,18 +97,15 @@ export function SetupIdentityDirectory({
         setUsers([])
       }
 
-      // 4. 验证受信任身份一致性 (Health check)
+      // 4. 验证受信任身份一致性 (对齐 /health 真实字段 auth_mode & healthy)
       try {
         const headers = createConnectionHealthHeaders(connection, 'admin')
         const health = await fetchServerHealth(baseUrl, headers)
-        if (health?.mode === 'multi_user' && health?.admin_user) {
-          const isMismatch =
-            Boolean(accountId && accountId !== health.admin_user.account_id) ||
-            Boolean(userId && userId !== health.admin_user.user_id)
-          setIdentityMismatch(isMismatch)
-        } else {
-          setIdentityMismatch(false)
-        }
+        const authMode = health?.auth_mode
+        const isUnhealthy = health?.healthy === false
+        const missingIdentityInApiKeyMode =
+          authMode === 'api_key' && (!targetAccountId || !userId)
+        setIdentityMismatch(Boolean(isUnhealthy || missingIdentityInApiKeyMode))
       } catch {
         // 健康检查异常不阻断目录展示
         setIdentityMismatch(false)
@@ -123,7 +120,7 @@ export function SetupIdentityDirectory({
 
   React.useEffect(() => {
     void loadDirectory()
-  }, [adminApiKey, baseUrl])
+  }, [adminApiKey, baseUrl, accountId])
 
   if (!adminApiKey) {
     return null

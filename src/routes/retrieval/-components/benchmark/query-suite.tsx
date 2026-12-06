@@ -7,6 +7,7 @@ import { DownloadIcon, Loader2Icon, PlayIcon, PlusIcon, RotateCcwIcon, ZapIcon, 
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { cn } from '#/lib/utils'
+import { GOLD_BENCHMARK_QUERIES } from './eval-engine'
 import type { BenchmarkMode } from './types'
 
 interface BenchmarkQuerySuiteProps {
@@ -89,7 +90,11 @@ export function BenchmarkQuerySuite({
             )}
           >
             <ShieldCheckIcon className="size-3 text-cyan-500" />
-            <span>{t('benchmark.goldMode', 'Gold 金标回归集 (32标尺)')}</span>
+            <span>
+              {t('benchmark.goldMode', 'Gold 金标回归集 ({{count}}标尺)', {
+                count: GOLD_BENCHMARK_QUERIES.length,
+              })}
+            </span>
           </button>
         </div>
 

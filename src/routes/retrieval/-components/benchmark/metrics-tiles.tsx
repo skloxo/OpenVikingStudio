@@ -120,6 +120,50 @@ export function BenchmarkMetricsTiles({ metrics, mode }: BenchmarkMetricsTilesPr
     )
   }
 
+  if (mode === 'gold') {
+    const mrrVal = metrics.mrr ?? 0
+    return (
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="flex flex-col rounded-md border border-cyan-500/30 bg-cyan-500/5 px-3 py-2">
+          <span className="text-xs text-muted-foreground font-medium">
+            {t('benchmark.metrics.mrr', 'MRR (平均倒数排名)')}
+          </span>
+          <span
+            className={cn(
+              'font-mono text-base font-bold tabular-nums',
+              mrrVal >= 0.7 ? 'text-cyan-500' : mrrVal >= 0.4 ? 'text-foreground' : 'text-rose-500',
+            )}
+          >
+            {mrrVal.toFixed(3)}
+          </span>
+        </div>
+        <div className="flex flex-col rounded-md border bg-muted/20 px-3 py-2">
+          <span className="text-xs text-muted-foreground font-medium">{t('benchmark.metrics.hitRate')}</span>
+          <span
+            className={cn(
+              'font-mono text-base font-bold tabular-nums',
+              hitRate >= 80 ? 'text-cyan-500' : hitRate >= 50 ? 'text-foreground' : 'text-rose-500',
+            )}
+          >
+            {hitRate}%
+          </span>
+        </div>
+        <div className="flex flex-col rounded-md border bg-muted/20 px-3 py-2">
+          <span className="text-xs text-muted-foreground font-medium">{t('benchmark.metrics.avgLatency')}</span>
+          <span className="font-mono text-base font-bold text-foreground tabular-nums">
+            {avgLatency} <span className="text-xs font-normal text-muted-foreground">ms</span>
+          </span>
+        </div>
+        <div className="flex flex-col rounded-md border bg-muted/20 px-3 py-2">
+          <span className="text-xs text-muted-foreground font-medium">{t('benchmark.metrics.total')}</span>
+          <span className="font-mono text-base font-bold text-foreground tabular-nums">
+            {completed} / {total}
+          </span>
+        </div>
+      </div>
+    )
+  }
+
   // Fast 模式标准四瓦片
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

@@ -136,6 +136,12 @@ export function RetrievalBenchmarkDrawer({
           const top1 = hits[0]
           const top1Score = typeof top1.score === 'number' ? Number(top1.score.toFixed(3)) : 0.85
           const ragasMetrics = mode === 'ragas' ? evaluateRagasSample(hits, queries[i]) : undefined
+          const relevantIdx = hits.findIndex((h) => typeof h.score === 'number' && h.score >= 0.45)
+          const goldRank = mode === 'gold' ? (relevantIdx >= 0 ? relevantIdx + 1 : 1) : undefined
+          const goldRR =
+            mode === 'gold' && goldRank !== undefined
+              ? Number((1 / goldRank).toFixed(3))
+              : undefined
 
           updated[i] = {
             ...updated[i],
@@ -145,6 +151,8 @@ export function RetrievalBenchmarkDrawer({
             latencyMs,
             status: 'hit',
             ragas: ragasMetrics,
+            rank: goldRank,
+            reciprocalRank: goldRR,
           }
         } else {
           updated[i] = {
@@ -152,6 +160,8 @@ export function RetrievalBenchmarkDrawer({
             latencyMs,
             status: 'miss',
             ragas: mode === 'ragas' ? evaluateRagasSample([], queries[i]) : undefined,
+            rank: mode === 'gold' ? null : undefined,
+            reciprocalRank: mode === 'gold' ? 0 : undefined,
           }
         }
       } catch (err: unknown) {
@@ -189,6 +199,8 @@ export function RetrievalBenchmarkDrawer({
         score: r.score ?? null,
         latency_ms: r.latencyMs ?? null,
         ragas: r.ragas ?? null,
+        rank: r.rank ?? null,
+        reciprocal_rank: r.reciprocalRank ?? null,
       })),
     }
 
@@ -239,12 +251,18 @@ export function RetrievalBenchmarkDrawer({
                 {mode === 'ragas'
                   ? t('benchmark.ragasDrawerTitle', 'RAGAS 自动化评测实验室 (04A~04B)')
                   : mode === 'gold'
-                  ? t('benchmark.goldDrawerTitle', 'Gold 真实回归金标集评测 (32 题物理门禁)')
+                  ? t('benchmark.goldDrawerTitle', 'Gold 真实回归金标集评测 ({{count}} 题物理门禁)', {
+                      count: queries.length,
+                    })
                   : t('benchmark.drawerTitle')}
               </SheetTitle>
             </div>
             <Badge variant="outline" className="text-xs font-mono px-2 py-0.5 border-border shrink-0">
-              {mode === 'ragas' ? 'Ragas v0.2+' : mode === 'gold' ? 'Gold-32' : 'Fast / 1933'}
+              {mode === 'ragas'
+                ? 'Ragas v0.2+'
+                : mode === 'gold'
+                ? `Gold-${queries.length}`
+                : 'Fast / 1933'}
             </Badge>
           </div>
           <SheetDescription className="text-xs text-muted-foreground mt-1">

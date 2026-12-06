@@ -58,10 +58,23 @@ export function ServerDoctorDialog({
         headers['Authorization'] = `Bearer ${connection.apiKey}`
       }
       try {
-        const res = await fetchServerHealth(connection.baseUrl, headers)
+        const [res, readyRes] = await Promise.all([
+          fetchServerHealth(connection.baseUrl, headers),
+          fetch(`${(connection.baseUrl || '').replace(/\/+$/, '')}/ready`, {
+            headers,
+          })
+            .then(async (r) => ({
+              ok: r.ok,
+              body: r.ok ? ((await r.json().catch(() => null)) as Record<string, unknown> | null) : null,
+            }))
+            .catch(() => ({ ok: false, body: null })),
+        ])
         const latencyMs = Math.round(performance.now() - startTime)
+        const healthOk = res?.healthy !== false && res?.status !== 'error'
         return {
-          ok: true,
+          ok: healthOk,
+          readyOk: readyRes.ok,
+          readyBody: readyRes.body,
           latencyMs,
           data: res,
         }
@@ -69,6 +82,8 @@ export function ServerDoctorDialog({
         const latencyMs = Math.round(performance.now() - startTime)
         return {
           ok: false,
+          readyOk: false,
+          readyBody: null,
           latencyMs,
           error: err instanceof Error ? err.message : String(err),
         }
@@ -80,6 +95,7 @@ export function ServerDoctorDialog({
 
   const rttMs = healthData?.latencyMs ?? 0
   const isHealthy = Boolean(healthData?.ok && serverMode !== 'offline')
+  const isReady = Boolean(isHealthy && healthData?.readyOk)
 
   // Run Client Channel Probe & State Reset
   const handleAutoHeal = async () => {
@@ -93,6 +109,20 @@ export function ServerDoctorDialog({
     const res = await refetchHealth()
     setHealingStep(2)
     const currentRtt = res.data?.latencyMs ?? rttMs
+    if (!res.data?.ok) {
+      const errMsg = res.data?.error || 'Health probe failed'
+      setHealingLogs((prev) => [
+        ...prev,
+        `[${new Date().toLocaleTimeString()}] ❌ 1933 RPC 信道探测失败 (${currentRtt}ms): ${errMsg}`,
+      ])
+      setIsHealing(false)
+      setHealingStep(0)
+      toast.error(
+        t('appShell.doctor.healFailed', '服务探针复测失败：{{error}}', { error: errMsg }),
+      )
+      return
+    }
+
     setHealingLogs((prev) => [
       ...prev,
       `[${new Date().toLocaleTimeString()}] ✅ 1933 RPC 信道响应正常 (RTT: ${currentRtt}ms)`,
@@ -104,7 +134,7 @@ export function ServerDoctorDialog({
     setHealingLogs((prev) => [
       ...prev,
       `[${new Date().toLocaleTimeString()}] ✅ 客户端缓存与数据总线已成功复位`,
-      `[${new Date().toLocaleTimeString()}] ✨ 探针复测完成，服务通讯信道 100% 稳固。`,
+      `[${new Date().toLocaleTimeString()}] ✨ 探针复测完成，服务通讯信道就绪。`,
     ])
     setIsHealing(false)
     setHealingStep(0)
@@ -183,9 +213,14 @@ export function ServerDoctorDialog({
               </span>
               <Badge
                 variant="outline"
-                className="font-mono text-xs px-1.5 py-0 border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
+                className={cn(
+                  'font-mono text-xs px-1.5 py-0',
+                  isReady
+                    ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
+                    : 'border-rose-500/30 bg-rose-500/10 text-rose-500',
+                )}
               >
-                已挂载 (Mounted)
+                {isReady ? '已挂载 (Mounted)' : '未就绪 (Degraded)'}
               </Badge>
             </div>
             <div className="font-mono text-xs space-y-1 text-muted-foreground">
@@ -209,9 +244,14 @@ export function ServerDoctorDialog({
               </span>
               <Badge
                 variant="outline"
-                className="font-mono text-xs px-1.5 py-0 border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
+                className={cn(
+                  'font-mono text-xs px-1.5 py-0',
+                  isReady
+                    ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
+                    : 'border-rose-500/30 bg-rose-500/10 text-rose-500',
+                )}
               >
-                正常 (Healthy)
+                {isReady ? '正常 (Healthy)' : '异常 (Unavailable)'}
               </Badge>
             </div>
             <div className="font-mono text-xs space-y-1 text-muted-foreground">
@@ -221,7 +261,9 @@ export function ServerDoctorDialog({
               </div>
               <div className="flex items-center justify-between">
                 <span>Embedding 状态:</span>
-                <span className="text-foreground font-medium">Ready</span>
+                <span className="text-foreground font-medium">
+                  {isReady ? 'Ready' : 'Not Ready'}
+                </span>
               </div>
             </div>
           </div>
