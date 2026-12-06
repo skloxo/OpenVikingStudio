@@ -28,7 +28,15 @@ import type { BenchmarkMode, BenchmarkResultItem } from './benchmark/types'
 
 export type { BenchmarkMode, BenchmarkResultItem }
 
-export function RetrievalBenchmarkDrawer() {
+export interface RetrievalBenchmarkDrawerProps {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}
+
+export function RetrievalBenchmarkDrawer({
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+}: RetrievalBenchmarkDrawerProps = {}) {
   const { t, i18n } = useTranslation('retrieval')
 
   const defaultQueries = React.useMemo(() => {
@@ -39,7 +47,17 @@ export function RetrievalBenchmarkDrawer() {
     return getDefaultBenchmarkQueries(i18n.language)
   }, [t, i18n.language])
 
-  const [isOpen, setIsOpen] = React.useState(false)
+  const [internalOpen, setInternalOpen] = React.useState(false)
+  const isOpen = controlledOpen ?? internalOpen
+  const setIsOpen = React.useCallback(
+    (next: boolean) => {
+      if (controlledOpen === undefined) {
+        setInternalOpen(next)
+      }
+      controlledOnOpenChange?.(next)
+    },
+    [controlledOpen, controlledOnOpenChange],
+  )
   const [mode, setMode] = React.useState<BenchmarkMode>('ragas')
   const [queries, setQueries] = React.useState<string[]>(() => getDefaultBenchmarkQueries(i18n.language))
   const [isRunning, setIsRunning] = React.useState(false)

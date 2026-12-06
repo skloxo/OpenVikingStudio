@@ -79,7 +79,7 @@ export function NodeRelationsManager({ nodeId, onRelationChange }: NodeRelations
       setActionNotice('关联已成功建立并物理落盘 relations.db')
       setTimeout(() => setActionNotice(null), 3000)
       void queryClient.invalidateQueries({ queryKey: ['relations', nodeId] })
-      void queryClient.invalidateQueries({ queryKey: ['knowledge-topology'] })
+      void queryClient.invalidateQueries({ queryKey: ['knowledge-graph-topology'] })
       onRelationChange?.()
     },
     onError: (err: unknown) => {
@@ -102,7 +102,7 @@ export function NodeRelationsManager({ nodeId, onRelationChange }: NodeRelations
       setActionNotice('已成功解除实体关联')
       setTimeout(() => setActionNotice(null), 3000)
       void queryClient.invalidateQueries({ queryKey: ['relations', nodeId] })
-      void queryClient.invalidateQueries({ queryKey: ['knowledge-topology'] })
+      void queryClient.invalidateQueries({ queryKey: ['knowledge-graph-topology'] })
       onRelationChange?.()
     },
   })

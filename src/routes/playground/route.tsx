@@ -63,7 +63,9 @@ export const Route = createFileRoute('/playground')({
   validateSearch: (search: Record<string, unknown>): PlaygroundSearch => ({
     file: typeof search.file === 'string' ? search.file : undefined,
     panel:
-      search.panel === 'agent' || search.panel === 'terminal'
+      search.panel === 'agent' ||
+      search.panel === 'terminal' ||
+      search.panel === 'visualLauncher'
         ? search.panel
         : undefined,
     session: typeof search.session === 'string' ? search.session : undefined,

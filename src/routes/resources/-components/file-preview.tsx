@@ -93,14 +93,12 @@ export function FilePreview({
     {
       maxAutoReadBytes: LARGE_FILE_PREVIEW_BYTES,
       defaultReadLimit: -1,
-      requireKnownSize: isJsonFile,
     },
     { raw: true },
   )
   const preview = previewQuery.preview
   const metadataLoading = needsMetadata && statQuery.isPending
-  const hasPreviewContent =
-    Boolean(preview?.shouldAutoRead) || previewQuery.isContentLoaded
+  const hasPreviewContent = Boolean(preview?.shouldAutoRead)
   const previewLoading = metadataLoading || previewQuery.isLoading
   const displayContent = useMemo(
     () => memoryFieldsDisplayContent(preview?.content || ''),
@@ -329,19 +327,6 @@ export function FilePreview({
                     ? t('filePreview.unsupportedBinary')
                     : t('filePreview.largeFileSkipped')}
                 </div>
-                {previewQuery.canLoadContent && isJsonFile ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={previewQuery.isFetching}
-                    onClick={() => void previewQuery.refetch()}
-                  >
-                    {previewQuery.isFetching ? (
-                      <Loader2 className="mr-2 size-4 animate-spin" />
-                    ) : null}
-                    {t('filePreview.loadFile')}
-                  </Button>
-                ) : null}
               </div>
             ) : null}
 

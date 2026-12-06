@@ -102,6 +102,7 @@ function RetrievalPage() {
   const [sessionIdInput, setSessionIdInput] = useState(initialSessionId)
   const [ignoreCase, setIgnoreCase] = useState(initialIgnoreCase)
   const [activeOnly, setActiveOnly] = useState<boolean>(true)
+  const [benchmarkOpen, setBenchmarkOpen] = useState<boolean>(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const targetUri = useMemo(() => {
@@ -210,7 +211,7 @@ function RetrievalPage() {
           <GatekeeperMetricsCard />
 
           {/* 4 大核心检索运行与质量基准 KPI 指标卡片 */}
-          <RetrievalMetricsCards />
+          <RetrievalMetricsCards onOpenBenchmark={() => setBenchmarkOpen(true)} />
 
           {/* 检索大屏第二排高阶运营看板扩展 (Card-Retrieval-AdvancedCards) */}
           <AdvancedOperationalTelemetry />
@@ -226,7 +227,10 @@ function RetrievalPage() {
                 sendLabel={t('send')}
               />
             </div>
-            <RetrievalBenchmarkDrawer />
+            <RetrievalBenchmarkDrawer
+              open={benchmarkOpen}
+              onOpenChange={setBenchmarkOpen}
+            />
           </div>
 
           <RetrievalControls

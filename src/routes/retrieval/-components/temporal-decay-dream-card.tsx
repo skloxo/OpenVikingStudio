@@ -70,7 +70,7 @@ export function TemporalDecayDreamCard() {
     onSuccess: (data) => {
       setLastDreamResult(data)
       queryClient.invalidateQueries({ queryKey: ['dream-stats'] })
-      queryClient.invalidateQueries({ queryKey: ['conflict-stats'] })
+      queryClient.invalidateQueries({ queryKey: ['memory-conflicts-stats'] })
       queryClient.invalidateQueries({ queryKey: ['conflict-history'] })
     },
   })

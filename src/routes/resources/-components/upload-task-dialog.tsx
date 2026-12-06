@@ -177,7 +177,7 @@ export function UploadTaskDialog({
                         <div className="flex items-center justify-end">
                           <Link
                             to="/tasks"
-                            search={{ taskId: task.id }}
+                            search={{ taskId: task.serverTaskId ?? task.id }}
                             onClick={() => onOpenChange(false)}
                             className="inline-flex items-center justify-center size-6 rounded hover:bg-muted/40 text-muted-foreground hover:text-cyan-500 transition-colors cursor-pointer"
                             title={t('processingTasks.openInTaskCenter', { defaultValue: '在任务中心查看' })}

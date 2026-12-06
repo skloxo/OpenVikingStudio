@@ -90,13 +90,6 @@ export function JsonViewer({
                   filename={file.name}
                   isDark={isDark}
                   readOnly
-                  appearance={jsonMode === 'preview' ? 'plain' : 'editor'}
-                  enableLanguageSupport={
-                    (file.sizeBytes ?? 0) <= LARGE_FILE_PREVIEW_BYTES
-                  }
-                  lineWrapping={
-                    jsonMode === 'source' || Boolean(jsonFormat.error)
-                  }
                 />
               </Suspense>
             </div>
