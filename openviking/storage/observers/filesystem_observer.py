@@ -143,22 +143,35 @@ class FilesystemObserver(BaseObserver):
     def __str__(self) -> str:
         return self.get_status_table()
 
-    def is_healthy(self) -> bool:
-        """
-        Check if the filesystem is healthy.
+    def _collect_error_count(self) -> int:
+        """Inspect filesystem stats for reported error counts; return 1 if stats probe fails."""
+        try:
+            observer_service = self._get_collector()
+            stats_data = run_async(observer_service.get_filesystem_stats(self.mount_path))
+        except Exception as e:
+            logger.error(f"Error probing filesystem health: {e}")
+            return 1
 
-        Returns:
-            True if filesystem is healthy, False otherwise.
-        """
-        # For now, always return True unless we have specific error conditions
-        return True
+        if not stats_data:
+            return 0
+
+        error_count = 0
+        if isinstance(stats_data, dict):
+            error_count += int(stats_data.get("error_count", 0) or 0)
+            error_count += int(stats_data.get("errors", 0) or 0)
+            for op_stats in (stats_data.get("operations") or {}).values():
+                if isinstance(op_stats, dict):
+                    error_count += int(op_stats.get("errors", 0) or op_stats.get("error_count", 0) or op_stats.get("failed", 0) or 0)
+        elif isinstance(stats_data, list):
+            for entry in stats_data:
+                if isinstance(entry, dict):
+                    error_count += int(entry.get("errors", 0) or entry.get("error_count", 0) or entry.get("failed", 0) or 0)
+        return max(0, error_count)
+
+    def is_healthy(self) -> bool:
+        """Check if the filesystem is healthy based on real error telemetry."""
+        return not self.has_errors()
 
     def has_errors(self) -> bool:
-        """
-        Check if there are filesystem errors.
-
-        Returns:
-            True if there are errors, False otherwise.
-        """
-        # For now, always return False unless we have specific error conditions
-        return False
+        """Check if there are filesystem errors reported by the observer."""
+        return self._collect_error_count() > 0

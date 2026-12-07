@@ -45,7 +45,8 @@ def hotness_score(
         now = datetime.now(timezone.utc)
 
     # --- frequency component ---
-    freq = 1.0 / (1.0 + math.exp(-math.log1p(active_count)))
+    safe_active_count = max(0, int(active_count))
+    freq = 1.0 / (1.0 + math.exp(-math.log1p(safe_active_count)))
 
     # --- recency component ---
     if updated_at is None:
@@ -58,7 +59,8 @@ def hotness_score(
         now = now.replace(tzinfo=timezone.utc)
 
     age_days = max((now - updated_at).total_seconds() / 86400.0, 0.0)
-    decay_rate = math.log(2) / half_life_days
+    safe_half_life = max(float(half_life_days), 1e-6)
+    decay_rate = math.log(2) / safe_half_life
     recency = math.exp(-decay_rate * age_days)
 
-    return freq * recency
+    return max(0.0, min(1.0, freq * recency))

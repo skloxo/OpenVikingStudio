@@ -6,18 +6,16 @@ Quartet Search: Symbol Match + Intent Match + AST Signature + RRF Fusion.
 (Card-Retrieval-LocalFirst-zgSemanticSearch / v1.5.17)
 """
 
-import os
 from pathlib import Path
-import re
 import threading
 import time
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from openviking.search.ast_chunker import ASTChunker, CodeSymbolChunk
-from openviking.search.tiered_fetch import TieredLazyFetch, TieredFetchSummary, TierLevel
+from openviking.search.tiered_fetch import TieredLazyFetch, TieredFetchSummary
 from openviking.storage.bm25_fts_index import BM25FTSIndex, BM25Match
-from openviking.retrieve.rrf_fusion import rrf_fuse, FusedCandidate
+from openviking.storage.sqlite_base import get_openviking_data_dir
 
 
 class ZGStats(BaseModel):
@@ -49,7 +47,7 @@ class ZGSearchEngine:
         if db_path is not None:
             self.bm25 = BM25FTSIndex(db_path=Path(db_path))
         else:
-            base_dir = Path(os.path.expanduser("~/.openviking/data/viking/default"))
+            base_dir = get_openviking_data_dir(Path("viking") / "default")
             base_dir.mkdir(parents=True, exist_ok=True)
             self.bm25 = BM25FTSIndex(db_path=base_dir / "zg_code_fts.db")
 
@@ -120,6 +118,11 @@ class ZGSearchEngine:
         with self._lock:
             with self.bm25._get_connection() as conn:
                 for c in chunks:
+                    prev = self.symbols_by_uri.get(c.uri)
+                    if prev is not None:
+                        self.total_lines_indexed = max(0, self.total_lines_indexed - prev.line_count)
+                        if prev.fingerprint != c.fingerprint:
+                            self.symbols_by_fp.pop(prev.fingerprint, None)
                     self.symbols_by_uri[c.uri] = c
                     self.symbols_by_fp[c.fingerprint] = c
                     self.files_indexed.add(c.file_path)
@@ -150,7 +153,6 @@ class ZGSearchEngine:
         """
         Execute quartet search across indexed code symbols and format at requested depth.
         """
-        t0 = time.monotonic()
         clean_query = query.strip()
         if not clean_query:
             return TieredFetchSummary(

@@ -126,10 +126,14 @@ class UnderstandingAPI(BaseParser):
             doc_type = resolved_extension or Path(parsed.path).suffix.lower().lstrip(".")
             if is_feishu_url:
                 path_parts = [part for part in parsed.path.split("/") if part]
-                doc_type = {
-                    "sheets": "sheet",
-                    "base": "bitable",
-                }.get(path_parts[0], path_parts[0])
+                doc_type = (
+                    {
+                        "sheets": "sheet",
+                        "base": "bitable",
+                    }.get(path_parts[0], path_parts[0])
+                    if path_parts
+                    else "unknown"
+                )
         else:
             inferred_name = local_path.name if local_path is not None else ""
             if local_path is None or not local_path.is_file():
@@ -267,10 +271,14 @@ class UnderstandingAPI(BaseParser):
         doc_type = Path(parsed.path).suffix.lower().lstrip(".") or "unknown"
         if is_feishu_url:
             path_parts = [part for part in parsed.path.split("/") if part]
-            doc_type = {
-                "sheets": "sheet",
-                "base": "bitable",
-            }.get(path_parts[0], path_parts[0])
+            doc_type = (
+                {
+                    "sheets": "sheet",
+                    "base": "bitable",
+                }.get(path_parts[0], path_parts[0])
+                if path_parts
+                else "unknown"
+            )
 
         response_obj = await self._create_response_for_url(
             url=source,

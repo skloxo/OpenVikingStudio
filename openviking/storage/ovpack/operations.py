@@ -346,7 +346,7 @@ async def import_ovpack(
                 continue
 
             target_file_uri = join_uri(root_uri, rel_path)
-            data = zf.read(safe_zip_path)
+            data = await asyncio.to_thread(zf.read, safe_zip_path)
             await viking_fs.write_file_bytes(target_file_uri, data, ctx=ctx)
 
     logger.info(f"[ovpack] Successfully imported {file_path} to {root_uri}")
@@ -678,6 +678,10 @@ async def restore_ovpack(
                     "Use on_conflict='overwrite' to replace it.",
                     resource=resource,
                 )
+            if conflict_action == "overwrite":
+                for existing_root in existing_roots:
+                    logger.info(f"[ovpack] Overwriting existing backup scope at {existing_root}")
+                    await _remove_existing_root(viking_fs, existing_root, ctx)
 
         vector_action = choose_vector_restore_action(
             manifest,
@@ -710,7 +714,8 @@ async def restore_ovpack(
             if kind == "directory":
                 await viking_fs.mkdir(target_uri, exist_ok=True, ctx=ctx)
             else:
-                await viking_fs.write_file_bytes(target_uri, zf.read(safe_zip_path), ctx=ctx)
+                file_bytes = await asyncio.to_thread(zf.read, safe_zip_path)
+                await viking_fs.write_file_bytes(target_uri, file_bytes, ctx=ctx)
 
             restored_entries.append(
                 {

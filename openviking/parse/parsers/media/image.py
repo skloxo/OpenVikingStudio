@@ -115,9 +115,8 @@ class ImageParser(BaseParser):
                     raise ValueError(
                         f"SVG files require cairosvg. Install it: pip install cairosvg"
                     )
-                img = Image.open(io.BytesIO(png_bytes))
-                img.verify()
-                img.close()
+                with Image.open(io.BytesIO(png_bytes)) as verify_img:
+                    verify_img.verify()
                 img = Image.open(io.BytesIO(png_bytes))
                 # Save as PNG in output
                 needs_png_conversion = True
@@ -126,40 +125,35 @@ class ImageParser(BaseParser):
                 # Check if extension is in VLM-natively supported list
                 suffix_lower = file_path.suffix.lower()
                 supported_by_vlm = suffix_lower in {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
-                if supported_by_vlm:
-                    img = Image.open(file_path)
-                    img.verify()  # Verify that it's a valid image
-                    img.close()  # Close and reopen to reset after verify()
-                    img = Image.open(file_path)
-                    needs_png_conversion = False
-                else:
-                    # Convert unsupported formats to PNG for VLM compatibility
-                    img = Image.open(file_path)
-                    img.verify()
-                    img.close()
-                    img = Image.open(file_path)
-                    needs_png_conversion = True
+                with Image.open(file_path) as verify_img:
+                    verify_img.verify()  # Verify that it's a valid image
+                img = Image.open(file_path)
+                needs_png_conversion = not supported_by_vlm
             width, height = img.size
             format_str = img.format or file_path.suffix[1:].upper() if file_path.suffix else "JPEG"
         except Exception as e:
+            if "img" in locals() and img is not None:
+                img.close()
             raise ValueError(f"Invalid image file: {file_path}. Error: {e}") from e
 
-        # Resolve names
-        display_stem, stem, original_filename = resolve_media_names(file_path, file_path.suffix, **kwargs)
-        ext_no_dot = file_path.suffix[1:] if file_path.suffix else "jpg"
-        if needs_png_conversion:
-            # Convert to PNG and change extension for VLM/embedding compatibility
-            ext_no_dot = "png"
-            original_filename = f"{stem}.png"
-            format_str = "png"
+        try:
+            # Resolve names
+            display_stem, stem, original_filename = resolve_media_names(file_path, file_path.suffix, **kwargs)
+            ext_no_dot = file_path.suffix[1:] if file_path.suffix else "jpg"
+            if needs_png_conversion:
+                # Convert to PNG and change extension for VLM/embedding compatibility
+                ext_no_dot = "png"
+                original_filename = f"{stem}.png"
+                format_str = "png"
 
-        root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
-        root_dir_uri = f"{temp_uri}/{root_dir_name}"
-        await viking_fs.mkdir(root_dir_uri, exist_ok=True)
+            root_dir_name = VikingURI.sanitize_segment(f"{stem}_{ext_no_dot}")
+            root_dir_uri = f"{temp_uri}/{root_dir_name}"
+            await viking_fs.mkdir(root_dir_uri, exist_ok=True)
 
-        # Process the image (check if large)
-        large_image_result = process_large_image(file_path, img, filename_prefix=stem, config=self.config)
-        img.close()
+            # Process the image (check if large)
+            large_image_result = process_large_image(file_path, img, filename_prefix=stem, config=self.config)
+        finally:
+            img.close()
 
         # Create root node with metadata
         root_node = ResourceNode(
