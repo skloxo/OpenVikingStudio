@@ -30,7 +30,7 @@ export function NodeDetailsDrawer({ node, onClose, onRelationChange }: NodeDetai
     const base = getRouterBasePath().replace(/\/$/, '')
     let path = `${base}/resources?uri=${encodeURIComponent(node.id)}`
     if (node.category === 'peers') {
-      path = `${base}/skills?search=${encodeURIComponent(node.id.replace('viking://peers/', ''))}`
+      path = `${base}/agents`
     } else if (node.category === 'skills') {
       path = `${base}/skills?search=${encodeURIComponent(node.id.replace('viking://skills/', ''))}`
     } else if (node.category === 'sessions') {
@@ -119,8 +119,8 @@ export function NodeDetailsDrawer({ node, onClose, onRelationChange }: NodeDetai
           </div>
 
           <div className="rounded border border-border/40 bg-background/50 p-2 space-y-0.5">
-            <span className="text-xs text-muted-foreground block">VikingDB 向量索引</span>
-            <span className="font-bold text-cyan-600 dark:text-cyan-400">已建索引 ✅</span>
+            <span className="text-xs text-muted-foreground block">节点类别</span>
+            <span className="font-bold text-cyan-600 dark:text-cyan-400 uppercase">{node.category}</span>
           </div>
         </div>
 

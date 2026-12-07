@@ -348,7 +348,7 @@ export function B6HermesAheCockpit() {
             {lessons.length}
           </div>
           <div className="text-xs font-mono text-muted-foreground mt-0.5 truncate">
-            Master Memory: 99 项实机沉淀
+            Master Memory: {lessons.length > 0 ? `${lessons.length} 项归档沉淀` : '--'}
           </div>
         </div>
       </div>

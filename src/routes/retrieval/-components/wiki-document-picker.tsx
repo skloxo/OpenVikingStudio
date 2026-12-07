@@ -48,7 +48,7 @@ export function WikiDocumentPicker({ onSelect, currentUri }: WikiDocumentPickerP
         onClick={() => setIsOpen(true)}
       >
         <BookOpenIcon className="size-3 mr-1" />
-        知识库真实文档库 (600+)
+        {documents.length > 0 ? `知识库真实文档库 (${documents.length})` : '知识库真实文档库'}
       </Button>
 
       {isOpen && (

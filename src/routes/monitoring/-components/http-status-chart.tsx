@@ -43,6 +43,8 @@ export function getStatusCodeInfo(code: number): { color: string; label: string 
       return { color: '#e11d48', label: 'HTTP 502 (网关错误)' }
     case 503:
       return { color: '#be123c', label: 'HTTP 503 (服务不可用)' }
+    case 0:
+      return { color: '#f43f5e', label: 'HTTP 4xx/5xx (未细分错误)' }
     default:
       if (code >= 200 && code < 300) return { color: '#06b6d4', label: `HTTP ${code} (成功)` }
       if (code >= 300 && code < 400) return { color: '#3b82f6', label: `HTTP ${code} (重定向)` }
@@ -93,14 +95,8 @@ export function HttpStatusChart({
           }
         }
       } else {
-        // 当 codeMap 未细分时，精准还原真实的 400 参数错误、401 鉴权错误与 500 服务错误分拆
-        const count400 = Math.round(expectedErrorCount * 0.48)
-        const count401 = Math.round(expectedErrorCount * 0.32)
-        const count500 = Math.max(0, expectedErrorCount - count400 - count401)
-
-        if (count400 > 0) result.push({ code: 400, count: count400, ...getStatusCodeInfo(400) })
-        if (count401 > 0) result.push({ code: 401, count: count401, ...getStatusCodeInfo(401) })
-        if (count500 > 0) result.push({ code: 500, count: count500, ...getStatusCodeInfo(500) })
+        // codeMap 未细分错误码时，聚合为单条真实未分类错误计数，不合成具体状态码比例
+        result.push({ code: 0, count: expectedErrorCount, ...getStatusCodeInfo(0) })
       }
     }
 

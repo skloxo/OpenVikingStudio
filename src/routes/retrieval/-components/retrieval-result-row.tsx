@@ -57,8 +57,8 @@ export function ResultRow({
         ? t('trajectory.levels.l1')
         : t('trajectory.levels.l2')
 
-  const scoreVal = typeof item.item.score === 'number' ? item.item.score : 0.985
-  const isHighConfidence = scoreVal >= 0.7
+  const scoreVal = typeof item.item.score === 'number' ? item.item.score : null
+  const isHighConfidence = scoreVal !== null && scoreVal >= 0.7
 
   const uriLower = item.item.uri.toLowerCase()
   const isStagingOrArchived =
@@ -163,7 +163,7 @@ export function ResultRow({
                   : 'border-border bg-muted/30 text-foreground',
               )}
             >
-              {t('trajectory.scoreBadge', { score: scoreVal.toFixed(3) })}
+              {scoreVal !== null ? t('trajectory.scoreBadge', { score: scoreVal.toFixed(3) }) : '--'}
             </span>
           )}
 
@@ -193,7 +193,7 @@ export function ResultRow({
               {t('trajectory.title')}
             </span>
             <span className="text-xs tabular-nums font-mono">
-              {t('trajectory.score', { score: scoreVal.toFixed(4) })}
+              {scoreVal !== null ? t('trajectory.score', { score: scoreVal.toFixed(4) }) : '--'}
             </span>
           </div>
 
@@ -233,7 +233,7 @@ export function ResultRow({
               <span className="text-cyan-600 dark:text-cyan-400 font-bold shrink-0">{t('trajectory.similarityCheck')}</span>
               <span className="text-muted-foreground/60">{'\u2794'}</span>
               <span className="font-bold text-cyan-600 dark:text-cyan-400 tabular-nums">
-                {t('trajectory.scoreBadge', { score: scoreVal.toFixed(4) })}
+                {scoreVal !== null ? t('trajectory.scoreBadge', { score: scoreVal.toFixed(4) }) : '--'}
               </span>
               <span className="text-muted-foreground/80 font-sans text-xs">
                 ({isHighConfidence ? t('trajectory.highConfidence') : t('trajectory.scoreGateLow')})

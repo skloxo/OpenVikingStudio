@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '#/components/ui/button'
-import { getFsLs, getOvResult, isOvClientError } from '#/lib/ov-client'
+import { getErrorMessage } from '#/lib/error-toast'
+import { getFsLs, getOvResult } from '#/lib/ov-client'
 import {
   Dialog,
   DialogContent,
@@ -17,16 +18,6 @@ import { Spinner } from '#/components/ui/spinner'
 import type { FSListResult } from '@ov-server/api/v1/fs'
 import { fileNameFromUri, normalizeDirUri, normalizeFsEntries } from '../-lib/normalize'
 import type { VikingFsEntry } from '../-types/viking-fm'
-
-function getErrorMessage(error: unknown): string {
-  if (isOvClientError(error)) {
-    return `${error.code}: ${error.message}`
-  }
-  if (error instanceof Error) {
-    return error.message
-  }
-  return String(error)
-}
 
 interface DirectoryPickerDialogProps {
   open: boolean

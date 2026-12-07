@@ -52,6 +52,7 @@ export function ActiveNotesHistoryCockpit() {
   const [currentState, setCurrentState] = React.useState(selectedPreset.current_state)
   const [searchQuery, setSearchQuery] = React.useState('')
   const [activeSubTab, setActiveSubTab] = React.useState<'windows' | 'search'>('windows')
+  const [lastQueryLatencyMs, setLastQueryLatencyMs] = React.useState<number | null>(null)
 
   const sessionId = selectedPreset.session_id
 
@@ -84,11 +85,13 @@ export function ActiveNotesHistoryCockpit() {
   // 3. Search history mutation
   const searchMutation = useMutation<HistoryHit[], Error, string>({
     mutationFn: async (q: string) => {
+      const startedAt = performance.now()
       const res = await ovClient.instance.post('/api/v1/context/history/search', {
         session_id: sessionId,
         query: q,
         top_k: 5,
       })
+      setLastQueryLatencyMs(performance.now() - startedAt)
       return res.data
     },
   })
@@ -128,7 +131,14 @@ export function ActiveNotesHistoryCockpit() {
   })
 
   const stats = statsQuery.data
-  const savingPct = Math.round((stats?.token_saving_ratio ?? 0.965) * 100)
+  const savingPct =
+    typeof stats?.token_saving_ratio === 'number'
+      ? `${Math.round(stats.token_saving_ratio * 100)}%`
+      : '--'
+  const fidelityPct =
+    typeof stats?.fidelity_rate === 'number'
+      ? `${Math.round(stats.fidelity_rate * 100)}%`
+      : '--'
 
   return (
     <div className="flex flex-col gap-4">
@@ -173,7 +183,7 @@ export function ActiveNotesHistoryCockpit() {
             常驻上下文节省率
           </div>
           <div className="mt-1 font-mono text-xl font-bold text-cyan-400 tabular-nums">
-            {savingPct}%
+            {savingPct}
             <span className="ml-1 text-xs font-normal text-muted-foreground">Tokens 节省</span>
           </div>
         </div>
@@ -184,7 +194,7 @@ export function ActiveNotesHistoryCockpit() {
             历史分仓留存
           </div>
           <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
-            {stats?.history_count ?? selectedPreset.history.length}
+            {stats?.history_count ?? '--'}
             <span className="ml-1 text-xs font-normal text-muted-foreground">条原始长轮次</span>
           </div>
         </div>
@@ -195,7 +205,7 @@ export function ActiveNotesHistoryCockpit() {
             无损保真率
           </div>
           <div className="mt-1 font-mono text-xl font-bold text-cyan-400 tabular-nums">
-            100%
+            {fidelityPct}
             <span className="ml-1 text-xs font-normal text-muted-foreground">零失真 Compaction</span>
           </div>
         </div>
@@ -206,7 +216,7 @@ export function ActiveNotesHistoryCockpit() {
             调阅响应延迟
           </div>
           <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
-            &lt; 4ms
+            {lastQueryLatencyMs !== null ? `${lastQueryLatencyMs.toFixed(1)}ms` : '--'}
             <span className="ml-1 text-xs font-normal text-muted-foreground">FTS5+WAL</span>
           </div>
         </div>
@@ -221,7 +231,9 @@ export function ActiveNotesHistoryCockpit() {
               <FileTextIcon className="size-4 text-cyan-400" />
               <h2 className="text-xs font-bold text-foreground tracking-tight">Active Notes (高密常驻主上下文)</h2>
             </div>
-            <span className="font-mono text-xs text-muted-foreground">v{stats?.notes_version ?? 1} · 常驻 ~{stats?.notes_tokens ?? 180} Tokens</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {stats ? `v${stats.notes_version} · 常驻 ~${stats.notes_tokens} Tokens` : '--'}
+            </span>
           </div>
 
           <div>

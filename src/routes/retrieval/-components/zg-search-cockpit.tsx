@@ -67,6 +67,7 @@ export function ZGSearchCockpit() {
   const [query, setQuery] = React.useState('rrf_fuse')
   const [depth, setDepth] = React.useState<number>(1)
   const [searchSummary, setSearchSummary] = React.useState<TieredFetchSummary | null>(null)
+  const [lastLatencyMs, setLastLatencyMs] = React.useState<number | null>(null)
   const [copiedIndex, setCopiedIndex] = React.useState<number | null>(null)
 
   // Fetch ZG Stats
@@ -83,10 +84,12 @@ export function ZGSearchCockpit() {
   // Search Mutation
   const searchMutation = useMutation({
     mutationFn: async (payload: { query: string; depth: number }) => {
+      const startedAt = performance.now()
       const res = await ovClient.instance.post<any>(
         '/api/v1/search/zg',
         { query: payload.query, depth: payload.depth, limit: 5 },
       )
+      setLastLatencyMs(performance.now() - startedAt)
       return (res.data?.result ?? res.data) as TieredFetchSummary
     },
     onSuccess: (data) => {
@@ -138,7 +141,7 @@ export function ZGSearchCockpit() {
             variant="outline"
             className="h-5 px-2 text-xs font-mono tabular-nums border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-500/30 dark:text-cyan-400 dark:bg-cyan-500/5"
           >
-            AST READY
+            {stats?.is_ready ? 'AST READY' : statsQuery.isLoading ? 'AST SYNCING' : 'AST IDLE'}
           </Badge>
         </div>
       </div>
@@ -187,7 +190,7 @@ export function ZGSearchCockpit() {
           </div>
           <div className="flex items-baseline gap-1">
             <span className="font-mono text-base font-bold tabular-nums text-cyan-700 dark:text-cyan-400">
-              {searchSummary ? `${searchSummary.savings_percentage}%` : '~85.0%'}
+              {searchSummary ? `${searchSummary.savings_percentage}%` : '--'}
             </span>
           </div>
           <p className="text-xs text-muted-foreground truncate">
@@ -203,7 +206,7 @@ export function ZGSearchCockpit() {
           </div>
           <div className="flex items-baseline gap-1">
             <span className="font-mono text-base font-bold tabular-nums text-foreground">
-              &lt; 2.0ms
+              {lastLatencyMs !== null ? `${lastLatencyMs.toFixed(1)}ms` : '--'}
             </span>
           </div>
           <p className="text-xs text-muted-foreground truncate">

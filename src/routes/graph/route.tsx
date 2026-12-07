@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { GraphFilterCategory, GraphMode } from './-components/graph-toolbar'
 import { GraphToolbar } from './-components/graph-toolbar'
-import type { NodeData } from './-components/knowledge-graph-canvas'
+import type { KnowledgeGraphCanvasHandle, NodeData } from './-components/knowledge-graph-canvas'
 import { KnowledgeGraphCanvas } from './-components/knowledge-graph-canvas'
 import { NodeDetailsDrawer } from './-components/node-details-drawer'
 
@@ -59,10 +59,12 @@ function GraphRouteComponent() {
   const [mode, setMode] = React.useState<GraphMode>('2d')
   const [counts, setCounts] = React.useState<{ nodes: number; edges: number } | null>(null)
   const [selectedNode, setSelectedNode] = React.useState<NodeData | null>(null)
+  const canvasRef = React.useRef<KnowledgeGraphCanvasHandle | null>(null)
 
   const handleResetZoom = () => {
     setSearchQuery('')
     setActiveFilter('all')
+    canvasRef.current?.fit()
   }
 
   return (
@@ -70,6 +72,7 @@ function GraphRouteComponent() {
       {/* 2D / 3D Canvas Viewport */}
       <GraphErrorBoundary>
         <KnowledgeGraphCanvas
+          ref={canvasRef}
           searchQuery={searchQuery}
           filterCategory={activeFilter}
           mode={mode}

@@ -391,11 +391,7 @@ export function PluginDetailDrawer({ plugin, onClose }: PluginDetailDrawerProps)
               <h4 className="text-xs font-semibold text-foreground mb-2 flex items-center gap-1.5">
                 <span>运行时核心参数与环境配置</span>
               </h4>
-              <PluginConfigSection
-                plugin={plugin}
-                connectionRole={connectionRole}
-                privilegeAllowed={privilege.isAllowed}
-              />
+              <PluginConfigSection plugin={plugin} />
             </div>
           </div>
         )}

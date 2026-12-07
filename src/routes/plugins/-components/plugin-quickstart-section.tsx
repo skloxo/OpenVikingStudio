@@ -173,7 +173,7 @@ export function PluginQuickstartSection({ plugin }: PluginQuickstartSectionProps
                 type="button"
                 onClick={() => setEndpointUrl(localPreset)}
                 className={`px-2 py-0.5 rounded text-xs font-mono transition-colors border cursor-pointer ${
-                  endpointUrl.includes('127.0.0.1') || endpointUrl.includes('localhost') || endpointUrl.includes(':1933')
+                  endpointUrl.trim().replace(/\/+$/, '') === localPreset.replace(/\/+$/, '')
                     ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-medium'
                     : 'border-border/40 bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50'
                 }`}
@@ -184,7 +184,7 @@ export function PluginQuickstartSection({ plugin }: PluginQuickstartSectionProps
                 type="button"
                 onClick={() => setEndpointUrl(publicPreset)}
                 className={`px-2 py-0.5 rounded text-xs font-mono transition-colors border cursor-pointer ${
-                  endpointUrl.includes('vk.tide.red')
+                  endpointUrl.trim().replace(/\/+$/, '') === publicPreset.replace(/\/+$/, '')
                     ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 font-medium'
                     : 'border-border/40 bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/50'
                 }`}

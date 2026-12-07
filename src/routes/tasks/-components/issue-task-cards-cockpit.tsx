@@ -15,6 +15,7 @@ import {
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
+import { useServerVersion } from '#/hooks/use-server-version'
 import { ovClient } from '#/lib/ov-client'
 import { TaskCardDetailDrawer } from './task-card-detail-drawer'
 import type { TaskCardRecord } from './task-card-detail-drawer'
@@ -47,6 +48,7 @@ interface SummaryResponse {
 }
 
 export function IssueTaskCardsCockpit() {
+  const serverVersion = useServerVersion()
   const [tab, setTab] = React.useState<'pending' | 'resolved'>('pending')
   const [selectedCard, setSelectedCard] = React.useState<TaskCardRecord | null>(null)
   const [drawerOpen, setDrawerOpen] = React.useState(false)
@@ -92,8 +94,8 @@ export function IssueTaskCardsCockpit() {
               <h2 className="text-sm font-semibold tracking-tight text-foreground">
                 集群智能体自主建卡与异常上报座舱 (AIFP)
               </h2>
-              <Badge variant="outline" className="border-cyan-500/30 bg-cyan-500/10 text-cyan-400 font-mono text-[12px]">
-                v1.7.3
+              <Badge variant="outline" className="border-cyan-500/30 bg-cyan-500/10 text-cyan-400 font-mono text-xs">
+                v{serverVersion}
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground">

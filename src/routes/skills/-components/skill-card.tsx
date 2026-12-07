@@ -16,18 +16,6 @@ interface SkillCardProps {
   onSelect: (skill: SkillItem) => void
 }
 
-const ACTIVE_CORE_SKILLS = [
-  'diagnosing-bugs',
-  'tdd',
-  'codebase-design',
-  'domain-modeling',
-  'code-review',
-  'to-spec',
-  'research',
-  'prototype',
-  'improve-codebase-architecture',
-]
-
 export function SkillCard({ skill, onSelect }: SkillCardProps) {
   const { i18n } = useTranslation('skillsPage')
   const isZh = !i18n.language || i18n.language.startsWith('zh')
@@ -39,8 +27,6 @@ export function SkillCard({ skill, onSelect }: SkillCardProps) {
   const displayDesc = isZh
     ? skill.cnDescription || getChineseSkillDescription(skill.description)
     : skill.description
-
-  const isActive = ACTIVE_CORE_SKILLS.includes(skill.name)
 
   return (
     <Card
@@ -117,21 +103,6 @@ export function SkillCard({ skill, onSelect }: SkillCardProps) {
           </Badge>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {isActive ? (
-            <Badge
-              variant="outline"
-              className="text-xs px-2 py-0.5 border-cyan-500/40 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 font-medium"
-            >
-              🔥 24H 活跃
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              className="text-xs px-2 py-0.5 border-border/50 bg-muted/20 text-muted-foreground font-normal"
-            >
-              💤 闲置
-            </Badge>
-          )}
           <ChevronRightIcon className="size-4 group-hover:translate-x-0.5 transition-transform text-muted-foreground" />
         </div>
       </div>

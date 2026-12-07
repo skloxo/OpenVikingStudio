@@ -128,6 +128,8 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
     attributesRef.current = ariaLabel
     const attributesCompartment = useRef(new Compartment())
     const readOnlyCompartment = useRef(new Compartment())
+    const onChangeRef = useRef(onChange)
+    onChangeRef.current = onChange
     const containerRef = useRef<HTMLDivElement>(null)
     const viewRef = useRef<EditorView | null>(null)
 
@@ -201,6 +203,11 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             ),
           ),
           readOnlyCompartment.current.of(EditorState.readOnly.of(readOnly)),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              onChangeRef.current?.(update.state.doc.toString())
+            }
+          }),
         )
 
         const state = EditorState.create({

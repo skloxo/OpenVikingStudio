@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { useServerVersion } from '#/hooks/use-server-version'
 import { ovClient } from '#/lib/ov-client'
 import {
   ActivityIcon,
@@ -39,6 +40,7 @@ export interface AgentLoopTelemetryData {
 
 export function HarnessAgentLoopCockpit() {
   const queryClient = useQueryClient()
+  const serverVersion = useServerVersion()
   const [probeResult, setProbeResult] = React.useState<Record<string, unknown> | null>(null)
 
   const telemetryQuery = useQuery({
@@ -65,28 +67,20 @@ export function HarnessAgentLoopCockpit() {
     },
   })
 
-  const data = telemetryQuery.data ?? {
-    interjection_queue_depth: 0,
-    interjection_total_queued: 0,
-    interjection_total_drained: 0,
-    interjection_lossless_rate: 100.0,
-    active_brake_count: 0,
-    turns_completed: 0,
-    turns_aborted: 0,
-    turns_failed: 0,
-    total_turns: 0,
-    model_defense_retries_total: 0,
-    model_defense_exhausted_total: 0,
-    model_recovery_rate: 100.0,
-    total_inner_steps: 0,
-    last_turn_inner_steps: 0,
-    merkle_last_diff_ms: null,
-    merkle_tree_file_count: 0,
-    merkle_version: 0,
-    merkle_last_scan_ts: null,
-    timestamp: Date.now() / 1000,
-    status: 'healthy',
-  }
+  const data = telemetryQuery.data
+  const isLoaded = Boolean(data)
+  const samplingStatusLabel = telemetryQuery.isError
+    ? '采集异常 (Error)'
+    : telemetryQuery.isLoading
+      ? '连接中 (Loading)'
+      : data?.status === 'healthy'
+        ? '活跃监听 (Active)'
+        : data?.status || '--'
+  const samplingStatusClass = telemetryQuery.isError
+    ? 'text-rose-400'
+    : telemetryQuery.isLoading
+      ? 'text-muted-foreground'
+      : 'text-cyan-400'
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,12 +92,12 @@ export function HarnessAgentLoopCockpit() {
             TwoTierAgentLoop 双层事件循环与主动刹车感知
           </span>
           <Badge variant="outline" className="text-xs border-cyan-500/40 text-cyan-400 font-mono">
-            v1.5.09 Observability SSOT
+            v{serverVersion} Observability SSOT
           </Badge>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
           <span>采样状态:</span>
-          <span className="text-cyan-400">活跃监听 (Active)</span>
+          <span className={samplingStatusClass}>{samplingStatusLabel}</span>
           <div className="h-3 w-px bg-border/60" />
           <Button
             size="sm"
@@ -132,22 +126,22 @@ export function HarnessAgentLoopCockpit() {
           </div>
           <div className="my-2.5 flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono tabular-nums text-foreground">
-              {data.interjection_queue_depth}
+              {isLoaded ? data!.interjection_queue_depth : '--'}
             </span>
             <span className="text-xs text-muted-foreground font-mono">待消费排队中</span>
           </div>
           <div className="space-y-1 border-t border-border/50 pt-2 text-xs text-muted-foreground font-mono">
             <div className="flex justify-between">
               <span>累计排队入队:</span>
-              <span className="text-foreground tabular-nums">{data.interjection_total_queued} 条</span>
+              <span className="text-foreground tabular-nums">{isLoaded ? `${data!.interjection_total_queued} 条` : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>累计原子消费:</span>
-              <span className="text-foreground tabular-nums">{data.interjection_total_drained} 条</span>
+              <span className="text-foreground tabular-nums">{isLoaded ? `${data!.interjection_total_drained} 条` : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>零丢包保障率:</span>
-              <span className="text-cyan-400 tabular-nums">{data.interjection_lossless_rate}%</span>
+              <span className="text-cyan-400 tabular-nums">{isLoaded ? `${data!.interjection_lossless_rate}%` : '--'}</span>
             </div>
           </div>
         </div>
@@ -165,24 +159,30 @@ export function HarnessAgentLoopCockpit() {
           </div>
           <div className="my-2.5 flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono tabular-nums text-foreground">
-              {data.active_brake_count}
+              {isLoaded ? data!.active_brake_count : '--'}
             </span>
             <span className="text-xs text-muted-foreground font-mono">次提前完工交付</span>
           </div>
           <div className="space-y-1 border-t border-border/50 pt-2 text-xs text-muted-foreground font-mono">
             <div className="flex justify-between">
               <span>正常完工 Turns:</span>
-              <span className="text-cyan-400 tabular-nums">{data.turns_completed}</span>
+              <span className="text-cyan-400 tabular-nums">{isLoaded ? data!.turns_completed : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>协作取消 / 失败:</span>
               <span className="text-muted-foreground tabular-nums">
-                {data.turns_aborted} / <span className="text-rose-400">{data.turns_failed}</span>
+                {isLoaded ? (
+                  <>
+                    {data!.turns_aborted} / <span className="text-rose-400">{data!.turns_failed}</span>
+                  </>
+                ) : (
+                  '--'
+                )}
               </span>
             </div>
             <div className="flex justify-between">
               <span>总执行 Turns:</span>
-              <span className="text-foreground tabular-nums">{data.total_turns}</span>
+              <span className="text-foreground tabular-nums">{isLoaded ? data!.total_turns : '--'}</span>
             </div>
           </div>
         </div>
@@ -200,24 +200,24 @@ export function HarnessAgentLoopCockpit() {
           </div>
           <div className="my-2.5 flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono tabular-nums text-foreground">
-              {data.model_defense_retries_total}
+              {isLoaded ? data!.model_defense_retries_total : '--'}
             </span>
             <span className="text-xs text-muted-foreground font-mono">次退避重试</span>
           </div>
           <div className="space-y-1 border-t border-border/50 pt-2 text-xs text-muted-foreground font-mono">
             <div className="flex justify-between">
               <span>重试耗尽熔断:</span>
-              <span className={data.model_defense_exhausted_total > 0 ? 'text-rose-400' : 'text-foreground'}>
-                {data.model_defense_exhausted_total} 次
+              <span className={data && data.model_defense_exhausted_total > 0 ? 'text-rose-400' : 'text-foreground'}>
+                {isLoaded ? `${data!.model_defense_exhausted_total} 次` : '--'}
               </span>
             </div>
             <div className="flex justify-between">
               <span>故障自愈率:</span>
-              <span className="text-cyan-400 tabular-nums">{data.model_recovery_rate}%</span>
+              <span className="text-cyan-400 tabular-nums">{isLoaded ? `${data!.model_recovery_rate}%` : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>内层工具步数:</span>
-              <span className="text-foreground tabular-nums">{data.total_inner_steps} 步</span>
+              <span className="text-foreground tabular-nums">{isLoaded ? `${data!.total_inner_steps} 步` : '--'}</span>
             </div>
           </div>
         </div>
@@ -235,18 +235,18 @@ export function HarnessAgentLoopCockpit() {
           </div>
           <div className="my-2.5 flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono tabular-nums text-foreground">
-              {data.merkle_last_diff_ms != null ? data.merkle_last_diff_ms : '--'}
+              {data?.merkle_last_diff_ms != null ? data.merkle_last_diff_ms : '--'}
             </span>
             <span className="text-xs text-cyan-400 font-mono">ms 极速巡检</span>
           </div>
           <div className="space-y-1 border-t border-border/50 pt-2 text-xs text-muted-foreground font-mono">
             <div className="flex justify-between">
               <span>监视文件总数:</span>
-              <span className="text-foreground tabular-nums">{data.merkle_tree_file_count ? `${data.merkle_tree_file_count} 个` : '--'}</span>
+              <span className="text-foreground tabular-nums">{data?.merkle_tree_file_count ? `${data.merkle_tree_file_count} 个` : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>状态快照版本:</span>
-              <span className="text-foreground tabular-nums">{data.merkle_version ? `v${data.merkle_version}` : '--'}</span>
+              <span className="text-foreground tabular-nums">{data?.merkle_version ? `v${data.merkle_version}` : '--'}</span>
             </div>
             <div className="flex justify-between">
               <span>I/O 削峰优化:</span>
@@ -298,7 +298,7 @@ export function HarnessAgentLoopCockpit() {
             variant="outline"
             className="h-8 text-xs font-mono text-foreground hover:border-cyan-500/50 hover:bg-cyan-500/10"
             disabled={probeMutation.isPending}
-            onClick={() => probeMutation.mutate({ action: 'probe_merkle', file_count: data.merkle_tree_file_count + 1 })}
+            onClick={() => probeMutation.mutate({ action: 'probe_merkle', file_count: (data?.merkle_tree_file_count ?? 0) + 1 })}
           >
             <GitCommitIcon className="mr-1.5 size-3.5 text-cyan-400" />
             触发 Merkle 巡检计算

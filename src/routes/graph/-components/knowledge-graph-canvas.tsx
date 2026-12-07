@@ -28,6 +28,10 @@ export interface LinkData {
   link_type?: string
 }
 
+export interface KnowledgeGraphCanvasHandle {
+  fit: () => void
+}
+
 interface KnowledgeGraphCanvasProps {
   searchQuery: string
   filterCategory: GraphFilterCategory
@@ -37,19 +41,32 @@ interface KnowledgeGraphCanvasProps {
   onCountChange?: (nodeCount: number, edgeCount: number) => void
 }
 
-export function KnowledgeGraphCanvas({
-  searchQuery,
-  filterCategory,
-  mode,
-  selectedNode,
-  onNodeSelect,
-  onCountChange,
-}: KnowledgeGraphCanvasProps) {
+export const KnowledgeGraphCanvas = React.forwardRef<
+  KnowledgeGraphCanvasHandle,
+  KnowledgeGraphCanvasProps
+>(function KnowledgeGraphCanvas(
+  {
+    searchQuery,
+    filterCategory,
+    mode,
+    selectedNode,
+    onNodeSelect,
+    onCountChange,
+  },
+  ref,
+) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fgRef = React.useRef<any>(null)
+  React.useImperativeHandle(ref, () => ({
+    fit: () => {
+      if (typeof fgRef.current?.zoomToFit === 'function') {
+        fgRef.current.zoomToFit(400, 40)
+      }
+    },
+  }))
   const containerRef = React.useRef<HTMLDivElement | null>(null)
   const [dimensions, setDimensions] = React.useState({ width: 1000, height: 650 })
 
@@ -328,4 +345,4 @@ export function KnowledgeGraphCanvas({
       )}
     </div>
   )
-}
+})

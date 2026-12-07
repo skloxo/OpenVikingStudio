@@ -75,7 +75,9 @@ export function BM25DenseRatioCard() {
             {t('retrieval.operationalTelemetry.overlapRate', '双流重叠率')}
           </div>
           <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-cyan-600 dark:text-cyan-400">
-            {isLoading ? '--' : `${(telemetry?.hybrid_overlap_rate ?? 0) * 100}%`}
+            {isLoading || typeof telemetry?.hybrid_overlap_rate !== 'number'
+              ? '--'
+              : `${(telemetry.hybrid_overlap_rate * 100).toFixed(1)}%`}
           </div>
         </div>
         <div className="p-2 rounded bg-muted/20 border border-border/40">
@@ -84,7 +86,7 @@ export function BM25DenseRatioCard() {
             {t('retrieval.operationalTelemetry.symbolBoosts', '符号精确提权')}
           </div>
           <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
-            {isLoading ? '--' : (telemetry?.exact_symbol_boost_count ?? 0)}
+            {isLoading || !telemetry ? '--' : telemetry.exact_symbol_boost_count}
           </div>
         </div>
         <div className="p-2 rounded bg-muted/20 border border-border/40">
@@ -93,7 +95,7 @@ export function BM25DenseRatioCard() {
             {t('retrieval.operationalTelemetry.indexedDocs', '倒排在籍数')}
           </div>
           <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
-            {isLoading ? '--' : (indexStats?.total_documents ?? 0)}
+            {isLoading || !indexStats ? '--' : indexStats.total_documents}
           </div>
         </div>
       </div>

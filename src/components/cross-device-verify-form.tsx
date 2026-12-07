@@ -142,7 +142,6 @@ export function CrossDeviceVerifyForm({
     try {
       const resp = await ovClient.instance.post<{
         client_name?: string | null
-        scopes?: string[]
       }>(
         '/api/v1/auth/oauth-verify',
         {
@@ -157,7 +156,6 @@ export function CrossDeviceVerifyForm({
       setPhase({
         kind: 'success',
         clientName: body.client_name ?? null,
-        scopes: Array.isArray(body.scopes) ? body.scopes : [],
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Verification failed'
