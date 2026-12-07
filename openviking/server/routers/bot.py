@@ -221,6 +221,9 @@ async def get_compile(
     _ctx: RequestContext = Depends(get_request_context),
 ):
     """Read compile status without exposing tasks owned by another principal."""
+    if not task_id or "/" in task_id or "\\" in task_id or ".." in task_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid task_id")
+    safe_task_id = quote(task_id, safe="")
     bot_url = get_bot_url()
     connection = _attach_openviking_connection(
         {},
@@ -231,7 +234,7 @@ async def get_compile(
     try:
         async with _create_bot_proxy_client() as client:
             response = await client.get(
-                f"{bot_url}/bot/v1/compile/{task_id}",
+                f"{bot_url}/bot/v1/compile/{safe_task_id}",
                 headers=_bot_gateway_headers(connection=connection),
                 timeout=30.0,
             )
@@ -252,6 +255,9 @@ async def cancel_compile(
     _ctx: RequestContext = Depends(get_request_context),
 ):
     """Cancel a Compile task without exposing tasks owned by another principal."""
+    if not task_id or "/" in task_id or "\\" in task_id or ".." in task_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid task_id")
+    safe_task_id = quote(task_id, safe="")
     bot_url = get_bot_url()
     connection = _attach_openviking_connection(
         {},
@@ -262,7 +268,7 @@ async def cancel_compile(
     try:
         async with _create_bot_proxy_client() as client:
             response = await client.post(
-                f"{bot_url}/bot/v1/compile/{task_id}/cancel",
+                f"{bot_url}/bot/v1/compile/{safe_task_id}/cancel",
                 json={},
                 headers=_bot_gateway_headers(connection=connection),
                 timeout=30.0,

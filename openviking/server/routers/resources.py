@@ -317,6 +317,8 @@ async def add_skill(
                     target_file = resolve_skills_root("default") / parent_bundle / "scenarios" / sc_filename
                     if target_file.parent.exists():
                         target_file.write_text(data, encoding="utf-8")
+                        if resolved:
+                            await resolved.cleanup()
                         return Response(status="ok", result={
                             "name": parsed_name,
                             "uri": f"viking://agent/skills/{parent_bundle}/scenarios/{sc_filename}",

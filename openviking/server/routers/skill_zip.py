@@ -6,7 +6,7 @@
 """
 
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from openviking.server.auth import get_request_context
@@ -93,10 +93,10 @@ async def apply_compressed_skill(
         return result
     except ValueError as ve:
         logger.warning(f"SkillZip apply validation failed: {ve}")
-        return {"status": "error", "skill_slug": req.skill_slug, "message": str(ve)}
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
     except FileNotFoundError as fe:
         logger.warning(f"SkillZip apply target not found: {fe}")
-        return {"status": "error", "skill_slug": req.skill_slug, "message": str(fe)}
+        raise HTTPException(status_code=404, detail=str(fe)) from fe
     except Exception as exc:
         logger.error(f"SkillZip apply unexpected error: {exc}", exc_info=True)
-        return {"status": "error", "skill_slug": req.skill_slug, "message": f"落盘失败: {exc}"}
+        raise HTTPException(status_code=500, detail=f"落盘失败: {exc}") from exc

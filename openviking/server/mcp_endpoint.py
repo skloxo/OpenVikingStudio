@@ -69,6 +69,7 @@ from openviking.telemetry.span_models import update_root_span_identity
 from openviking.utils.media_limits import MAX_INLINE_TOOL_RESULT_MEDIA_BYTES
 from openviking.utils.tags import normalize_search_tags
 from openviking_cli.exceptions import (
+    DeadlineExceededError,
     InvalidArgumentError,
     NotFoundError,
     OpenVikingError,
@@ -1314,6 +1315,11 @@ async def remember(
 # -- write -----------------------------------------------------------------
 
 
+_DEFAULT_MCP_WRITE_WAIT_TIMEOUT: float = float(
+    os.environ.get("OPENVIKING_MCP_WRITE_WAIT_TIMEOUT", "45.0")
+)
+
+
 @mcp.tool(annotations=_DESTRUCTIVE_TOOL_ANNOTATIONS)
 async def write(
     uri: str,
@@ -1373,18 +1379,47 @@ async def write(
             elif hasattr(ctx, "skip_gatekeeper"):
                 setattr(ctx, "skip_gatekeeper", True)
 
+    effective_timeout = (
+        timeout if timeout is not None else (_DEFAULT_MCP_WRITE_WAIT_TIMEOUT if wait else None)
+    )
     try:
-        result = await service.fs.write(
-            uri=uri, content=content, ctx=ctx, mode=mode, wait=wait, timeout=timeout
-        )
-    except NotFoundError:
-        if mode != "replace":
+        try:
+            result = await service.fs.write(
+                uri=uri,
+                content=content,
+                ctx=ctx,
+                mode=mode,
+                wait=wait,
+                timeout=effective_timeout,
+            )
+        except NotFoundError:
+            if mode != "replace":
+                raise
+            # Replace doubles as create-or-overwrite so agents can save a new file
+            # without first checking whether it exists; strict creation stays
+            # available via mode="create".
+            result = await service.fs.write(
+                uri=uri,
+                content=content,
+                ctx=ctx,
+                mode="create",
+                wait=wait,
+                timeout=effective_timeout,
+            )
+    except (DeadlineExceededError, TimeoutError):
+        if not wait:
             raise
-        # Replace doubles as create-or-overwrite so agents can save a new file
-        # without first checking whether it exists; strict creation stays
-        # available via mode="create".
-        result = await service.fs.write(
-            uri=uri, content=content, ctx=ctx, mode="create", wait=wait, timeout=timeout
+        written_bytes = len(content.encode("utf-8"))
+        logger.warning(
+            "[MCP write] Wait timeout after %.1fs for %s (%d bytes already persisted on disk); returning graceful queued hint",
+            effective_timeout or 0.0,
+            uri,
+            written_bytes,
+        )
+        return (
+            f"Wrote {written_bytes} bytes to {uri} (mode={mode}).\n"
+            f"Indexing: queued (wait timeout after {effective_timeout:.0f}s; "
+            "file persisted on disk, background semantic/vector indexing continues)."
         )
     written = result.get("written_bytes", 0)
     action = result.get("action")
@@ -1419,9 +1454,7 @@ async def edit(
         raise InvalidArgumentError("old_string must not be empty")
     try:
         current = await service.fs.read_visible(uri, ctx=ctx)
-    except (InvalidArgumentError, PermissionDeniedError, UnauthenticatedError):
-        raise
-    except Exception as exc:
+    except (NotFoundError, FileNotFoundError) as exc:
         raise NotFoundError(uri, "file") from exc
     occurrences = current.count(old_string)
     if occurrences == 0:
@@ -1437,9 +1470,33 @@ async def edit(
     updated = current.replace(old_string, new_string)
     if updated == current:
         return f"No changes: {uri} already matches the requested edit."
-    result = await service.fs.write(
-        uri=uri, content=updated, ctx=ctx, mode="replace", wait=wait, timeout=timeout
+    effective_timeout = (
+        timeout if timeout is not None else (_DEFAULT_MCP_WRITE_WAIT_TIMEOUT if wait else None)
     )
+    try:
+        result = await service.fs.write(
+            uri=uri,
+            content=updated,
+            ctx=ctx,
+            mode="replace",
+            wait=wait,
+            timeout=effective_timeout,
+        )
+    except (DeadlineExceededError, TimeoutError):
+        if not wait:
+            raise
+        written_bytes = len(updated.encode("utf-8"))
+        logger.warning(
+            "[MCP edit] Wait timeout after %.1fs for %s (%d bytes already persisted on disk); returning graceful queued hint",
+            effective_timeout or 0.0,
+            uri,
+            written_bytes,
+        )
+        return (
+            f"Edited {uri} ({written_bytes} bytes written).\n"
+            f"Indexing: queued (wait timeout after {effective_timeout:.0f}s; "
+            "file persisted on disk, background semantic/vector indexing continues)."
+        )
     written = result.get("written_bytes", 0)
     message = f"Edited {result.get('uri', uri)} ({written} bytes written)."
     return message + _indexing_hint(result)

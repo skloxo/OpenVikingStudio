@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from openviking.server.auth import get_request_context
@@ -180,10 +180,12 @@ async def apply_skill_patch(
             target_path=req.target_path,
         )
         return result
-    except (ValueError, FileNotFoundError) as exc:
-        return {"status": "error", "error": str(exc)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
-        return {"status": "error", "error": f"Internal error: {exc}"}
+        raise HTTPException(status_code=500, detail=f"Internal error: {exc}") from exc
 
 
 

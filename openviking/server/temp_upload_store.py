@@ -265,6 +265,7 @@ class TempUploadStore:
 
         total = 0
         f = await asyncio.to_thread(_open_binary_for_write, temp_file_path)
+        write_failed = False
         try:
             while True:
                 chunk = await upload_file.read(_CHUNK_SIZE)
@@ -272,14 +273,18 @@ class TempUploadStore:
                     break
                 total += len(chunk)
                 if total > self.temp_cfg.shared_max_size_bytes:
-                    with suppress(FileNotFoundError):
-                        await asyncio.to_thread(temp_file_path.unlink)
                     raise InvalidArgumentError(
                         f"Upload exceeds size limit ({self.temp_cfg.shared_max_size_bytes} bytes)."
                     )
                 await asyncio.to_thread(f.write, chunk)
+        except Exception:
+            write_failed = True
+            raise
         finally:
             await asyncio.to_thread(_close_file, f)
+            if write_failed:
+                with suppress(FileNotFoundError):
+                    await asyncio.to_thread(temp_file_path.unlink)
 
         if upload_file.filename:
             meta_path = temp_dir / f"{temp_filename}.ov_upload.meta"
@@ -766,9 +771,12 @@ class TempUploadStore:
             return
         now = time.time()
         for file_path in temp_dir.iterdir():
-            if not file_path.is_file():
+            try:
+                if not file_path.is_file():
+                    continue
+                file_age = now - file_path.stat().st_mtime
+            except FileNotFoundError:
                 continue
-            file_age = now - file_path.stat().st_mtime
             if file_age > self.temp_cfg.ttl_seconds:
                 file_path.unlink(missing_ok=True)
                 if not file_path.name.endswith(".ov_upload.meta"):

@@ -14,7 +14,7 @@ from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from openviking.service.skill_fact_compiler import SkillFactCompiler
 from openviking.service.code_fact_compiler import CodeFactCompiler
@@ -294,6 +294,11 @@ async def get_skills_impact_views(
 async def get_role_projection(role: str) -> Dict[str, Any]:
     """Derive specialized projection tailored to a specific agent role."""
     clean_role = role.lower().strip()
+    if clean_role not in {"dev", "test", "ops"}:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown role: {role}. Supported: dev, test, ops",
+        )
     cache_key = f"projection:{clean_role}"
     pkg_root = Path(__file__).resolve().parent.parent
     cached = _get_cached_snapshot(cache_key, watch_path=pkg_root, glob_pattern="**/*.py")
@@ -311,10 +316,8 @@ async def get_role_projection(role: str) -> Dict[str, Any]:
         projection = RoleProjector.project_dev(skills, facts["routes"], facts["tools"])
     elif clean_role == "test":
         projection = RoleProjector.project_test(facts["routes"], facts["tools"])
-    elif clean_role == "ops":
-        projection = RoleProjector.project_ops(facts["routes"])
     else:
-        projection = {"error": f"Unknown role: {role}. Supported: dev, test, ops"}
+        projection = RoleProjector.project_ops(facts["routes"])
 
     res = {
         "status": "ok",
