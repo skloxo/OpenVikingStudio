@@ -101,6 +101,7 @@ export function MonitoringAnalyticsSection({
         isLoading={isLoading}
         vectorCount={deepMetrics.vectorCount}
         hostResources={hostResources}
+        gpuVramUsage={deepMetrics.gpuVramUsage}
       />
       <HttpStatusChart
         total={totalAuditRequests}

@@ -3,8 +3,11 @@
 """System hardware, filesystem, and embedding probes with memory snapshot caching."""
 
 import asyncio
+import os
 import time
 from typing import Any, Optional
+
+import httpx
 
 from openviking.core.defensive import defensive
 from openviking.pyagfs.exceptions import AGFSInvalidOperationError, AGFSNotSupportedError
@@ -14,8 +17,10 @@ from openviking_cli.utils import get_logger
 
 logger = get_logger(__name__)
 
-_SYSTEM_TELEMETRY_CACHE_TTL = 5.0  # 5秒内存快照缓存，阻断高频重复的 nvidia-smi 进程分叉与 /proc 读取
+_SYSTEM_TELEMETRY_CACHE_TTL = 5.0  # 5秒内存快照缓存，阻断高频重复的 /proc 读取
+_GPU_TELEMETRY_CACHE_TTL = 20.0  # 20秒 GPU 显存低开销快照缓存（15-30s），杜绝高频进程分叉
 _PROBE_CACHE: TTLCache[dict[str, Any]] = TTLCache(default_ttl=_SYSTEM_TELEMETRY_CACHE_TTL)
+_GPU_PROBE_CACHE: TTLCache[dict[str, Any]] = TTLCache(default_ttl=_GPU_TELEMETRY_CACHE_TTL)
 _LAST_CPU_TIMES: Optional[tuple[float, float]] = None
 
 
@@ -62,11 +67,54 @@ async def _embedding_probe(embedder) -> str:
         return f"error: provider={provider} model={model}: {e}"
 
 
+async def _probe_gpu_via_model_health() -> Optional[dict[str, Any]]:
+    """Zero-fork GPU VRAM probe via local unified_models_server /health JSON."""
+    health_url = os.environ.get(
+        "OPENVIKING_MODEL_HEALTH_URL", "http://127.0.0.1:11432/health"
+    ).strip()
+    if not health_url:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            resp = await client.get(health_url)
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        total_gb = data.get("total_gpu_gb")
+        used_gb = (
+            data.get("nvidia_smi_approx_gb")
+            if data.get("nvidia_smi_approx_gb") is not None
+            else data.get("reserved_by_pytorch_gb")
+            if data.get("reserved_by_pytorch_gb") is not None
+            else data.get("allocated_gpu_gb")
+        )
+        if not isinstance(total_gb, (int, float)) or total_gb <= 0 or not isinstance(used_gb, (int, float)):
+            return None
+        vram_pct = round(min(100.0, max(0.0, (float(used_gb) / float(total_gb)) * 100.0)), 1)
+        return {
+            "available": True,
+            "used_gb": round(float(used_gb), 2),
+            "total_gb": round(float(total_gb), 2),
+            "gpu_percent": vram_pct,
+            "vram_percent": vram_pct,
+            "device": data.get("device"),
+            "source": "model_health",
+            "error": None,
+        }
+    except Exception as e:
+        logger.debug(f"Model health GPU probe unavailable: {e}")
+        return None
+
+
 async def probe_gpu_telemetry() -> dict[str, Any]:
-    """Return real GPU VRAM usage and compute utilization via nvidia-smi probe."""
-    cached = _PROBE_CACHE.get("gpu")
+    """Return GPU VRAM usage with 20s TTL cache; prefer local model /health over nvidia-smi."""
+    cached = _GPU_PROBE_CACHE.get("gpu")
     if cached is not None:
         return cached
+
+    via_http = await _probe_gpu_via_model_health()
+    if via_http is not None:
+        return _GPU_PROBE_CACHE.set("gpu", via_http)
 
     err_reason: Optional[str] = None
     try:
@@ -85,14 +133,19 @@ async def probe_gpu_telemetry() -> dict[str, Any]:
                 used_mb = float(parts[0])
                 total_mb = float(parts[1])
                 gpu_util = float(parts[2])
+                used_gb = round(used_mb / 1024.0, 2)
+                total_gb = round(total_mb / 1024.0, 2)
+                vram_pct = round((used_mb / total_mb) * 100.0, 1) if total_mb > 0 else 0.0
                 res = {
                     "available": True,
-                    "used_gb": round(used_mb / 1024.0, 2),
-                    "total_gb": round(total_mb / 1024.0, 2),
+                    "used_gb": used_gb,
+                    "total_gb": total_gb,
                     "gpu_percent": round(gpu_util, 1),
+                    "vram_percent": vram_pct,
+                    "source": "nvidia_smi",
                     "error": None,
                 }
-                return _PROBE_CACHE.set("gpu", res)
+                return _GPU_PROBE_CACHE.set("gpu", res)
         else:
             err_reason = f"nvidia-smi exit code {proc.returncode}"
     except Exception as e:
@@ -104,9 +157,11 @@ async def probe_gpu_telemetry() -> dict[str, Any]:
         "used_gb": None,
         "total_gb": None,
         "gpu_percent": None,
-        "error": err_reason or "nvidia-smi unavailable",
+        "vram_percent": None,
+        "source": None,
+        "error": err_reason or "gpu telemetry unavailable",
     }
-    return _PROBE_CACHE.set("gpu", unavailable)
+    return _GPU_PROBE_CACHE.set("gpu", unavailable)
 
 
 @defensive(
@@ -170,11 +225,12 @@ def _read_host_cpu() -> float:
 
 
 def probe_system_host_resources() -> dict[str, Any]:
-    """Return real host CPU, memory, and system resource metrics with snapshot caching."""
+    """Return real host CPU, memory, and cached GPU VRAM metrics with snapshot caching."""
     def _compute() -> dict[str, Any]:
         mem_info = _read_host_mem()
         cpu_percent = _read_host_cpu()
         mem_ok = mem_info.get("available", True)
+        gpu_snap = _GPU_PROBE_CACHE.get("gpu")
         return {
             "status": "ok" if mem_ok else "degraded",
             "cpu_percent": cpu_percent,
@@ -182,6 +238,9 @@ def probe_system_host_resources() -> dict[str, Any]:
             "memory_percent": mem_info.get("memory_percent"),
             "memory_used_gb": mem_info.get("used_gb"),
             "memory_total_gb": mem_info.get("total_gb"),
+            "gpu_vram_percent": gpu_snap.get("vram_percent") if gpu_snap and gpu_snap.get("available") else None,
+            "gpu_used_gb": gpu_snap.get("used_gb") if gpu_snap and gpu_snap.get("available") else None,
+            "gpu_total_gb": gpu_snap.get("total_gb") if gpu_snap and gpu_snap.get("available") else None,
         }
 
     return _PROBE_CACHE.get_or_compute("host_resources", _compute)
