@@ -52,6 +52,35 @@ class SeamDecisionGateB6:
     AFFINITY_MERGE_THRESHOLD = 75.0
     AFFINITY_SPAWN_THRESHOLD = 25.0
 
+    @staticmethod
+    def _load_bundle_text_and_triggers(bundle_dir: Path) -> tuple[List[str], str]:
+        """Load frontmatter triggers and full lowercase text (SKILL.md + modules/*.md)."""
+        skill_md = bundle_dir / "SKILL.md"
+        content = ""
+        triggers: List[str] = []
+        try:
+            content = skill_md.read_text(encoding="utf-8")
+            parts = content.split("---", 2)
+            if len(parts) >= 3:
+                fm = yaml.safe_load(parts[1]) or {}
+                triggers = [
+                    t.lower()
+                    for t in fm.get("triggers", [])
+                    if isinstance(t, str) and t.lower() not in GENERIC_STOP_WORDS
+                ]
+        except Exception:
+            triggers = []
+
+        modules_content = ""
+        modules_dir = bundle_dir / "modules"
+        if modules_dir.exists():
+            for m_file in modules_dir.glob("*.md"):
+                try:
+                    modules_content += "\n" + m_file.read_text(encoding="utf-8")
+                except Exception:
+                    pass
+        return triggers, (content + "\n" + modules_content).lower()
+
     @classmethod
     def audit_candidate(
         cls,
@@ -89,30 +118,10 @@ class SeamDecisionGateB6:
             if not bundle_dir.is_dir() or bundle_dir.name == candidate_name:
                 continue
 
-            skill_md = bundle_dir / "SKILL.md"
-            if not skill_md.exists():
+            if not (bundle_dir / "SKILL.md").exists():
                 continue
 
-            try:
-                content = skill_md.read_text(encoding="utf-8")
-                parts = content.split("---", 2)
-                if len(parts) >= 3:
-                    fm = yaml.safe_load(parts[1]) or {}
-                    b_triggers = [t.lower() for t in fm.get("triggers", []) if t.lower() not in GENERIC_STOP_WORDS]
-                else:
-                    b_triggers = []
-            except Exception:
-                b_triggers = []
-
-            modules_content = ""
-            modules_dir = bundle_dir / "modules"
-            if modules_dir.exists():
-                for m_file in modules_dir.glob("*.md"):
-                    try:
-                        modules_content += "\n" + m_file.read_text(encoding="utf-8")
-                    except Exception:
-                        pass
-            full_bundle_text = (content + "\n" + modules_content).lower()
+            b_triggers, full_bundle_text = cls._load_bundle_text_and_triggers(bundle_dir)
 
             b_kws = set(b_triggers)
             overlap_kws = cand_kws.intersection(b_kws)
@@ -263,31 +272,10 @@ class SeamDecisionGateB6:
             for bundle_dir in existing_bundles_dir.iterdir():
                 if not bundle_dir.is_dir() or bundle_dir.name == skill_name:
                     continue
-                skill_md = bundle_dir / "SKILL.md"
-                if not skill_md.exists():
+                if not (bundle_dir / "SKILL.md").exists():
                     continue
 
-                content = ""
-                b_triggers = []
-                try:
-                    content = skill_md.read_text(encoding="utf-8")
-                    parts = content.split("---", 2)
-                    if len(parts) >= 3:
-                        fm = yaml.safe_load(parts[1]) or {}
-                        b_triggers = [t.lower() for t in fm.get("triggers", []) if t.lower() not in GENERIC_STOP_WORDS]
-                except Exception:
-                    pass
-
-                # Deep scan modules text if present
-                modules_text = ""
-                modules_dir = bundle_dir / "modules"
-                if modules_dir.exists():
-                    for mf in modules_dir.glob("*.md"):
-                        try:
-                            modules_text += "\n" + mf.read_text(encoding="utf-8")
-                        except Exception:
-                            pass
-                full_bundle_text = (content + "\n" + modules_text).lower()
+                b_triggers, full_bundle_text = cls._load_bundle_text_and_triggers(bundle_dir)
 
                 # Track A: Triggers overlap (0 ~ 45 pts)
                 overlap_kws = cand_kws.intersection(set(b_triggers))

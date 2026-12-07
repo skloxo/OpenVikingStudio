@@ -1,15 +1,15 @@
 from pathlib import Path
 import json
+import sys
 import urllib.request
-import re
 
-conf_file = Path("/home/skloxo/.openviking/ov.conf")
-conf_text = conf_file.read_text(encoding="utf-8") if conf_file.exists() else ""
-match = re.search(r'"root_api_key":\s*"([^"]+)"', conf_text)
-key = match.group(1) if match else ""
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _auth_helper import get_api_base_url, load_root_api_key
+
+key = load_root_api_key()
 
 req = urllib.request.Request(
-    "http://127.0.0.1:1933/api/v1/skills",
+    f"{get_api_base_url()}/api/v1/skills",
     headers={
         "Authorization": f"Bearer {key}",
         "X-API-Key": key,

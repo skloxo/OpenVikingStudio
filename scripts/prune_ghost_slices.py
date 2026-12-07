@@ -33,39 +33,11 @@ TEST_REMNANT_ALLOWLIST = (
 
 
 def _get_api_credentials() -> tuple[str, str]:
-    """Retrieve API key following Rule 13: dynamic credential injection."""
-    api_key = os.environ.get("OPENVIKING_API_KEY")
-    if api_key:
-        return "http://127.0.0.1:1933", api_key
+    """Retrieve API key via shared scripts._auth_helper."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _auth_helper import get_api_base_url, load_root_api_key
 
-    # Try local root_key.txt
-    root_key_file = Path.home() / ".openviking" / "data" / "root_key.txt"
-    if root_key_file.is_file():
-        try:
-            key = root_key_file.read_text(encoding="utf-8").strip()
-            if key:
-                return "http://127.0.0.1:1933", key
-        except Exception:
-            pass
-
-    # Try ov.conf
-    ov_conf = Path.home() / ".openviking" / "ov.conf"
-    if ov_conf.is_file():
-        try:
-            with open(ov_conf, "r", encoding="utf-8") as f:
-                conf = json.load(f)
-                server_conf = conf.get("server", {})
-                key = server_conf.get("root_api_key")
-                host = server_conf.get("host", "127.0.0.1")
-                if host == "0.0.0.0":
-                    host = "127.0.0.1"
-                port = server_conf.get("port", 1933)
-                if key:
-                    return f"http://{host}:{port}", key
-        except Exception:
-            pass
-
-    return "http://127.0.0.1:1933", ""
+    return get_api_base_url(), load_root_api_key()
 
 
 def is_protected_uri(uri: str) -> bool:

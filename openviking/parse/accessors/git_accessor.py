@@ -448,89 +448,16 @@ class GitAccessor(DataAccessor):
         target_dir: str,
     ) -> Tuple[Path, str]:
         """Download a GitHub repo as a ZIP archive and extract it."""
+        from openviking.utils.archive_utils import download_and_extract_github_zip_safe
+
         repo_name = self._get_repo_name(repo_url)
-
-        # Build archive URL from owner/repo path components.
-        parsed = urlparse(repo_url)
-        path_parts = [p for p in parsed.path.split("/") if p]
-        owner = path_parts[0]
-        repo_raw = path_parts[1]
-        # Strip .git suffix for the archive URL
-        repo_slug = repo_raw[:-4] if repo_raw.endswith(".git") else repo_raw
-
-        ref = quote(branch or "HEAD", safe="/")
-        zip_url = f"https://github.com/{owner}/{repo_slug}/archive/{ref}.zip"
-
-        logger.info(f"[GitAccessor] Downloading GitHub ZIP: {zip_url}")
-
-        zip_path = os.path.join(target_dir, "_archive.zip")
-        extract_dir = os.path.join(target_dir, "_extracted")
-        os.makedirs(extract_dir, exist_ok=True)
-
-        # Download (blocking HTTP; run in thread pool)
-        def _download() -> None:
-            headers = {"User-Agent": "OpenViking"}
-            github_token = os.environ.get("GITHUB_TOKEN")
-            if github_token:
-                headers["Authorization"] = f"token {github_token}"
-
-            req = urllib.request.Request(zip_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=1800) as resp, open(zip_path, "wb") as f:
-                shutil.copyfileobj(resp, f)
-
-        try:
-            await asyncio.to_thread(_download)
-        except Exception as exc:
-            raise RuntimeError(f"Failed to download GitHub ZIP {zip_url}: {exc}")
-
-        # Safe extraction with Zip Slip validation (non-blocking)
-        def _extract_zip():
-            target = Path(extract_dir).resolve()
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                for info in zf.infolist():
-                    mode = info.external_attr >> 16
-                    if info.is_dir() or stat.S_ISDIR(mode):
-                        continue
-                    if stat.S_ISLNK(mode):
-                        logger.warning(
-                            f"[GitAccessor] Skipping symlink entry in GitHub ZIP: {info.filename}"
-                        )
-                        continue
-                    raw = info.filename.replace("\\", "/")
-                    raw_parts = [p for p in raw.split("/") if p]
-                    if ".." in raw_parts:
-                        raise ValueError(f"Zip Slip detected in GitHub archive: {info.filename!r}")
-                    if PurePosixPath(raw).is_absolute():
-                        raise ValueError(f"Zip Slip detected in GitHub archive: {info.filename!r}")
-                    extracted = Path(zf.extract(info, extract_dir)).resolve()
-                    if not extracted.is_relative_to(target):
-                        extracted.unlink(missing_ok=True)
-                        raise ValueError(f"Zip Slip detected in GitHub archive: {info.filename!r}")
-
-        await asyncio.to_thread(_extract_zip)
-
-        # Remove downloaded archive to free disk space (non-blocking)
-        def _cleanup_archive():
-            try:
-                os.unlink(zip_path)
-            except OSError:
-                pass
-
-        await asyncio.to_thread(_cleanup_archive)
-
-        # GitHub ZIPs have a single top-level directory (non-blocking)
-        def _find_content_dir() -> Path:
-            top_level = [d for d in Path(extract_dir).iterdir() if d.is_dir()]
-            return top_level[0] if len(top_level) == 1 else Path(extract_dir)
-
-        content_dir = await asyncio.to_thread(_find_content_dir)
-
-        # Add .git_source_repo marker file with original URL
-        def _write_marker():
-            marker_file = content_dir / ".git_source_repo"
-            marker_file.write_text(repo_url, encoding="utf-8")
-
-        await asyncio.to_thread(_write_marker)
+        content_dir = await download_and_extract_github_zip_safe(
+            repo_url,
+            target_dir,
+            branch=branch,
+            log_prefix="[GitAccessor]",
+            write_source_marker=True,
+        )
 
         logger.info(f"[GitAccessor] GitHub ZIP extracted to {content_dir} ({repo_name})")
         return content_dir, repo_name

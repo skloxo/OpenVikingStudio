@@ -8,8 +8,8 @@ import os
 import json
 from pathlib import Path
 
-SKILLS_ROOT = Path("/home/skloxo/.openviking/data/viking/default/agent/skills")
-DB_PATH = Path("/home/skloxo/.openviking/data/viking/default/skill_ingestion_inbox.db")
+SKILLS_ROOT = Path.home() / ".openviking" / "data" / "viking" / "default" / "agent" / "skills"
+DB_PATH = Path.home() / ".openviking" / "data" / "viking" / "default" / "skill_ingestion_inbox.db"
 
 print("=== 1. TOP-LEVEL BUNDLES PHYSICAL REALITY ===")
 if SKILLS_ROOT.exists():
@@ -72,19 +72,14 @@ except Exception as e:
 
 print("\n=== 4. LIVE SERVER API ENDPOINT CHECK ===")
 try:
+    import sys
     import urllib.request
-    key_paths = [
-        Path.home() / ".openviking" / "data" / "root_key.txt",
-        Path.home() / ".openviking" / "data" / "viking" / "default" / "root_key.txt",
-    ]
-    api_key = ""
-    for kp in key_paths:
-        if kp.exists():
-            api_key = kp.read_text(encoding="utf-8").strip()
-            if api_key:
-                break
-    
-    req = urllib.request.Request("http://127.0.0.1:1933/api/v1/skills/summary")
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _auth_helper import get_api_base_url, load_root_api_key
+
+    api_key = load_root_api_key()
+    req = urllib.request.Request(f"{get_api_base_url()}/api/v1/skills/summary")
     if api_key:
         req.add_header("Authorization", f"Bearer {api_key}")
     with urllib.request.urlopen(req, timeout=5) as response:

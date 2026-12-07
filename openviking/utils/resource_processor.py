@@ -50,6 +50,21 @@ _MAX_FILE_VECTORIZATION_CONCURRENCY = 64
 VECTORDB_MAX_QUERY_LIMIT = 100_000
 
 
+def _record_stage_safe(stage: str, stage_status: str, stage_start: float, ctx: Any) -> None:
+    """Safely record an ingestion stage metric without propagating telemetry errors."""
+    try:
+        from openviking.metrics.datasources.resource import ResourceIngestionEventDataSource
+
+        ResourceIngestionEventDataSource.record_stage(
+            stage=stage,
+            status=str(stage_status),
+            duration_seconds=float(time.perf_counter() - stage_start),
+            account_id=getattr(ctx, "account_id", None),
+        )
+    except Exception:
+        pass
+
+
 class ResourceProcessor:
     """
     Handles coordinated write operations.
@@ -269,15 +284,7 @@ class ResourceProcessor:
                 stage_status = "error"
                 return result
             finally:
-                try:
-                    ResourceIngestionEventDataSource.record_stage(
-                        stage="parse",
-                        status=str(stage_status),
-                        duration_seconds=float(time.perf_counter() - stage_start),
-                        account_id=getattr(ctx, "account_id", None),
-                    )
-                except Exception:
-                    pass
+                _record_stage_safe("parse", stage_status, stage_start, ctx)
 
             # parse_result contains:
             # - root: ResourceNode tree (with L0/L1 in meta)
@@ -330,15 +337,7 @@ class ResourceProcessor:
 
                 return result
             finally:
-                try:
-                    ResourceIngestionEventDataSource.record_stage(
-                        stage="finalize",
-                        status=str(stage_status),
-                        duration_seconds=float(time.perf_counter() - stage_start),
-                        account_id=getattr(ctx, "account_id", None),
-                    )
-                except Exception:
-                    pass
+                _record_stage_safe("finalize", stage_status, stage_start, ctx)
 
             # ============ Phase 3.5: Source commit + resource lock ============
             root_uri = result.get("root_uri")
@@ -430,15 +429,7 @@ class ResourceProcessor:
                             pass
                     raise
                 finally:
-                    try:
-                        ResourceIngestionEventDataSource.record_stage(
-                            stage="persist",
-                            status=str(stage_status),
-                            duration_seconds=float(time.perf_counter() - stage_start),
-                            account_id=getattr(ctx, "account_id", None),
-                        )
-                    except Exception:
-                        pass
+                    _record_stage_safe("persist", stage_status, stage_start, ctx)
 
             prepared = {
                 "root_uri": root_uri,

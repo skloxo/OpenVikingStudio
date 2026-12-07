@@ -1,15 +1,12 @@
 import urllib.request
 import json
 from pathlib import Path
-import os
+import sys
 
-api_key = os.environ.get("OPENVIKING_API_KEY", "")
-if not api_key:
-    # Try reading from default env file or local token
-    env_file = Path("/home/skloxo/.openviking/data/root_key.txt")
-    if env_file.exists():
-        api_key = env_file.read_text().strip()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _auth_helper import get_api_base_url, load_root_api_key
 
+api_key = load_root_api_key()
 headers = {
     "Authorization": f"Bearer {api_key}" if api_key else ""
 }
@@ -17,7 +14,7 @@ headers = {
 test_virtuals = ["auto-pr", "cellular-cpe-ops", "openviking-master", "tide-trading-dev", "capability-bundle-crystallizer"]
 print("Testing individual virtual skill GET endpoints:")
 for name in test_virtuals:
-    u = f"http://127.0.0.1:1933/api/v1/skills/{name}"
+    u = f"{get_api_base_url()}/api/v1/skills/{name}"
     r = urllib.request.Request(u, headers=headers)
     try:
         with urllib.request.urlopen(r, timeout=10) as res:
