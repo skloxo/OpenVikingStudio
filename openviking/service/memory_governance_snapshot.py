@@ -29,9 +29,9 @@ class MemoryGovernanceSnapshotStore:
     """Persistent physical backup & rollback store for Layer 5 dream governance."""
 
     def __init__(self, snapshot_dir: Optional[Path] = None) -> None:
-        self.snapshot_dir = snapshot_dir or (
-            Path.home() / ".openviking" / "data" / "snapshots" / "dream"
-        )
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        self.snapshot_dir = snapshot_dir or get_openviking_data_dir(Path("snapshots") / "dream")
         self._lock = threading.Lock()
 
     def _snapshot_path(self, snapshot_id: str) -> Path:

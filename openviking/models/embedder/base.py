@@ -3,7 +3,6 @@
 import asyncio
 import contextvars
 import logging
-import random
 import time
 import weakref
 from abc import ABC, abstractmethod
@@ -23,6 +22,7 @@ from openviking.utils.model_retry import (
     retry_async,
     retry_sync,
 )
+from openviking.utils.token_estimation import estimate_text_tokens
 from openviking_cli.utils import get_logger
 
 T = TypeVar("T")
@@ -518,21 +518,52 @@ class EmbedderBase(ABC):
         self._token_tracker.reset()
 
     def _estimate_tokens(self, text: str) -> int:
-        """Estimate token count from text (1 token ≈ 4 characters for English)
-
-        Args:
-            text: Input text to estimate tokens for
-
-        Returns:
-            Estimated token count
-        """
+        """Estimate token count using the shared CJK-aware token estimator."""
         if not text:
             return 0
-        # Approximate: 1 token ≈ 4 characters
-        # For Chinese characters, 1 token ≈ 1-2 characters
-        chinese_chars = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
-        other_chars = len(text) - chinese_chars
-        return max(1, (chinese_chars // 1) + (other_chars // 4))
+        return max(1, estimate_text_tokens(text))
+
+    def _update_telemetry_token_usage(
+        self,
+        response: Any,
+        *,
+        provider: Optional[str] = None,
+    ) -> None:
+        """Extract token usage from an SDK or httpx response and emit telemetry/metrics."""
+        usage = None
+        if hasattr(response, "usage"):
+            usage = response.usage
+        elif hasattr(response, "json"):
+            try:
+                body: Dict[str, Any] = response.json() if callable(response.json) else response.json
+                usage = body.get("usage") if isinstance(body, dict) else None
+            except Exception:
+                return
+
+        if not usage:
+            return
+
+        def _usage_value(key: str, default: int = 0) -> int:
+            if isinstance(usage, dict):
+                return int(usage.get(key, default) or default)
+            return int(getattr(usage, key, default) or default)
+
+        prompt_tokens = _usage_value("prompt_tokens") or _usage_value("input_tokens", 0)
+        total_tokens = _usage_value("total_tokens", prompt_tokens)
+        completion_tokens = max(total_tokens - prompt_tokens, 0)
+
+        get_current_telemetry().add_token_usage_by_source(
+            "embedding",
+            prompt_tokens,
+            completion_tokens,
+        )
+        resolved_provider = provider or getattr(self, "_provider", None) or self.provider
+        self.update_token_usage(
+            model_name=self.model_name,
+            provider=resolved_provider,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+        )
 
 
 class DenseEmbedderBase(EmbedderBase):
@@ -709,71 +740,6 @@ class CompositeHybridEmbedder(HybridEmbedderBase):
     def close(self):
         self.dense_embedder.close()
         self.sparse_embedder.close()
-
-
-def exponential_backoff_retry(
-    func: Callable[[], T],
-    max_wait: float = 10.0,
-    base_delay: float = 0.5,
-    max_delay: float = 2.0,
-    jitter: bool = True,
-    is_retryable: Optional[Callable[[Exception], bool]] = None,
-    logger=None,
-) -> T:
-    """
-    指数退避重试函数
-
-    Args:
-        func: 要执行的函数
-        max_wait: 最大总等待时间（秒）
-        base_delay: 基础延迟时间（秒）
-        max_delay: 单次最大延迟时间（秒）
-        jitter: 是否添加随机抖动
-        is_retryable: 判断异常是否可重试的函数
-        logger: 日志记录器
-
-    Returns:
-        函数执行结果
-
-    Raises:
-        最后一次尝试的异常
-    """
-    start_time = time.time()
-    attempt = 0
-
-    while True:
-        try:
-            return func()
-        except Exception as e:
-            attempt += 1
-            elapsed = time.time() - start_time
-
-            if elapsed >= max_wait:
-                if logger:
-                    logger.error(
-                        f"Exceeded max wait time ({max_wait}s) after {attempt} attempts, giving up"
-                    )
-                raise
-
-            if is_retryable and not is_retryable(e):
-                if logger:
-                    logger.error(f"Non-retryable error after {attempt} attempts: {e}")
-                raise
-
-            delay = min(base_delay * (2 ** (attempt - 1)), max_delay)
-
-            if jitter:
-                delay = delay * (0.5 + random.random())
-
-            remaining_time = max_wait - elapsed
-            delay = min(delay, remaining_time)
-
-            if logger:
-                logger.info(
-                    f"Retry attempt {attempt}, waiting {delay:.2f}s before next try (elapsed: {elapsed:.2f}s)"
-                )
-
-            time.sleep(delay)
 
 
 class FailoverEmbedder(EmbedderBase):

@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 import json
 import logging
+import os
 import re
 import time
 import urllib.request
@@ -21,6 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from openviking.service.wiki_dehydration_adaptive import should_auto_dehydrate
+from openviking.utils.token_estimation import estimate_text_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,33 @@ PRESERVED_CONTROL_TOKENS: List[str] = HARDCODED_PROTECTED_TOKENS
 DEFAULT_CIRCUIT_BREAKER_MAX_FAILURES: int = 2
 DEFAULT_CIRCUIT_BREAKER_COOLDOWN: float = 30.0  # seconds
 DEFAULT_REMOTE_TIMEOUT: float = 1.5  # seconds
+DEFAULT_REMOTE_DEHYDRATION_HOST: str = "127.0.0.1"
+DEFAULT_REMOTE_DEHYDRATION_PORTS: Tuple[int, ...] = (11432, 11433)
+
+
+def _resolve_remote_dehydration_endpoints() -> List[str]:
+    """Resolve remote LLMLingua-2 endpoints from env config or localhost defaults."""
+    raw_endpoints = os.environ.get("OPENVIKING_DEHYDRATION_ENDPOINTS", "").strip()
+    if raw_endpoints:
+        endpoints = [ep.strip().rstrip("/") for ep in raw_endpoints.split(",") if ep.strip()]
+        if endpoints:
+            return endpoints
+
+    host = os.environ.get("OPENVIKING_DEHYDRATION_HOST", DEFAULT_REMOTE_DEHYDRATION_HOST).strip()
+    if not host:
+        host = DEFAULT_REMOTE_DEHYDRATION_HOST
+    raw_ports = os.environ.get("OPENVIKING_DEHYDRATION_PORTS", "").strip()
+    ports: List[int] = []
+    if raw_ports:
+        for item in raw_ports.split(","):
+            item = item.strip()
+            if item.isdigit():
+                ports.append(int(item))
+    if not ports:
+        ports = list(DEFAULT_REMOTE_DEHYDRATION_PORTS)
+    scheme_host = host if host.startswith(("http://", "https://")) else f"http://{host}"
+    scheme_host = scheme_host.rstrip("/")
+    return [f"{scheme_host}:{port}" for port in ports]
 
 # Regular expressions for structural element freezing
 RE_YAML_HEADER = re.compile(r"^---\s*\n[\s\S]*?\n---\s*\n?", re.MULTILINE)
@@ -189,18 +218,19 @@ class WikiDehydrationEngine:
         self._circuit_open_until = 0.0
 
     def _estimate_tokens(self, text: str) -> int:
-        """Heuristic token estimation (~3.5 chars per token for bilingual text)."""
+        """Estimate token count using the shared CJK-aware token estimator."""
         if not text:
             return 0
-        words = len(text.split())
-        cjk_chars = len(re.findall(r"[\u4e00-\u9fff]", text))
-        return max(1, words + cjk_chars)
+        return max(1, estimate_text_tokens(text))
 
     def _is_remote_engine_available(self) -> bool:
-        """Probe Windows host Unified Models Server (ports 11432/11433) for LLMLingua-2."""
-        for port in (11432, 11433):
+        """Probe configured remote LLMLingua-2 endpoints for health."""
+        for base_url in _resolve_remote_dehydration_endpoints():
             try:
-                req = urllib.request.Request(f"http://127.0.0.1:{port}/health", headers={"User-Agent": "OpenViking-Dehydration"})
+                req = urllib.request.Request(
+                    f"{base_url}/health",
+                    headers={"User-Agent": "OpenViking-Dehydration"},
+                )
                 with urllib.request.urlopen(req, timeout=0.8) as resp:
                     if resp.status == 200:
                         data = json.loads(resp.read().decode("utf-8"))
@@ -211,14 +241,14 @@ class WikiDehydrationEngine:
         return False
 
     def _compress_remote(self, text: str, rate: float) -> Optional[str]:
-        """Send prompt to Windows host Unified Models Server (CUDA FP16) with circuit breaker protection."""
+        """Send prompt to configured remote compression endpoint with circuit breaker protection."""
         if self.is_circuit_open():
             logger.debug("Remote compression skipped: circuit breaker is OPEN (cooldown active)")
             return None
 
-        for port in (11432, 11433):
+        for base_url in _resolve_remote_dehydration_endpoints():
             try:
-                url = f"http://127.0.0.1:{port}/v1/compress"
+                url = f"{base_url}/v1/compress"
                 payload = json.dumps({
                     "text": text,
                     "rate": rate,
@@ -240,7 +270,7 @@ class WikiDehydrationEngine:
                             self._record_remote_success()
                             return res
             except Exception as e:
-                logger.debug("Remote compression failed on port %s: %s", port, e)
+                logger.debug("Remote compression failed on %s: %s", base_url, e)
                 continue
 
         self._record_remote_failure()

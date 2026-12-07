@@ -12,22 +12,17 @@ from typing import Any, Dict, List, Optional, Union
 
 from openviking.telemetry import tracer
 from openviking.utils.multimodal import redact_image_data_urls
+from openviking.utils.volcengine_headers import (
+    VOLCENGINE_CLIENT_REQUEST_ID,
+    VOLCENGINE_CLIENT_REQUEST_ID_HEADER,
+    build_volcengine_headers as _build_volcengine_headers,
+)
 from openviking_cli.utils import get_logger
 
 from ..base import ToolCall, VLMResponse
 from .openai_vlm import OpenAIVLM
 
 logger = get_logger(__name__)
-
-VOLCENGINE_CLIENT_REQUEST_ID_HEADER = "X-Client-Request-Id"
-VOLCENGINE_CLIENT_REQUEST_ID = "ToB-direct,OpenViking_Service,openviking-service_cn-beijing"
-
-
-def _build_volcengine_headers(extra_headers: Optional[Dict[str, str]]) -> Dict[str, str]:
-    headers = dict(extra_headers or {})
-    if not any(k.lower() == VOLCENGINE_CLIENT_REQUEST_ID_HEADER.lower() for k in headers):
-        headers[VOLCENGINE_CLIENT_REQUEST_ID_HEADER] = VOLCENGINE_CLIENT_REQUEST_ID
-    return headers
 
 
 def build_volcengine_request_headers(

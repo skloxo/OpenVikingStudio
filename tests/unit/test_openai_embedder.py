@@ -270,7 +270,7 @@ class TestOpenAIDenseEmbedder:
         mock_telemetry = MagicMock()
 
         with patch(
-            "openviking.models.embedder.openai_embedders.get_current_telemetry",
+            "openviking.models.embedder.base.get_current_telemetry",
             return_value=mock_telemetry,
         ):
             result = embedder.embed("Hello world")

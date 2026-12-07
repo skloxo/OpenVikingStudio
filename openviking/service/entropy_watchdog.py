@@ -23,8 +23,6 @@ import httpx
 
 logger = logging.getLogger("openviking.entropy_watchdog")
 
-_TASK_DIR_FALLBACK = Path.home() / ".openviking" / "data" / "viking" / "default" / "_system" / "tasks" / "default"
-
 def _load_gold_queries() -> List[str]:
     """Load golden evaluation queries from OPENVIKING_GOLD_QUERIES env or data-dir JSON."""
     env_raw = os.environ.get("OPENVIKING_GOLD_QUERIES", "").strip()
@@ -67,7 +65,14 @@ def _resolve_api_key() -> str:
                 return found
         except Exception as e:
             logger.debug("[EntropyWatchdog] Failed reading API key from mcp_config.json: %s", e)
-    ov_conf = Path.home() / ".openviking" / "ov.conf"
+    from openviking.storage.sqlite_base import get_openviking_data_dir
+
+    ov_conf_env = os.environ.get("OPENVIKING_CONFIG_FILE", "").strip()
+    ov_conf = (
+        Path(ov_conf_env).expanduser()
+        if ov_conf_env
+        else get_openviking_data_dir().parent / "ov.conf"
+    )
     if ov_conf.exists():
         try:
             with open(ov_conf, "r", encoding="utf-8") as f:

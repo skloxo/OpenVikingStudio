@@ -50,20 +50,24 @@ class AgentPeerRegistry:
     _lock = threading.Lock()
 
     def __init__(self, registry_file: Optional[Path] = None) -> None:
+        import os
         from openviking.storage.sqlite_base import get_openviking_data_dir
 
-        self.registry_file = registry_file or (
-            Path.home() / ".openviking" / "data" / "agent_peers_registry.json"
-        )
+        self.registry_file = registry_file or get_openviking_data_dir("agent_peers_registry.json")
         self._db_path = (
             registry_file.with_suffix(".db")
             if registry_file is not None
             else get_openviking_data_dir("agent_peers.db")
         )
-        self.staging_base = (
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "staging"
+        self.staging_base = get_openviking_data_dir(
+            Path("viking") / "default" / "resources" / "staging"
         )
-        self.harness_file = Path.home() / ".openviking" / "harness_metrics.json"
+        harness_env = os.environ.get("OPENVIKING_HARNESS_METRICS_PATH", "").strip()
+        self.harness_file = (
+            Path(harness_env).expanduser()
+            if harness_env
+            else get_openviking_data_dir().parent / "harness_metrics.json"
+        )
         self._peers: Dict[str, PeerMetadata] = {}
         self._init_db()
         self._load_registry()

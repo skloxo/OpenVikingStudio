@@ -114,9 +114,9 @@ class SearchKeyRotator:
 
     def _load_keys(self, config_path: Optional[Path] = None) -> None:
         """从本地凭据存储加载 Key 矩阵。"""
-        path = config_path or (
-            Path.home() / ".openviking" / "data" / "search" / "search_keys.json"
-        )
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        path = config_path or get_openviking_data_dir(Path("search") / "search_keys.json")
         if not path.exists():
             logger.info("Search keys config not found at %s, using env fallbacks", path)
             return

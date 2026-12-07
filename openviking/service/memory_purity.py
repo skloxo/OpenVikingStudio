@@ -74,11 +74,11 @@ class MemoryPurityBenchmark:
         ledger_path: Optional[Path] = None,
         crystals_dir: Optional[Path] = None,
     ) -> None:
-        self.ledger_path = ledger_path or (
-            Path.home() / ".openviking" / "data" / "entropy_gatekeeper.jsonl"
-        )
-        self.crystals_dir = crystals_dir or (
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "master_memory" / "crystals"
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        self.ledger_path = ledger_path or get_openviking_data_dir("entropy_gatekeeper.jsonl")
+        self.crystals_dir = crystals_dir or get_openviking_data_dir(
+            Path("viking") / "default" / "resources" / "master_memory" / "crystals"
         )
 
     @classmethod

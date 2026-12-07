@@ -79,19 +79,19 @@ class OfflineDreamer:
         source_dir: Optional[Path] = None,
         snapshot_dir: Optional[Path] = None,
     ) -> None:
-        self.crystals_dir = crystals_dir or (
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "master_memory" / "crystals"
+        from openviking.storage.sqlite_base import get_openviking_data_dir
+
+        self.crystals_dir = crystals_dir or get_openviking_data_dir(
+            Path("viking") / "default" / "resources" / "master_memory" / "crystals"
         )
-        self.ledger_path = ledger_path or (
-            Path.home() / ".openviking" / "data" / "entropy_gatekeeper.jsonl"
-        )
-        self.source_dir = source_dir or (
-            Path.home() / ".openviking" / "data" / "viking" / "default" / "resources" / "master_memory"
+        self.ledger_path = ledger_path or get_openviking_data_dir("entropy_gatekeeper.jsonl")
+        self.source_dir = source_dir or get_openviking_data_dir(
+            Path("viking") / "default" / "resources" / "master_memory"
         )
         resolved_snap_dir = snapshot_dir or (
             (crystals_dir.parent / "dream_snapshots")
             if crystals_dir is not None
-            else (Path.home() / ".openviking" / "data" / "snapshots" / "dream")
+            else get_openviking_data_dir(Path("snapshots") / "dream")
         )
         self.snapshot_store = MemoryGovernanceSnapshotStore(snapshot_dir=resolved_snap_dir)
         self.distiller = DreamRecipeDistiller()
