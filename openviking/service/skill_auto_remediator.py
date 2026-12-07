@@ -166,6 +166,8 @@ class SkillAutoRemediator:
 
         if split_idx == -1:
             split_idx = max_lines - len(fm_part.splitlines()) - 30
+        min_split = 2 if len(body_lines) > 1 and not body_lines[0].strip() else 1
+        split_idx = max(min_split, min(split_idx, len(body_lines)))
 
         main_body_lines = body_lines[:split_idx]
         overflow_body_lines = body_lines[split_idx:]

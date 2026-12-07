@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import time
@@ -75,7 +76,7 @@ class PolarJudge:
 
         try:
             proc = subprocess.run(
-                shlex.split(command),
+                shlex.split(command, posix=(os.name != "nt")),
                 capture_output=True,
                 text=True,
                 timeout=timeout,

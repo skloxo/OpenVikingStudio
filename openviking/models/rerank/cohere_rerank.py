@@ -84,8 +84,9 @@ class CohereRerankClient(RerankBase):
             # We need to map back to original order
             scores = [0.0] * len(documents)
             for result in data.get("results", []):
-                idx = result["index"]
-                scores[idx] = result["relevance_score"]
+                idx = result.get("index")
+                if isinstance(idx, int) and 0 <= idx < len(documents):
+                    scores[idx] = float(result.get("relevance_score", 0.0))
 
             logger.debug(f"[CohereRerank] Reranked {len(documents)} documents")
             return scores

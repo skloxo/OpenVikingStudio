@@ -33,17 +33,25 @@ class RequestWaitTracker:
     """Track request-scoped queue completion using telemetry_id."""
 
     _instance: Optional["RequestWaitTracker"] = None
+    _instance_lock = threading.Lock()
 
     def __new__(cls) -> "RequestWaitTracker":
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
+            with cls._instance_lock:
+                if cls._instance is None:
+                    instance = super().__new__(cls)
+                    instance._lock = threading.Lock()
+                    instance._states = {}
+                    cls._instance = instance
         return cls._instance
 
     def __init__(self) -> None:
         if hasattr(self, "_lock"):
             return
-        self._lock = threading.Lock()
-        self._states: Dict[str, _RequestWaitState] = {}
+        with self._instance_lock:
+            if not hasattr(self, "_lock"):
+                self._lock = threading.Lock()
+                self._states: Dict[str, _RequestWaitState] = {}
 
     @classmethod
     def get_instance(cls) -> "RequestWaitTracker":

@@ -402,9 +402,17 @@ def get_trace_id() -> str:
 
     try:
         current_span = otel_trace.get_current_span()
-        if current_span is not None and hasattr(current_span, "context"):
-            trace_id = "{:032x}".format(current_span.context.trace_id)
-            return trace_id
+        if current_span is not None:
+            span_ctx = (
+                current_span.get_span_context()
+                if hasattr(current_span, "get_span_context")
+                else getattr(current_span, "context", None)
+            )
+            if span_ctx is not None:
+                raw_trace_id = getattr(span_ctx, "trace_id", 0) or 0
+                is_valid = getattr(span_ctx, "is_valid", raw_trace_id != 0)
+                if is_valid and raw_trace_id:
+                    return "{:032x}".format(raw_trace_id)
     except Exception:
         _log_trace_internal_failure("[TRACER] failed to resolve current trace id")
     return ""

@@ -14,6 +14,7 @@ Absorbed from Tencent DECO Data Warehouse Agent Guardrails:
    reducing prompt token load by up to 90% and protecting LLM working memory.
 """
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 import hashlib
 import logging
@@ -159,17 +160,22 @@ class ReadOffloadManager(HookAspect):
         max_lines: int = 300,
         max_bytes: int = 12_000,
         target_tools: Optional[List[str]] = None,
+        max_cache_entries: int = 256,
     ) -> None:
         self.max_lines = max_lines
         self.max_bytes = max_bytes
+        self.max_cache_entries = max(1, int(max_cache_entries))
         self.target_tools = set(
             target_tools or ["view_file", "read_file", "cat", "openviking_read"]
         )
-        self._cache: Dict[str, Dict[str, Any]] = {}
+        self._cache: OrderedDict[str, Dict[str, Any]] = OrderedDict()
 
     def get_cached_content(self, ref_id: str) -> Optional[str]:
         item = self._cache.get(ref_id)
-        return item["content"] if item else None
+        if item is None:
+            return None
+        self._cache.move_to_end(ref_id)
+        return item["content"]
 
     def slice_cached_content(self, ref_id: str, start_line: int, end_line: int) -> Optional[str]:
         content = self.get_cached_content(ref_id)
@@ -209,6 +215,9 @@ class ReadOffloadManager(HookAspect):
             "total_bytes": total_bytes,
             "created_at": time.time(),
         }
+        self._cache.move_to_end(ref_id)
+        while len(self._cache) > self.max_cache_entries:
+            self._cache.popitem(last=False)
 
         head_preview = "\n".join(lines[:20])
         tail_preview = "\n".join(lines[-15:])

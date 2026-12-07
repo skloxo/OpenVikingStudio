@@ -424,7 +424,12 @@ def login_codex_with_device_code(
     device_auth_id = str(payload.get("device_auth_id", "") or "").strip()
     if not user_code or not device_auth_id:
         raise CodexAuthError("Codex device login response is missing required fields.")
-    poll_interval = max(3, int(payload.get("interval", "5")))
+    raw_interval = payload.get("interval")
+    try:
+        parsed_interval = int(raw_interval) if raw_interval is not None else 5
+    except (TypeError, ValueError):
+        parsed_interval = 5
+    poll_interval = max(3, parsed_interval)
     print("Open this URL in your browser:")
     print(f"  {issuer}/codex/device")
     print("Enter this code:")

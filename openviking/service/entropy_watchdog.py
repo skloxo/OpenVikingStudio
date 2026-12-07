@@ -319,8 +319,11 @@ class EntropyWatchdog:
             avg_latency = round(sum(r.get("latency_ms", 0.0) for r in eval_results) / total_cases, 1) if total_cases > 0 else 0.0
 
             fault_cases = [r for r in eval_results if not r.get("hit") or r.get("top_score", 0.0) < 0.50]
-            is_healthy = len(fault_cases) == 0 and avg_top_score >= 0.65
-            status_verdict = "healthy_pass" if is_healthy else f"drift_detected_{len(fault_cases)}_faults"
+            if total_cases == 0:
+                status_verdict = "skipped_no_gold_queries"
+            else:
+                is_healthy = len(fault_cases) == 0 and avg_top_score >= 0.65
+                status_verdict = "healthy_pass" if is_healthy else f"drift_detected_{len(fault_cases)}_faults"
 
             qg_task_id = f"manual-qg-{date_str}-{str(uuid4())[:6]}"
             qg_metrics = {

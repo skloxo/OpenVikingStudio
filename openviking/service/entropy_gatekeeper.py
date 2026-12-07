@@ -20,7 +20,7 @@ import os
 import threading
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
@@ -55,10 +55,12 @@ class EntropyGatekeeper:
 
     _instance: Optional["EntropyGatekeeper"] = None
     _lock = threading.Lock()
+    MAX_FINGERPRINTS: int = 5000
 
-    def __init__(self) -> None:
+    def __init__(self, max_fingerprints: int = MAX_FINGERPRINTS) -> None:
         self._history: deque[GatekeeperDecision] = deque(maxlen=200)
-        self._content_fingerprints: Dict[str, Tuple[str, float]] = {}
+        self._max_fingerprints = max(1, int(max_fingerprints))
+        self._content_fingerprints: OrderedDict[str, Tuple[str, float]] = OrderedDict()
         self._stats: Dict[str, int] = {
             "add": 0,
             "update": 0,
@@ -246,7 +248,7 @@ class EntropyGatekeeper:
                     fast_path=True,
                     probe_duration_ms=round(probe_ms, 2),
                 )
-                self._content_fingerprints[fp_key] = (uri, time.time())
+                self._record_fingerprint(fp_key, uri)
                 self._record_decision(decision)
                 return decision
 
@@ -352,10 +354,18 @@ class EntropyGatekeeper:
                 decision.reason = f"{decision.reason} [双轨写入: 语义锚点 + 代码重放轨]"
 
         if decision.action in ("add", "update"):
-            self._content_fingerprints[fp_key] = (decision.uri or uri, time.time())
+            self._record_fingerprint(fp_key, decision.uri or uri)
 
         self._record_decision(decision)
         return decision
+
+    def _record_fingerprint(self, fp_key: str, uri: str) -> None:
+        """Store content fingerprint with bounded LRU eviction."""
+        with self._stats_lock:
+            self._content_fingerprints[fp_key] = (uri, time.time())
+            self._content_fingerprints.move_to_end(fp_key)
+            while len(self._content_fingerprints) > self._max_fingerprints:
+                self._content_fingerprints.popitem(last=False)
 
     def _record_decision(self, decision: GatekeeperDecision) -> None:
         """Atomically record decision in rolling history, aggregate metrics, and persist."""

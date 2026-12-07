@@ -186,10 +186,14 @@ class CheckpointRegistry:
     def prune(self, session_id: str, keep_latest: int = 5) -> int:
         """Prune older checkpoints, retaining only the latest N checkpoints."""
         cp_ids = self._session_index.get(session_id, [])
-        if len(cp_ids) <= keep_latest:
-            return 0
-        to_prune = cp_ids[:-keep_latest]
-        self._session_index[session_id] = cp_ids[-keep_latest:]
+        if keep_latest <= 0:
+            to_prune = list(cp_ids)
+            self._session_index[session_id] = []
+        else:
+            if len(cp_ids) <= keep_latest:
+                return 0
+            to_prune = cp_ids[:-keep_latest]
+            self._session_index[session_id] = cp_ids[-keep_latest:]
         pruned_count = 0
         for cid in to_prune:
             if cid in self._checkpoints:

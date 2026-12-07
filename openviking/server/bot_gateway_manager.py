@@ -164,7 +164,9 @@ def start_vikingbot_gateway(
         env["VIKINGBOT_WITH_OPENVIKING_SERVER"] = "1"
         repo_root = str(Path(__file__).resolve().parent.parent.parent)
         existing_pp = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{repo_root}:{existing_pp}" if existing_pp else repo_root
+        env["PYTHONPATH"] = (
+            f"{repo_root}{os.pathsep}{existing_pp}" if existing_pp else repo_root
+        )
         env["PYTHONSAFEPATH"] = "1"
         if managed_server_url:
             env["VIKINGBOT_MANAGED_OV_SERVER_URL"] = managed_server_url
