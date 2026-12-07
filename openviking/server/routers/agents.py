@@ -148,12 +148,16 @@ def _generate_bootstrap_payload(
     agent_id: str,
     agent_name: str,
     user_id: str,
-    host_url: str = "https://vk.tide.red",
+    host_url: Optional[str] = None,
     connection_mode: str = "apiClient",
     allowed_tools: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
+    from openviking.service.endpoint_resolver import get_openviking_endpoint
+
+    local_endpoint = get_openviking_endpoint()
+    resolved_host = (host_url or local_endpoint).rstrip("/")
     is_local = connection_mode == "realtimeApi"
-    target_server = "http://127.0.0.1:1933/mcp" if is_local else f"{host_url}/mcp"
+    target_server = f"{local_endpoint}/mcp" if is_local else f"{resolved_host}/mcp"
 
     args = [
         "-y",
@@ -189,9 +193,9 @@ def _generate_bootstrap_payload(
     )
 
     remote_mcp_url = (
-        f"http://127.0.0.1:1933/mcp?agent_id={agent_id}"
+        f"{local_endpoint}/mcp?agent_id={agent_id}"
         if is_local
-        else f"{host_url}/mcp?agent_id={agent_id}&key=${{OPENVIKING_API_KEY}}"
+        else f"{resolved_host}/mcp?agent_id={agent_id}&key=${{OPENVIKING_API_KEY}}"
     )
 
     return {

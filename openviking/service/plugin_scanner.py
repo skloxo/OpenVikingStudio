@@ -391,10 +391,12 @@ def scan_single_plugin_dir(plugin_dir: Path) -> Optional[QuadPluginDefinition]:
     plugin_rules = extract_rules_from_rules_dir(rules_dir)
 
     # 5. GUI 与运行时参数配置装配 (优先从 plugin.json["gui"] 动态读取，零硬编码)
+    from openviking.service.endpoint_resolver import get_openviking_endpoint
+
     raw_gui = manifest.get("gui") if isinstance(manifest.get("gui"), dict) else {}
     gui_def = GuiSchemaDefinition(
         settings_fields=raw_gui.get("settings_fields") or {
-            "API 服务端点": "http://127.0.0.1:1933 (本地环回中枢直连)",
+            "API 服务端点": f"{get_openviking_endpoint()} (中枢动态解析端点)",
             "鉴权凭据托管": "Bearer Token (已由宿主环境安全持久化)",
             "通信通道模式": "Google Antigravity IDE (原生 Hook + Stdio 桥)",
             "数据存储目录": "~/.openviking/data/ (本地加密落盘)",

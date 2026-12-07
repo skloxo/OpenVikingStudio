@@ -334,9 +334,10 @@ class OmniSearchClient:
                 payload["wait_for"] = wait_for
 
             token = os.environ.get("CRAWL4AI_API_TOKEN", "")
-            if not token and os.path.exists("/home/skloxo/aho/crawl4ai/.env"):
+            env_file = os.environ.get("CRAWL4AI_ENV_FILE", "").strip()
+            if not token and env_file and os.path.exists(env_file):
                 try:
-                    with open("/home/skloxo/aho/crawl4ai/.env") as f:
+                    with open(env_file, encoding="utf-8") as f:
                         for line in f:
                             if line.startswith("CRAWL4AI_API_TOKEN="):
                                 token = line.strip().split("=", 1)[1]

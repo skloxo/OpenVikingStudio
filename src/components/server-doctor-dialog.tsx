@@ -192,7 +192,8 @@ export function ServerDoctorDialog({
               <div className="flex items-center justify-between">
                 <span>BaseURL:</span>
                 <span className="text-foreground truncate max-w-40 font-medium">
-                  {connection.baseUrl || 'http://127.0.0.1:1933'}
+                  {connection.baseUrl ||
+                    (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:1933')}
                 </span>
               </div>
               <div className="flex items-center justify-between">

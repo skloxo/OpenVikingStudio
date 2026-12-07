@@ -59,21 +59,21 @@ export function resolvePluginBridgeConfig(
       dshAgentPrompt: `请帮我安装并接入 ${pluginName} 专属 DSH 桥接器：
 1. 目标插件包：${pkgName}
 2. NPM 安装命令：${installCmd}
-3. 算力网关端点：https://cpa.example.com/api
+3. 算力网关端点：<YOUR_CPA_ENDPOINT>
 4. CPA 密钥：请填入已分配的 CPA 访问凭据
 5. 请将配置写入 cordis.patch.yml 并重启服务。`,
-      antigravitySetupCmdWin: `cmd /c mklink /J "$env:USERPROFILE\\.gemini\\config\\plugins\\cpa" "OpenVikingStudio路径\\integrations\\antigravity\\cpa"\npython setup.py --endpoint https://cpa.example.com/api --key "<YOUR_CPA_KEY>"`,
-      antigravitySetupCmdUnix: `mkdir -p ~/.gemini/config/plugins && ln -s /path/to/OpenVikingStudio/integrations/antigravity/cpa ~/.gemini/config/plugins/cpa\ncd ~/.gemini/config/plugins/cpa && python3 setup.py --endpoint https://cpa.example.com/api --key "<YOUR_CPA_KEY>"`,
+      antigravitySetupCmdWin: `cmd /c mklink /J "$env:USERPROFILE\\.gemini\\config\\plugins\\cpa" "OpenVikingStudio路径\\integrations\\antigravity\\cpa"\npython setup.py --endpoint <YOUR_CPA_ENDPOINT> --key "<YOUR_CPA_KEY>"`,
+      antigravitySetupCmdUnix: `mkdir -p ~/.gemini/config/plugins && ln -s /path/to/OpenVikingStudio/integrations/antigravity/cpa ~/.gemini/config/plugins/cpa\ncd ~/.gemini/config/plugins/cpa && python3 setup.py --endpoint <YOUR_CPA_ENDPOINT> --key "<YOUR_CPA_KEY>"`,
       antigravityAgentPrompt: `请帮我将反重力座舱接入 CPA 算力协同插件：
 1. 插件挂载目录：~/.gemini/config/plugins/cpa/
-2. CPA 网关：https://cpa.example.com/api
+2. CPA 网关：<YOUR_CPA_ENDPOINT>
 3. 凭据：<YOUR_CPA_KEY>
 4. 运行 setup.py 激活工兵扇出与专家咨询工具。`,
       universalMcpJson: JSON.stringify(
         {
           mcpServers: {
             cpa: {
-              url: 'https://cpa.example.com/api/mcp',
+              url: '<YOUR_CPA_ENDPOINT>/mcp',
               headers: { Authorization: 'Bearer <YOUR_CPA_KEY>' },
             },
           },
@@ -82,7 +82,7 @@ export function resolvePluginBridgeConfig(
         2,
       ),
       universalAgentPrompt: `请将 CPA 算力中枢接入当前客户端环境：
-1. 端点：https://cpa.example.com/api/mcp
+1. 端点：<YOUR_CPA_ENDPOINT>/mcp
 2. 认证头：Authorization: Bearer <YOUR_CPA_KEY>
 3. 写入 mcp.json 并测试连通性。`,
     }
@@ -149,7 +149,7 @@ export function resolvePluginBridgeConfig(
   if (id.includes('ops')) {
     const pkgName = 'dsh-plugin-openviking-ops'
     const version = dynamicVersion || '1.0.4'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
     const installCmd = `npm install ${tarballUrl}`
     const dshPatch = `plugins:
   '${pkgName}':
@@ -206,7 +206,7 @@ export function resolvePluginBridgeConfig(
   if (id.includes('fleet')) {
     const pkgName = 'dsh-plugin-openviking-fleet'
     const version = dynamicVersion || '1.0.4'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}-${version}.tgz`
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}-${version}.tgz`
     const installCmd = `npm install ${tarballUrl}`
     const dshPatch = `plugins:
   '${pkgName}':
@@ -264,7 +264,7 @@ export function resolvePluginBridgeConfig(
   if (id.includes('circuit-breaker') || id.includes('circuit_breaker')) {
     const pkgName = 'agent-circuit-breaker'
     const version = dynamicVersion || '1.3.3'
-    const tarballUrl = dynamicTarballUrl || `https://vk.tide.red/studio/${pkgName}.tgz`
+    const tarballUrl = dynamicTarballUrl || `${studioBase}/studio/${pkgName}.tgz`
     const installCmd = `python3 setup.py install`
 
     return {
@@ -319,10 +319,10 @@ export function resolvePluginBridgeConfig(
       tarballUrl,
       installCmd,
       dshCordisPatchYaml: dshPatch,
-      dshAgentPrompt: `请帮我安装并接入 Tududi 任务管理系统 DSH 插件：\n1. 插件分发包：${tarballUrl}\n2. 执行安装命令：${installCmd}\n3. 在 cordis.patch.yml 写入配置，配置公网端点 https://todo.tide.red/api/mcp 与 Bearer Token。\n4. 重启后即刻获得 65 项全能任务、习惯打卡、项目与领域治理工具算子。`,
-      antigravitySetupCmdWin: `powershell -ExecutionPolicy Bypass -Command "iwr -Uri 'https://vk.tide.red/studio/tududi-${version}.tgz' -OutFile '$env:TEMP\\tududi.tgz'; New-Item -ItemType Directory -Force -Path \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\" | Out-Null; tar -xzf '$env:TEMP\\tududi.tgz' -C \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\"; python \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\setup.py\\" --install"`,
-      antigravitySetupCmdUnix: `curl -fsSL https://vk.tide.red/studio/tududi-${version}.tgz -o /tmp/tududi.tgz && mkdir -p ~/.gemini/config/plugins/tududi && tar -xzf /tmp/tududi.tgz -C ~/.gemini/config/plugins/tududi && python3 ~/.gemini/config/plugins/tududi/setup.py --install --token "<YOUR_TUDUDI_TOKEN>"`,
-      antigravityAgentPrompt: `请帮我将当前反重力座舱接入 Tududi 任务管理系统插件：\n1. 挂载目录：~/.gemini/config/plugins/tududi/\n1. 从本地 KeePass 保险库检索 /Tududi 任务管理系统 提取 API Token (MCP Bearer)；\n2. 挂载目录：~/.gemini/config/plugins/tududi/\n3. 执行：python setup.py --install --token <TOKEN> 完成自举配置与自愈网关注册；\n3. 执行：python setup.py --inspect 验证 65 项 MCP 工具全部就绪。`,
+      dshAgentPrompt: `请帮我安装并接入 Tududi 任务管理系统 DSH 插件：\n1. 插件分发包：${tarballUrl}\n2. 执行安装命令：${installCmd}\n3. 在 cordis.patch.yml 写入配置，配置端点 <YOUR_TUDUDI_ENDPOINT> 与 Bearer Token。\n4. 重启后即刻获得 65 项全能任务、习惯打卡、项目与领域治理工具算子。`,
+      antigravitySetupCmdWin: `powershell -ExecutionPolicy Bypass -Command "iwr -Uri '${studioBase}/studio/tududi-${version}.tgz' -OutFile '$env:TEMP\\tududi.tgz'; New-Item -ItemType Directory -Force -Path \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\" | Out-Null; tar -xzf '$env:TEMP\\tududi.tgz' -C \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\"; python \\"$env:USERPROFILE\\.gemini\\config\\plugins\\tududi\\setup.py\\" --install"`,
+      antigravitySetupCmdUnix: `curl -fsSL ${studioBase}/studio/tududi-${version}.tgz -o /tmp/tududi.tgz && mkdir -p ~/.gemini/config/plugins/tududi && tar -xzf /tmp/tududi.tgz -C ~/.gemini/config/plugins/tududi && python3 ~/.gemini/config/plugins/tududi/setup.py --install --token "<YOUR_TUDUDI_TOKEN>"`,
+      antigravityAgentPrompt: `请帮我将当前反重力座舱接入 Tududi 任务管理系统插件：\n1. 从本地 KeePass 保险库检索 Tududi 任务管理系统提取 API Token (MCP Bearer)；\n2. 挂载目录：~/.gemini/config/plugins/tududi/；\n3. 执行：python setup.py --install --token <TOKEN> 完成自举配置与网关注册；\n4. 执行：python setup.py --inspect 验证 65 项 MCP 工具全部就绪。`,
       universalMcpJson: JSON.stringify(
         {
           mcpServers: {
@@ -335,7 +335,7 @@ export function resolvePluginBridgeConfig(
         null,
         2,
       ),
-      universalAgentPrompt: `请将 Tududi 任务系统接入当前通用 MCP 客户端：\n1. 启动命令：python ~/.gemini/config/plugins/tududi/server.py\n2. 具备公网 (todo.tide.red) 与局域网 (10.128.226.5) 双网自愈路由。`,
+      universalAgentPrompt: `请将 Tududi 任务系统接入当前通用 MCP 客户端：\n1. 启动命令：python ~/.gemini/config/plugins/tududi/server.py\n2. 通过环境变量或配置文件指定主备端点，支持公网与局域网双网路由。`,
     }
   }
 
