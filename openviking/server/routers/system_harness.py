@@ -118,45 +118,12 @@ async def get_harness_metrics(
     except Exception as e:
         logger.warning(f"Error fetching harness metrics: {e}")
         return JSONResponse(
-            status_code=200,
+            status_code=503,
             content={
-                "total_calls": 0,
-                "blocked_calls": 0,
-                "find_calls": 0,
-                "store_calls": 0,
-                "active_skills_count": 0,
-                "lessons_count": len(lessons),
-                "lessons_detail": lessons,
-                "tokens_saved_total": 0,
-                "fsm": {
-                    "states": ["IDLE", "SPEC_INGEST", "DECOMPOSE", "DISPATCH", "RUNNING", "VERIFY", "EVALUATE", "CHECKPOINT", "RECOVERING", "COMPLETED", "ABORTED", "FAILED"],
-                    "current_state": "IDLE",
-                    "active_state": "IDLE",
-                },
-                "gates": {},
-                "llmlingua": {
-                    "token_retention_rate": None,
-                    "target_range": "45%-55%",
-                    "ast_gate_rate": None,
-                    "avg_latency_ms": 0.0,
-                    "total_documents": 0,
-                    "total_tokens_saved": 0,
-                    "active_engine": "unavailable",
-                    "is_model_loaded": False,
-                    "circuit_breaker_open": False,
-                    "status": "offline",
-                },
-                "dspy": {
-                    "compilation_accuracy": None,
-                    "target_threshold": ">95%",
-                    "ast_gate_rate": None,
-                    "avg_latency_ms": 0.0,
-                    "total_compilations": 0,
-                    "pass_contract_count": 0,
-                    "total_original_tokens": 0,
-                    "total_compiled_tokens": 0,
-                    "active_engine": "unavailable",
-                    "status": "offline",
+                "status": "error",
+                "error": {
+                    "code": "HARNESS_METRICS_UNAVAILABLE",
+                    "message": str(e),
                 },
             },
         )

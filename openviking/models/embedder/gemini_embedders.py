@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional
 
 try:
@@ -234,6 +235,7 @@ class GeminiDenseEmbedder(DenseEmbedderBase):
             return EmbedResult(dense_vector=vector)
 
         try:
+            t0 = time.perf_counter()
             result = (
                 _call()
                 if _HTTP_RETRY_AVAILABLE
@@ -243,6 +245,7 @@ class GeminiDenseEmbedder(DenseEmbedderBase):
                     operation_name="Gemini embedding",
                 )
             )
+            elapsed = time.perf_counter() - t0
             # Estimate token usage
             estimated_tokens = self._estimate_tokens(text)
             self.update_token_usage(
@@ -250,6 +253,7 @@ class GeminiDenseEmbedder(DenseEmbedderBase):
                 provider="gemini",
                 prompt_tokens=estimated_tokens,
                 completion_tokens=0,
+                duration_seconds=elapsed,
             )
             return result
         except (APIError, ClientError) as e:
@@ -279,18 +283,21 @@ class GeminiDenseEmbedder(DenseEmbedderBase):
             return EmbedResult(dense_vector=vector)
 
         try:
+            t0 = time.perf_counter()
             result = await self._run_with_async_retry(
                 _call,
                 is_query=is_query,
                 logger=logger,
                 operation_name="Gemini async embedding",
             )
+            elapsed = time.perf_counter() - t0
             estimated_tokens = self._estimate_tokens(text)
             self.update_token_usage(
                 model_name=self.model_name,
                 provider="gemini",
                 prompt_tokens=estimated_tokens,
                 completion_tokens=0,
+                duration_seconds=elapsed,
             )
             return result
         except (APIError, ClientError) as e:

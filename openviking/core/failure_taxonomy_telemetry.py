@@ -60,7 +60,7 @@ class FailureTaxonomySnapshot:
     # 3. 免压缩白名单保真度 (Whitelist Preservation Sensor)
     whitelist_items_count: int = 0
     whitelist_by_type: Dict[str, int] = field(default_factory=dict)
-    whitelist_preservation_rate: float = 100.0
+    whitelist_preservation_rate: Optional[float] = None
     estimated_tokens_saved: int = 0
 
     # 4. 实时事件流与审计 (Audit Events)
@@ -212,20 +212,23 @@ class FailureTaxonomyTelemetry:
             total_failures = self._transient_count + self._deterministic_count + self._fatal_count
             blocked_fps = len(self._classifier._blocked_fingerprints)
 
-            # Whitelist counts by type
+            # Whitelist counts by type (via public list_by_type API)
+            task_plan_items = self._whitelist.list_by_type(WhitelistType.TASK_PLAN)
+            subagent_items = self._whitelist.list_by_type(WhitelistType.SUBAGENT_TRACKER)
+            auth_grant_items = self._whitelist.list_by_type(WhitelistType.AUTH_GRANTS)
             type_counts = {
-                WhitelistType.TASK_PLAN.value: len(self._whitelist.list_by_type(WhitelistType.TASK_PLAN)),
-                WhitelistType.SUBAGENT_TRACKER.value: len(self._whitelist.list_by_type(WhitelistType.SUBAGENT_TRACKER)),
-                WhitelistType.AUTH_GRANTS.value: len(self._whitelist.list_by_type(WhitelistType.AUTH_GRANTS)),
+                WhitelistType.TASK_PLAN.value: len(task_plan_items),
+                WhitelistType.SUBAGENT_TRACKER.value: len(subagent_items),
+                WhitelistType.AUTH_GRANTS.value: len(auth_grant_items),
             }
-            total_whitelisted = sum(type_counts.values())
+            all_items = [*task_plan_items, *subagent_items, *auth_grant_items]
+            total_whitelisted = len(all_items)
 
-            items = list(getattr(self._whitelist, "_items", {}).values())
-            if total_whitelisted > 0 and items:
-                protected_count = sum(1 for it in items if getattr(it, "is_protected", True))
-                preservation_rate = round((protected_count / total_whitelisted) * 100.0, 2)
+            if total_whitelisted > 0:
+                protected_count = sum(1 for it in all_items if getattr(it, "is_protected", True))
+                preservation_rate: Optional[float] = round((protected_count / total_whitelisted) * 100.0, 2)
             else:
-                preservation_rate = 100.0
+                preservation_rate = None
 
             return FailureTaxonomySnapshot(
                 transient_count=self._transient_count,

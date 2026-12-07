@@ -402,7 +402,14 @@ class HITLOffloadTelemetry:
                 else 0.0
             )
             timeout_abort_rate = (
-                round(self._timed_out_count / max(1, total_interceptions) * 100.0, 1)
+                round(self._timed_out_count / total_interceptions * 100.0, 1)
+                if total_interceptions > 0
+                else None
+            )
+            danger_interception_rate = (
+                round((total_interceptions - self._timed_out_count) / total_interceptions * 100.0, 1)
+                if total_interceptions > 0
+                else None
             )
 
             return {
@@ -414,7 +421,7 @@ class HITLOffloadTelemetry:
                     "total_interceptions": total_interceptions,
                     "approved_count": approved_count,
                     "rejected_count": rejected_count,
-                    "danger_interception_rate_pct": 100.0,
+                    "danger_interception_rate_pct": danger_interception_rate,
                     "live_suspended_count": live_suspended_count,
                     "avg_resume_latency_ms": avg_resume_latency_ms,
                     "timed_out_count": self._timed_out_count,

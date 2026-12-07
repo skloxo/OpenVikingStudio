@@ -210,7 +210,7 @@ class VikingDBDenseEmbedder(DenseEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )
@@ -237,7 +237,7 @@ class VikingDBDenseEmbedder(DenseEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )
@@ -291,7 +291,7 @@ class VikingDBSparseEmbedder(SparseEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )
@@ -320,7 +320,7 @@ class VikingDBSparseEmbedder(SparseEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )
@@ -398,7 +398,7 @@ class VikingDBHybridEmbedder(HybridEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )
@@ -434,7 +434,7 @@ class VikingDBHybridEmbedder(HybridEmbedderBase, VikingDBClientMixin):
         estimated_tokens = self._estimate_tokens(text)
         self.update_token_usage(
             model_name=self.model_name,
-            provider="volcengine",
+            provider=self.provider,
             prompt_tokens=estimated_tokens,
             completion_tokens=0,
         )

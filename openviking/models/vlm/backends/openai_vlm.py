@@ -245,8 +245,9 @@ class OpenAIVLM(VLMBase):
 
         return content, prompt_tokens, completion_tokens
 
-    def _process_streaming_response(self, response):
+    def _process_streaming_response(self, response, elapsed: float = 0.0):
         """Process streaming response and extract content and token usage."""
+        t_stream = time.perf_counter()
         content_parts = []
         prompt_tokens = 0
         completion_tokens = 0
@@ -260,18 +261,21 @@ class OpenAIVLM(VLMBase):
             if ct > 0:
                 completion_tokens = ct
 
+        total_duration = elapsed + (time.perf_counter() - t_stream)
         if prompt_tokens > 0 or completion_tokens > 0:
             self.update_token_usage(
                 model_name=self.model or "gpt-4o-mini",
                 provider=self.provider,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                duration_seconds=total_duration,
             )
 
         return "".join(content_parts)
 
-    async def _process_streaming_response_async(self, response):
+    async def _process_streaming_response_async(self, response, elapsed: float = 0.0):
         """Process async streaming response and extract content and token usage."""
+        t_stream = time.perf_counter()
         content_parts = []
         prompt_tokens = 0
         completion_tokens = 0
@@ -285,12 +289,14 @@ class OpenAIVLM(VLMBase):
             if ct > 0:
                 completion_tokens = ct
 
+        total_duration = elapsed + (time.perf_counter() - t_stream)
         if prompt_tokens > 0 or completion_tokens > 0:
             self.update_token_usage(
                 model_name=self.model or "gpt-4o-mini",
                 provider=self.provider,
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
+                duration_seconds=total_duration,
             )
 
         return "".join(content_parts)
@@ -374,7 +380,7 @@ class OpenAIVLM(VLMBase):
 
     def _extract_completion_content(self, response, elapsed: float) -> str:
         if self.stream:
-            content = self._process_streaming_response(response)
+            content = self._process_streaming_response(response, elapsed=elapsed)
         else:
             self._update_token_usage_from_response(response, duration_seconds=elapsed)
             content = self._extract_content_from_response(response)
@@ -382,7 +388,7 @@ class OpenAIVLM(VLMBase):
 
     async def _extract_completion_content_async(self, response, elapsed: float) -> str:
         if self.stream:
-            content = await self._process_streaming_response_async(response)
+            content = await self._process_streaming_response_async(response, elapsed=elapsed)
         else:
             self._update_token_usage_from_response(response, duration_seconds=elapsed)
             content = self._extract_content_from_response(response)

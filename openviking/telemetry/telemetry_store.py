@@ -779,8 +779,6 @@ class TelemetryStore:
 
         auto_wakeup_rate = round(100.0 * (find_calls / max(1, total_calls)), 1) if total_calls > 0 else 0.0
         compression_retention_rate = None
-        if tokens_saved_total > 0 and total_calls > 0:
-            compression_retention_rate = round(max(0.0, min(100.0, 100.0 - (tokens_saved_total / max(1, tokens_saved_total + total_calls * 1000)) * 100.0)), 1)
 
         return {
             "status": "ok",
@@ -793,7 +791,7 @@ class TelemetryStore:
             "lessons_count": lessons_count,
             "builtin_lessons_count": lessons_count,
             "auto_wakeup_rate": auto_wakeup_rate,
-            "context_compression_ratio": round(100.0 - compression_retention_rate, 1) if compression_retention_rate is not None else 0.0,
+            "context_compression_ratio": None,
             "compression_retention_rate": compression_retention_rate,
             "tokens_saved_total": tokens_saved_total,
             "bisection_heal": heal_metrics,
@@ -864,14 +862,12 @@ class TelemetryStore:
                                 succ_req = int(r["succ"] or 0)
                                 succ_rate = round(succ_req * 100.0 / total_req, 2) if total_req > 0 else 0.0
                                 lat = round(float(r["avg_lat"] or 0.0), 1)
-                                l0_ratio = float(r["l0_ratio"] if "l0_ratio" in r.keys() else 0.0)
-                                token_saving = round(l0_ratio * 100.0, 1)
                                 points.append(
                                     {
                                         "date": r["dt"],
                                         "successRate": succ_rate,
                                         "totalRequests": total_req,
-                                        "tokenSavingRate": token_saving,
+                                        "tokenSavingRate": None,
                                         "latencyMs": lat,
                                         "hitRate": round(succ_rate, 1),
                                     }
@@ -986,7 +982,7 @@ class TelemetryStore:
                             "date": dt_label,
                             "successRate": hit_rate,
                             "totalRequests": q_cnt,
-                            "tokenSavingRate": round(hit_rate * 0.8, 1) if hit_rate > 0 else 0.0,
+                            "tokenSavingRate": None,
                             "latencyMs": lat,
                             "hitRate": hit_rate,
                         }

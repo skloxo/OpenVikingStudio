@@ -145,18 +145,84 @@ class CommandJudge(BaseJudge):
 
 
 # ---------------------------------------------------------------------------
-# Level 2: AgentJudge (LLM 语义判官骨架，本版预留 skip)
+# Level 2: AgentJudge (LLM 语义判官)
 # ---------------------------------------------------------------------------
 
 class AgentJudge(BaseJudge):
-    """LLM 语义判官 — 本版本预留骨架，无 LLM 配置时自动 skip。"""
+    """LLM 语义判官 — 支持注入或从 OpenVikingConfig 解析 VLM 实例；未配置时显式 SKIP。"""
+
+    def __init__(self, vlm_client=None) -> None:
+        self._vlm_client = vlm_client
+
+    def _resolve_vlm(self):
+        if self._vlm_client is not None:
+            return self._vlm_client
+        try:
+            from openviking_cli.utils.config.open_viking_config import get_openviking_config
+
+            cfg = get_openviking_config()
+            if cfg and getattr(cfg, "vlm", None) and cfg.vlm.is_available():
+                return cfg.vlm.get_vlm_instance()
+        except Exception:
+            return None
+        return None
 
     def judge(self, case: EvalCase, skill_path: Optional[str] = None) -> JudgeResult:
-        return JudgeResult(
-            case_id=case.case_id, skill_name=case.skill_name,
-            judge_type=case.judge_type, verdict=JudgeVerdict.SKIP,
-            error="AgentJudge: LLM not configured in this build (reserved for future)",
+        import json as _json
+
+        t0 = time.monotonic()
+        vlm = self._resolve_vlm()
+        if vlm is None:
+            return JudgeResult(
+                case_id=case.case_id, skill_name=case.skill_name,
+                judge_type=case.judge_type, verdict=JudgeVerdict.SKIP,
+                error="AgentJudge: VLM provider is not configured",
+                duration_ms=(time.monotonic() - t0) * 1000,
+            )
+
+        prompt = (
+            "You are a strict skill evaluation judge. Respond ONLY with a compact JSON object "
+            '{"verdict":"PASS"|"FAIL","reason":"<short reason>"}.\n'
+            f"Skill: {case.skill_name}\n"
+            f"Case: {case.case_id}\n"
+            f"Input:\n{case.input or ''}\n"
+            f"Expected criteria:\n{case.expect or ''}\n"
         )
+        try:
+            raw = vlm.get_completion(prompt)
+            text = raw if isinstance(raw, str) else str(raw)
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+            parsed = _json.loads(match.group(0)) if match else {}
+            verdict_str = str(parsed.get("verdict", "")).strip().upper()
+            reason = str(parsed.get("reason", "")).strip() or None
+            if verdict_str == "PASS":
+                verdict = JudgeVerdict.PASS
+                err = None
+            elif verdict_str == "FAIL":
+                verdict = JudgeVerdict.FAIL
+                err = reason or "AgentJudge returned FAIL"
+            else:
+                verdict = JudgeVerdict.FAIL
+                err = f"AgentJudge unparseable verdict: {text[:160]}"
+            return JudgeResult(
+                case_id=case.case_id,
+                skill_name=case.skill_name,
+                judge_type=case.judge_type,
+                verdict=verdict,
+                actual=text[:200],
+                expected=case.expect,
+                error=err,
+                duration_ms=(time.monotonic() - t0) * 1000,
+            )
+        except Exception as exc:
+            return JudgeResult(
+                case_id=case.case_id,
+                skill_name=case.skill_name,
+                judge_type=case.judge_type,
+                verdict=JudgeVerdict.FAIL,
+                error=f"AgentJudge VLM call failed: {exc}",
+                duration_ms=(time.monotonic() - t0) * 1000,
+            )
 
 
 # ---------------------------------------------------------------------------
