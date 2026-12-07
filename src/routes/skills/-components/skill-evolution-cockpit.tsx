@@ -149,13 +149,7 @@ export function SkillEvolutionCockpit() {
     },
   })
 
-  const metrics = statusData?.metrics ?? {
-    intent_collisions: 5,
-    total_homogenous_skills: 28,
-    average_health_score: 75.0,
-    s_grade_ratio: 0.12,
-    attempt_pass_rate: 0.88,
-  }
+  const metrics = statusData?.metrics ?? null
 
   const clusters = clustersData?.clusters ?? []
 
@@ -167,13 +161,26 @@ export function SkillEvolutionCockpit() {
         <Card className="p-3 border-border/60 bg-muted/10 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">意图冲突簇数</span>
-            <Badge variant="outline" className={metrics.intent_collisions > 0 ? 'border-amber-500/40 text-amber-400' : 'border-cyan-500/40 text-cyan-400'}>
-              {metrics.intent_collisions > 0 ? '待收敛' : '零冲突'}
+            <Badge
+              variant="outline"
+              className={
+                metrics == null
+                  ? 'border-border text-muted-foreground'
+                  : metrics.intent_collisions > 0
+                  ? 'border-amber-500/40 text-amber-400'
+                  : 'border-cyan-500/40 text-cyan-400'
+              }
+            >
+              {metrics == null ? '--' : metrics.intent_collisions > 0 ? '待收敛' : '零冲突'}
             </Badge>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl font-mono font-bold tabular-nums text-foreground">{metrics.intent_collisions}</span>
-            <span className="text-xs text-muted-foreground font-mono">簇 ({metrics.total_homogenous_skills} 碎片)</span>
+            <span className="text-xl font-mono font-bold tabular-nums text-foreground">
+              {metrics ? metrics.intent_collisions : '--'}
+            </span>
+            <span className="text-xs text-muted-foreground font-mono">
+              {metrics ? `簇 (${metrics.total_homogenous_skills} 碎片)` : '等待采样'}
+            </span>
           </div>
           <div className="mt-2 text-xs text-muted-foreground font-mono border-t border-border/40 pt-1.5 flex justify-between">
             <span>基准 58 簇</span>
@@ -185,12 +192,21 @@ export function SkillEvolutionCockpit() {
         <Card className="p-3 border-border/60 bg-muted/10 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">全域平均健康分</span>
-            <Badge variant="outline" className={metrics.average_health_score >= 80 ? 'border-cyan-500/40 text-cyan-400' : 'border-border text-muted-foreground'}>
+            <Badge
+              variant="outline"
+              className={
+                metrics && metrics.average_health_score >= 80
+                  ? 'border-cyan-500/40 text-cyan-400'
+                  : 'border-border text-muted-foreground'
+              }
+            >
               四维标准
             </Badge>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl font-mono font-bold tabular-nums text-foreground">{metrics.average_health_score}</span>
+            <span className="text-xl font-mono font-bold tabular-nums text-foreground">
+              {metrics ? metrics.average_health_score : '--'}
+            </span>
             <span className="text-xs text-muted-foreground font-mono">分</span>
           </div>
           <div className="mt-2 text-xs text-muted-foreground font-mono border-t border-border/40 pt-1.5 flex justify-between">
@@ -208,7 +224,9 @@ export function SkillEvolutionCockpit() {
             </Badge>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl font-mono font-bold tabular-nums text-foreground">{Math.round(metrics.s_grade_ratio * 100)}%</span>
+            <span className="text-xl font-mono font-bold tabular-nums text-foreground">
+              {metrics ? `${Math.round(metrics.s_grade_ratio * 100)}%` : '--'}
+            </span>
             <span className="text-xs text-muted-foreground font-mono">高胜率</span>
           </div>
           <div className="mt-2 text-xs text-muted-foreground font-mono border-t border-border/40 pt-1.5 flex justify-between">
@@ -226,7 +244,9 @@ export function SkillEvolutionCockpit() {
             </Badge>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl font-mono font-bold tabular-nums text-foreground">{Math.round(metrics.attempt_pass_rate * 100)}%</span>
+            <span className="text-xl font-mono font-bold tabular-nums text-foreground">
+              {metrics ? `${Math.round(metrics.attempt_pass_rate * 100)}%` : '--'}
+            </span>
             <span className="text-xs text-muted-foreground font-mono">首解通过</span>
           </div>
           <div className="mt-2 text-xs text-muted-foreground font-mono border-t border-border/40 pt-1.5 flex justify-between">

@@ -349,19 +349,19 @@ export function B6RetinaRegressionCockpit() {
             <div className="p-2.5 rounded border border-border/60 bg-card">
               <span className="text-muted-foreground">训练集通过率 (Train Pass)</span>
               <div className="text-base font-bold text-foreground mt-1">
-                {latestDualSplit ? `${(latestDualSplit.train_pass_rate * 100).toFixed(1)}%` : '98.5%'}
+                {latestDualSplit ? `${(latestDualSplit.train_pass_rate * 100).toFixed(1)}%` : '--'}
               </div>
             </div>
             <div className="p-2.5 rounded border border-border/60 bg-card">
               <span className="text-muted-foreground">保留集通过率 (Holdout Pass)</span>
               <div className="text-base font-bold text-cyan-800 dark:text-cyan-300 mt-1">
-                {latestDualSplit ? `${(latestDualSplit.holdout_pass_rate * 100).toFixed(1)}%` : '96.2%'}
+                {latestDualSplit ? `${(latestDualSplit.holdout_pass_rate * 100).toFixed(1)}%` : '--'}
               </div>
             </div>
             <div className="p-2.5 rounded border border-border/60 bg-card">
               <span className="text-muted-foreground">历史基线阈值 (Baseline)</span>
               <div className="text-base font-bold text-muted-foreground mt-1">
-                {latestDualSplit ? `${(latestDualSplit.baseline_holdout_pass_rate * 100).toFixed(1)}%` : '95.0%'}
+                {latestDualSplit ? `${(latestDualSplit.baseline_holdout_pass_rate * 100).toFixed(1)}%` : '--'}
               </div>
             </div>
           </div>
@@ -371,9 +371,11 @@ export function B6RetinaRegressionCockpit() {
               <CheckCircleIcon className="size-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
               <div>
                 <span className="font-semibold text-cyan-900 dark:text-cyan-200">
-                  {latestDualSplit?.regression_detected
+                  {!latestDualSplit
+                    ? '暂无 Dual-Split 门禁采样记录'
+                    : latestDualSplit.regression_detected
                     ? '🚨 门禁阻断: 存量保留集检测到退化，禁止合并至领域大包'
-                    : '✅ 100% 零退化保障: 存量场景能力无衰减，已满足准入合并条件'}
+                    : '✅ 零退化门禁通过: 存量场景能力无衰减，满足准入合并条件'}
                 </span>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {latestDualSplit?.details || 'Invariants: holdout_pass_rate >= baseline && regression_detected == false'}

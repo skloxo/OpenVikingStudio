@@ -152,11 +152,9 @@ export function SkillsMetricsCards({
           </Badge>
         </div>
         <div className="font-mono text-lg font-bold tabular-nums text-foreground flex items-baseline gap-1">
-          {activeUtilizationRatio !== null && activeUtilizationRatio > 0
-            ? `${activeUtilizationRatio}%`
-            : '100%'}{' '}
+          {activeUtilizationRatio !== null ? `${activeUtilizationRatio}%` : '--'}{' '}
           <span className="text-xs font-normal text-muted-foreground">
-            {activeUtilizationRatio !== null && activeUtilizationRatio > 0
+            {activeUtilizationRatio !== null
               ? `(${activeSkillsCount}/${totalSkills} 项活跃)`
               : `(${totalSkills} 项核心技能就绪)`}
           </span>
