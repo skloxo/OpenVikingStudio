@@ -81,8 +81,10 @@ class ObservabilityContext:
                     span_context = current_span.get_span_context()
                     if span_context.is_valid:
                         return format_trace_id(span_context.trace_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.getLogger(__name__).debug("Failed to read OTel span context: %s", exc)
 
         # 2. Check execution context
         if self.execution_trace_id:
@@ -111,8 +113,10 @@ class ObservabilityContext:
                     span_context = current_span.get_span_context()
                     if span_context.is_valid:
                         return format_span_id(span_context.span_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.getLogger(__name__).debug("Failed to read OTel span context: %s", exc)
 
         # 2. Check execution context
         if self.execution_span_id:

@@ -88,8 +88,10 @@ class ZGSearchEngine:
                     loaded += 1
                 except Exception:
                     continue
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("Failed to warm-load ZG symbol cache: %s", exc)
         return loaded
 
     @classmethod

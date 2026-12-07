@@ -515,8 +515,10 @@ def create_app(
             oauth_gc_task.cancel()
             try:
                 await oauth_gc_task
-            except (asyncio.CancelledError, Exception):
+            except asyncio.CancelledError:
                 pass
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("OAuth GC task stopped with error during shutdown: %s", exc)
         oauth_store_state = getattr(app.state, "oauth_store", None)
         if oauth_store_state is not None:
             try:
@@ -648,8 +650,8 @@ def create_app(
                 tool_name=f"HTTP_{request.method}_{request.url.path}",
                 reason=f"[{exc.code}] {exc.message}",
             )
-        except Exception:
-            pass
+        except Exception as telemetry_exc:
+            logger.debug("FailureTaxonomyTelemetry record skipped for OpenVikingError: %s", telemetry_exc)
         return JSONResponse(
             status_code=http_status,
             content=Response(
@@ -681,8 +683,8 @@ def create_app(
                 tool_name=f"HTTP_{request.method}_{request.url.path}",
                 reason=f"[VALIDATION_ERROR] {message}",
             )
-        except Exception:
-            pass
+        except Exception as telemetry_exc:
+            logger.debug("FailureTaxonomyTelemetry record skipped for RequestValidationError: %s", telemetry_exc)
         return JSONResponse(
             status_code=ERROR_CODE_TO_HTTP_STATUS[code],
             content=Response(
@@ -715,8 +717,8 @@ def create_app(
                 tool_name=f"HTTP_{request.method}_{request.url.path}",
                 reason=f"[HTTP_{response_status}] {message}",
             )
-        except Exception:
-            pass
+        except Exception as telemetry_exc:
+            logger.debug("FailureTaxonomyTelemetry record skipped for StarletteHTTPException: %s", telemetry_exc)
         return JSONResponse(
             status_code=response_status,
             headers=exc.headers,
@@ -741,8 +743,8 @@ def create_app(
                 tool_name=f"HTTP_{_request.method}_{_request.url.path}",
                 reason=f"[UNHANDLED_{type(exc).__name__}] {exc}",
             )
-        except Exception:
-            pass
+        except Exception as telemetry_exc:
+            logger.debug("FailureTaxonomyTelemetry record skipped for general_error_handler: %s", telemetry_exc)
 
         mapped = map_exception(exc)
         if mapped is not None:

@@ -142,8 +142,10 @@ class RetrievalStatsCollector:
             if row:
                 self._apply_loaded_dict(json.loads(row["payload_json"]))
                 return
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("RetrievalStats operation skipped: %s", exc)
 
         legacy = Path(file_path) if (file_path and Path(file_path).suffix == ".json") else self._legacy_json_file
         if legacy and legacy.is_file():
@@ -152,8 +154,10 @@ class RetrievalStatsCollector:
                     data = json.load(f)
                 self._apply_loaded_dict(data)
                 self.save_to_disk(target_path)
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.getLogger(__name__).debug("RetrievalStats legacy JSON migration skipped: %s", exc)
 
     def save_to_disk(self, file_path: Optional[Path] = None) -> None:
         """Persist current retrieval statistics to SQLite WAL."""
@@ -181,8 +185,10 @@ class RetrievalStatsCollector:
                     "INSERT OR REPLACE INTO retrieval_stats_state (id, payload_json) VALUES (1, ?)",
                     (json.dumps(data),),
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("RetrievalStats operation skipped: %s", exc)
 
     def record_query(
         self,
@@ -233,8 +239,10 @@ class RetrievalStatsCollector:
                 rerank_used=bool(rerank_used),
                 rerank_fallback=bool(rerank_fallback),
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("RetrievalStats operation skipped: %s", exc)
 
     def snapshot(self) -> RetrievalStats:
         """Return a copy of the current stats."""

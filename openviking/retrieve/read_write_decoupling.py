@@ -89,8 +89,10 @@ class KnowledgeDeskManager:
             from openviking.storage.bm25_fts_index import BM25FTSIndex
 
             uris.extend(BM25FTSIndex.get_instance().list_all_uris()[:limit])
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("Failed to load BM25 URIs for desk reload: %s", exc)
 
         try:
             from openviking.storage.relations_store import RelationStore
@@ -107,8 +109,10 @@ class KnowledgeDeskManager:
                     uris.extend([f_uri, t_uri])
                     if reason and t_uri not in relation_reasons:
                         relation_reasons[t_uri] = reason
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("Failed to load BM25 URIs for desk reload: %s", exc)
 
         unique_uris = list(dict.fromkeys(u for u in uris if u))
         if not unique_uris:

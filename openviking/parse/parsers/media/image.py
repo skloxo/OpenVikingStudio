@@ -1,13 +1,10 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
 """
-Media parser interfaces for OpenViking - Future expansion.
+Image parser for OpenViking media ingestion.
 
-This module defines parser interfaces for media types (image, audio, video).
-These are placeholder implementations that raise NotImplementedError.
-They serve as a design reference for future media parsing capabilities.
-
-For current document parsing (PDF, Markdown, HTML, Text), see other parser modules.
+Supports local image files and base64/data-URI content via ``parse()`` and
+``parse_content()``, including large-image processing and metadata extraction.
 """
 
 import io

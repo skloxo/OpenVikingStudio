@@ -142,8 +142,8 @@ class DLQManager(SQLiteStoreBase):
                 item = dict(row)
                 try:
                     item["payload"] = json.loads(item["payload"])
-                except Exception:
-                    pass
+                except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                    logger.debug("DLQ payload JSON parse skipped: %s", exc)
                 results.append(item)
             return results
 
@@ -156,8 +156,8 @@ class DLQManager(SQLiteStoreBase):
             item = dict(row)
             try:
                 item["payload"] = json.loads(item["payload"])
-            except Exception:
-                pass
+            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                logger.debug("DLQ payload JSON parse skipped: %s", exc)
             return item
 
     def resolve_dead_letter(self, dlq_id: int, resolution_note: Optional[str] = None, resolved_status: int = 1) -> bool:

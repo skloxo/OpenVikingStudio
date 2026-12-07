@@ -402,13 +402,13 @@ After exploring, analyze the conversation and output ALL memory write/edit/delet
 
         return self._truncate_prefetch_query_text(query, _PREFETCH_SEARCH_QUERY_MAX_CHARS)
 
-    def create_tool_context(self, default_search_uris=[]):
+    def create_tool_context(self, default_search_uris: Optional[List[str]] = None):
         extract_context = self.get_extract_context()
         tool_ctx = ToolContext(
             viking_fs=self._viking_fs,
             request_ctx=self._ctx,
             transaction_handle=self._transaction_handle,
-            default_search_uris=default_search_uris,
+            default_search_uris=list(default_search_uris) if default_search_uris is not None else [],
             read_file_contents=self._read_file_contents,
             page_id_map=extract_context.page_id_map,
         )

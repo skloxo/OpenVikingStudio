@@ -200,8 +200,8 @@ class LDAPAuthPlugin(AuthPlugin):
                 decoded = base64.b64decode(encoded).decode("utf-8")
                 username, password = decoded.split(":", 1)
                 return username, password
-            except Exception:  # noqa: BLE001
-                pass
+            except (ValueError, UnicodeDecodeError) as exc:
+                logger.debug("Invalid Basic Auth header format in LDAP plugin: %s", exc)
 
         # Try form data
         try:
@@ -210,8 +210,8 @@ class LDAPAuthPlugin(AuthPlugin):
             password = form.get("password")
             if username and password:
                 return str(username), str(password)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("LDAP form credential extraction skipped: %s", exc)
 
         # Fallback: use api_key as password if x_openviking_user is present
         if x_openviking_user and api_key:
@@ -295,8 +295,8 @@ class LDAPAuthPlugin(AuthPlugin):
             finally:
                 try:
                     search_conn.unbind()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("LDAP search_conn unbind failed: %s", exc)
 
             if not user_dn:
                 raise UnauthenticatedError(f"User {username} not found")
@@ -308,8 +308,8 @@ class LDAPAuthPlugin(AuthPlugin):
             finally:
                 try:
                     user_conn.unbind()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("LDAP user_conn unbind failed: %s", exc)
 
             # Re-bind as the service account to fetch attributes if the first
             # search didn't return them (shouldn't normally happen).
@@ -325,8 +325,8 @@ class LDAPAuthPlugin(AuthPlugin):
                 finally:
                     try:
                         attr_conn.unbind()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug("LDAP attr_conn unbind failed: %s", exc)
 
         elif self._config.user_dn_pattern:
             # --- Direct Bind flow -------------------------------------------
@@ -356,8 +356,8 @@ class LDAPAuthPlugin(AuthPlugin):
             finally:
                 try:
                     conn.unbind()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("LDAP direct-bind conn unbind failed: %s", exc)
 
             if not user_attrs:
                 # Fallback: derive the RDN attribute/value pair from the DN.

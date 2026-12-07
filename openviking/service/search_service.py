@@ -101,8 +101,8 @@ def _record_deficit_if_missed(
                 account_id=account_id,
                 user_id=user_id,
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Blindspot miss recording skipped: %s", exc)
 
 
 class SearchService:
@@ -153,8 +153,8 @@ class SearchService:
                 try:
                     from openviking.metrics.datasources.cache import CacheEventDataSource
                     CacheEventDataSource.record_hit("L0")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("L0 cache hit metric skipped: %s", exc)
                 return res
             del self._query_cache[cache_key]
         return None
@@ -310,8 +310,8 @@ class SearchService:
                     "user_id": user_id,
                 },
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Retrieval query event publish skipped: %s", exc)
         return result
 
     async def find(
@@ -396,6 +396,6 @@ class SearchService:
                     "user_id": user_id,
                 },
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Retrieval query event publish skipped: %s", exc)
         return result
