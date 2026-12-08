@@ -423,7 +423,8 @@ def test_a5_setup_install_prunes_orphans_merges_config_and_inspect_json(tmp_path
     assert secret_key not in res.stdout
     assert "api_key" not in res.stdout
     report = json.loads(res.stdout)
-    assert report["plugin_version"] == "2.0.46"
+    expected_version = json.loads((PLUGIN_DIR / "plugin.json").read_text(encoding="utf-8"))["version"]
+    assert report["plugin_version"] == expected_version
     assert report["root_orphans"] == []
     assert "hooks/ov_pre_invocation.py" in report["hooks_sha256"]
     assert "scripts/session_split.py" in report["hooks_sha256"]
