@@ -2,19 +2,21 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
 """
-OpenViking 异步会话脱水与记忆挖掘 Worker (v2.0.42 - Async Session Miner)
+OpenViking 异步会话脱水与记忆挖掘 Worker (v2.0.46 - Async Session Miner)
 
 职责：
-1. 运行于独立脱钩后台子进程中，完全不阻塞 IDE 心流与 Stop 钩子 3s 超时门禁；
-2. 扫描 transcript.jsonl，识别会话执行结果、排障因果链与 Master Memory 对账单；
-3. 若发现未对账的高价值踩坑或新规，自动汇总生成 Candidate 知识元并记录审计日志；
-4. 严格遵守 NO GREEN EVER 与单文件预算门禁，零噪音静默运行。
+1. 运行于独立脱钩后台子进程中，完全不阻塞 IDE 心流与 Stop 钩子 <=50ms 门禁；
+2. 每会话原子 PID 锁 (.state/miner_<conv_hash>.lock, O_CREAT|O_EXCL, 60s 僵尸回收)；
+3. 后台执行 /api/v1/system/status 轻量探活；
+4. 扫描 transcript.jsonl，识别会话执行结果、排障因果链与 Master Memory 对账单；
+5. 当会话体积 >= 2MB 或步数 >= 300（且未在 split_ledger.json 中登记）时，写入 .state/split_advisory_<conv_hash>.json。
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -23,9 +25,15 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-
-from openviking_plugin_common import atomic_write_json, file_lock, prune_pending_harvest
 from typing import Any, Dict, List, Optional, Tuple
+
+from openviking_plugin_common import (
+    acquire_pid_lock,
+    atomic_write_json,
+    file_lock,
+    prune_pending_harvest,
+    release_pid_lock,
+)
 
 # SECTION: UTF-8 Safeguard
 if sys.platform == "win32":
@@ -36,10 +44,16 @@ if sys.platform == "win32":
     except Exception:
         pass
 
+PLUGIN_VERSION = "2.0.46"
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
 CONFIG_FILE = PLUGIN_DIR / "config.json"
 CACHE_FILE = PLUGIN_DIR / ".miner_cache.json"
 LOG_FILE = PLUGIN_DIR / "session_miner.log"
+STATE_DIR = PLUGIN_DIR / ".state"
+
+MINER_LOCK_STALE_SECONDS = 60.0
+SPLIT_SIZE_BYTES = 2 * 1024 * 1024  # 2MB
+SPLIT_STEP_THRESHOLD = 300
 
 
 def log(msg: str) -> None:
@@ -60,12 +74,12 @@ def load_config() -> Tuple[str, str]:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
                 if not api:
-                    api = cfg.get("api_url", "").strip()
+                    api = str(cfg.get("api_url", "")).strip()
                 if not key:
-                    key = cfg.get("api_key", "").strip()
+                    key = str(cfg.get("api_key", "")).strip()
         except Exception:
             pass
-    return api or "http://127.0.0.1:1933", key
+    return (api or "http://127.0.0.1:1933").rstrip("/"), key
 
 
 def _resolve_workspace_state(cwd: str = "") -> Dict[str, Any]:
@@ -102,20 +116,106 @@ def load_cache() -> Dict[str, Any]:
 
 def save_cache(cache: Dict[str, Any]) -> None:
     try:
-        atomic_write_json(CACHE_FILE, cache, use_lock=True)
+        atomic_write_json(CACHE_FILE, cache, use_lock=True, fail_open=True)
     except Exception:
         pass
 
 
 def extract_session_id(transcript_path: Path) -> str:
     """Extract conversation-id from brain/<id>/.system_generated/logs/transcript.jsonl."""
+    shared_dir = PLUGIN_DIR / "shared"
+    if str(shared_dir) not in sys.path:
+        sys.path.insert(0, str(shared_dir))
+    try:
+        from antigravity_transcript import extract_conv_id
+        cid = extract_conv_id(transcript_path)
+        if cid:
+            return cid
+    except Exception:
+        pass
     if (
         transcript_path.parent.name == "logs"
         and transcript_path.parent.parent.name == ".system_generated"
         and transcript_path.parent.parent.parent.name
     ):
         return transcript_path.parent.parent.parent.name
-    return transcript_path.parent.name
+    return str(transcript_path.resolve().parent)
+
+
+def session_conv_hash(conv_id: str) -> str:
+    return hashlib.sha256(str(conv_id).encode("utf-8", errors="replace")).hexdigest()[:16]
+
+
+def probe_backend_status(api: str, key: str, timeout: float = 1.5) -> Tuple[bool, str]:
+    """Asynchronous /api/v1/system/status liveness probe (moved out of Stop hook)."""
+    url = f"{api.rstrip('/')}/api/v1/system/status"
+    headers = {"User-Agent": f"Antigravity-OpenViking-Miner/{PLUGIN_VERSION}"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status == 200, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
+
+
+def maybe_write_split_advisory(
+    state_dir: Path,
+    conv_id: str,
+    transcript_path: Path,
+    step_count: int,
+    *,
+    size_threshold: int = SPLIT_SIZE_BYTES,
+    step_threshold: int = SPLIT_STEP_THRESHOLD,
+) -> Optional[Path]:
+    """Write .state/split_advisory_<conv_hash>.json when session exceeds size/step threshold."""
+    if not conv_id:
+        return None
+    try:
+        size_bytes = transcript_path.stat().st_size if transcript_path.exists() else 0
+    except OSError:
+        size_bytes = 0
+
+    reasons: List[str] = []
+    if size_bytes >= size_threshold:
+        reasons.append(f"size>={size_threshold // (1024 * 1024)}MB")
+    if step_count >= step_threshold:
+        reasons.append(f"steps>={step_threshold}")
+    if not reasons:
+        return None
+
+    # Check split_ledger.json: skip if this source conversation was already handed over
+    ledger_file = state_dir / "split_ledger.json"
+    if ledger_file.exists():
+        try:
+            ledger = json.loads(ledger_file.read_text(encoding="utf-8"))
+            if isinstance(ledger, dict) and conv_id in (ledger.get("splits") or {}):
+                return None
+        except Exception:
+            pass
+
+    chash = session_conv_hash(conv_id)
+    advisory_file = state_dir / f"split_advisory_{chash}.json"
+    if advisory_file.exists():
+        # Preserve existing advisory (especially shown=True)
+        return None
+
+    payload = {
+        "conv_id": conv_id,
+        "conv_hash": chash,
+        "transcript_path": str(transcript_path),
+        "size_bytes": size_bytes,
+        "step_count": step_count,
+        "reason": ",".join(reasons),
+        "created_at": time.time(),
+        "shown": False,
+    }
+    if atomic_write_json(advisory_file, payload, indent=2, use_lock=False, fail_open=True):
+        return advisory_file
+    return None
 
 
 def _entry_recorded_experience(entry: Dict[str, Any]) -> bool:
@@ -187,7 +287,6 @@ def analyze_transcript(transcript_path: Path, after_step: int = -1) -> Dict[str,
             (step_type == "USER_INPUT" and source in ("USER_EXPLICIT", None, ""))
             or step_type == "PLANNER_RESPONSE"
         )
-        # 后台命令(RUNNING)或失败工具步骤不阻塞后续轮次采集游标
         if not is_turn_step:
             cursor_step = index
             continue
@@ -197,20 +296,17 @@ def analyze_transcript(transcript_path: Path, after_step: int = -1) -> Dict[str,
         last_terminal_status = status
 
         content = str(entry.get("content") or "")
-        # 1. 检查是否有对账单或显式调用了经验/记忆写入工具
         if "体外大脑对账单" in content or "Master Memory Ledger" in content or _entry_recorded_experience(entry):
             has_ledger = True
             if not ledger_content:
                 ledger_content = content
 
-        # 2. 检查是否有执行报错
         if status in ("ERROR", "FAILED") or "Command exited with code 1" in content:
             had_error = True
             if len(error_summary) < 3:
                 snippet = content[:150].replace("\n", " ").strip()
                 error_summary.append(snippet)
 
-        # 3. 检查是否有 NO GREEN EVER 违规词 (脏记忆扫描)
         if re.search(r"#4ade80|Terminal Neon Green|荧光绿", content):
             green_violations.append(index)
 
@@ -219,6 +315,7 @@ def analyze_transcript(transcript_path: Path, after_step: int = -1) -> Dict[str,
 
     return {
         "total_steps": total_steps,
+        "effective_path": str(effective_path),
         "has_ledger": has_ledger,
         "had_error": had_error,
         "error_summary": error_summary,
@@ -229,76 +326,98 @@ def analyze_transcript(transcript_path: Path, after_step: int = -1) -> Dict[str,
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="OpenViking Async Session Miner")
     parser.add_argument("--transcript", type=str, required=True, help="Path to transcript.jsonl")
     parser.add_argument("--cwd", type=str, default="", help="Workspace cwd from hook payload")
     args = parser.parse_args()
 
     transcript_path = Path(args.transcript).resolve()
-    api, key = load_config()
-    cache = load_cache()
-    cached_session = cache.get(str(transcript_path), {})
-    last_processed = cached_session.get("last_step_index", -1)
+    conv_id = extract_session_id(transcript_path)
+    chash = session_conv_hash(conv_id)
+    lock_file = STATE_DIR / f"miner_{chash}.lock"
 
-    result = analyze_transcript(transcript_path, after_step=last_processed)
-    if "error" in result:
-        log(f"跳过处理: {result['error']} ({transcript_path})")
+    # Per-session atomic PID lock (O_CREAT|O_EXCL, 60s stale reclaim)
+    if not acquire_pid_lock(lock_file, stale_seconds=MINER_LOCK_STALE_SECONDS):
         return
 
-    ws_state = _resolve_workspace_state(args.cwd or result.get("detected_cwd", ""))
-    if not ws_state.get("capture_enabled", True):
-        log(f"跳过处理: Workspace 已关闭 capture.enabled ({ws_state.get('workspace_root')})")
-        return
+    try:
+        api, key = load_config()
+        ok_status, status_detail = probe_backend_status(api, key, timeout=1.5)
+        if not ok_status:
+            log(f"后端 /api/v1/system/status 探活降级: {status_detail} (继续本地分析)")
 
-    current_last_step = result["last_step_index"]
-    if current_last_step <= last_processed:
-        # 无增量步数，静默退出
-        return
+        cache = load_cache()
+        cached_session = cache.get(str(transcript_path), {})
+        last_processed = cached_session.get("last_step_index", -1)
 
-    # 更新缓存进度
-    cache[str(transcript_path)] = {
-        "last_step_index": current_last_step,
-        "timestamp": time.time(),
-        "has_ledger": result["has_ledger"],
-        "resolved_error": result["resolved_in_turn"],
-    }
-    save_cache(cache)
+        result = analyze_transcript(transcript_path, after_step=last_processed)
+        if "error" in result:
+            log(f"跳过处理: {result['error']} ({transcript_path})")
+            return
 
-    log(
-        f"会话扫描完成: steps={result['total_steps']}, "
-        f"has_ledger={result['has_ledger']}, "
-        f"had_error={result['had_error']}, "
-        f"self_healed={result['resolved_in_turn']}"
-    )
+        effective_path = Path(result.get("effective_path") or transcript_path)
+        advisory_written = maybe_write_split_advisory(
+            STATE_DIR,
+            conv_id,
+            effective_path,
+            int(result["total_steps"]),
+        )
+        if advisory_written is not None:
+            log(f"📌 已写入里程碑分裂建议: {advisory_written.name} (steps={result['total_steps']})")
 
-    # 脏记忆警报
-    if result["green_violations_count"] > 0:
-        log(f"⚠️ [NO GREEN EVER 警报] 检测到 {result['green_violations_count']} 处疑似绿色历史色值提及！")
+        ws_state = _resolve_workspace_state(args.cwd or result.get("detected_cwd", ""))
+        if not ws_state.get("capture_enabled", True):
+            log(f"跳过处理: Workspace 已关闭 capture.enabled ({ws_state.get('workspace_root')})")
+            return
 
-    # 若未出具对账单但修复了疑难错误，记录候选题材以便沉淀
-    if result["had_error"] and result["resolved_in_turn"] and not result["has_ledger"]:
-        pending_dir = PLUGIN_DIR / "pending_harvest"
-        pending_dir.mkdir(parents=True, exist_ok=True)
-        prune_pending_harvest(pending_dir, ttl_seconds=7 * 86400)
-        session_id = extract_session_id(transcript_path)
-        record_file = pending_dir / f"harvest_{session_id}.json"
-        try:
-            atomic_write_json(
-                record_file,
-                {
-                    "session_id": session_id,
-                    "transcript_path": str(transcript_path),
-                    "peer_id": ws_state.get("peer_id", ""),
-                    "workspace_root": ws_state.get("workspace_root", ""),
-                    "timestamp": datetime.datetime.now().isoformat(),
-                    "error_summary": result["error_summary"],
-                    "note": "检测到会话成功自愈报错但未显式写入体外大脑，已加入待结晶对账队列",
-                },
-            )
-            log(f"📌 已生成未回填经验候选题材: {record_file.name}")
-        except Exception:
-            pass
+        current_last_step = result["last_step_index"]
+        if current_last_step <= last_processed:
+            return
+
+        cache[str(transcript_path)] = {
+            "last_step_index": current_last_step,
+            "timestamp": time.time(),
+            "has_ledger": result["has_ledger"],
+            "resolved_error": result["resolved_in_turn"],
+        }
+        save_cache(cache)
+
+        log(
+            f"会话扫描完成: steps={result['total_steps']}, "
+            f"has_ledger={result['has_ledger']}, "
+            f"had_error={result['had_error']}, "
+            f"self_healed={result['resolved_in_turn']}"
+        )
+
+        if result["green_violations_count"] > 0:
+            log(f"⚠️ [NO GREEN EVER 警报] 检测到 {result['green_violations_count']} 处疑似绿色历史色值提及！")
+
+        if result["had_error"] and result["resolved_in_turn"] and not result["has_ledger"]:
+            pending_dir = PLUGIN_DIR / "pending_harvest"
+            pending_dir.mkdir(parents=True, exist_ok=True)
+            prune_pending_harvest(pending_dir, ttl_seconds=7 * 86400)
+            record_file = pending_dir / f"harvest_{chash}.json"
+            try:
+                atomic_write_json(
+                    record_file,
+                    {
+                        "session_id": conv_id,
+                        "transcript_path": str(transcript_path),
+                        "peer_id": ws_state.get("peer_id", ""),
+                        "workspace_root": ws_state.get("workspace_root", ""),
+                        "timestamp": datetime.datetime.now().isoformat(),
+                        "error_summary": result["error_summary"],
+                        "note": "检测到会话成功自愈报错但未显式写入体外大脑，已加入待结晶对账队列",
+                    },
+                    use_lock=False,
+                    fail_open=True,
+                )
+                log(f"📌 已生成未回填经验候选题材: {record_file.name}")
+            except Exception:
+                pass
+    finally:
+        release_pid_lock(lock_file)
 
 
 if __name__ == "__main__":

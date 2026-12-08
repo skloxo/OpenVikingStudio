@@ -1,16 +1,20 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
-"""Atomic JSON writes and TTL queue pruning helpers for plugin hooks."""
+"""Atomic JSON writes, PID locks, and TTL pruning helpers for plugin hooks."""
 
 from __future__ import annotations
 
 from contextlib import contextmanager
 import json
 import os
+import random
+import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
+
+_REPLACE_RETRY_DELAYS = (0.010, 0.025, 0.050)
 
 
 @contextmanager
@@ -47,19 +51,35 @@ def atomic_write_json(
     *,
     indent: int = 2,
     use_lock: bool = True,
-) -> None:
-    """Write JSON atomically using a cross-process lock, PID+UUID temp file, and `os.replace`."""
+    fail_open: bool = False,
+) -> bool:
+    """Write JSON atomically via PID+TID+UUID temp file, fsync, and os.replace with PermissionError retries."""
     target = Path(target_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
     def _write_once() -> None:
-        tmp_path = target.with_name(f".{target.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        tid = threading.get_ident()
+        tmp_path = target.with_name(
+            f".{target.name}.{os.getpid()}.{tid}.{uuid.uuid4().hex[:8]}.tmp"
+        )
         try:
             with open(tmp_path, "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False, indent=indent)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp_path, target)
+
+            last_err: Exception | None = None
+            for attempt in range(len(_REPLACE_RETRY_DELAYS) + 1):
+                try:
+                    os.replace(tmp_path, target)
+                    last_err = None
+                    break
+                except PermissionError as err:
+                    last_err = err
+                    if attempt < len(_REPLACE_RETRY_DELAYS):
+                        time.sleep(_REPLACE_RETRY_DELAYS[attempt] + random.uniform(0.0, 0.005))
+            if last_err is not None:
+                raise last_err
         except Exception:
             if tmp_path.exists():
                 try:
@@ -68,11 +88,90 @@ def atomic_write_json(
                     pass
             raise
 
-    if use_lock:
-        with file_lock(target.with_name(f".{target.name}.lock")):
+    try:
+        if use_lock:
+            with file_lock(target.with_name(f".{target.name}.lock")):
+                _write_once()
+        else:
             _write_once()
-    else:
-        _write_once()
+        return True
+    except Exception:
+        if fail_open:
+            return False
+        raise
+
+
+def acquire_pid_lock(lock_path: Path, *, stale_seconds: float = 60.0) -> bool:
+    """Acquire an atomic per-session PID lock via O_CREAT|O_EXCL with stale reclaim."""
+    path = Path(lock_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps({"pid": os.getpid(), "ts": time.time()}).encode("utf-8")
+
+    for attempt in range(2):
+        try:
+            fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                os.write(fd, payload)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            return True
+        except FileExistsError:
+            if attempt > 0:
+                return False
+            try:
+                st = path.stat()
+                age = time.time() - st.st_mtime
+            except OSError:
+                continue
+            if age >= stale_seconds:
+                try:
+                    path.unlink()
+                except OSError:
+                    return False
+                continue
+            return False
+        except OSError:
+            return False
+    return False
+
+
+def release_pid_lock(lock_path: Path) -> None:
+    """Release an atomic PID lock (best-effort)."""
+    try:
+        Path(lock_path).unlink()
+    except OSError:
+        pass
+
+
+def prune_old_files(
+    directory: Path,
+    pattern: str,
+    *,
+    ttl_seconds: float = 7 * 86400,
+    max_delete: int = 50,
+) -> int:
+    """Best-effort GC removing up to `max_delete` files matching `pattern` older than `ttl_seconds`."""
+    target_dir = Path(directory)
+    if not target_dir.exists():
+        return 0
+    now = time.time()
+    removed = 0
+    try:
+        for fpath in target_dir.glob(pattern):
+            if removed >= max_delete:
+                break
+            try:
+                if not fpath.is_file():
+                    continue
+                if now - fpath.stat().st_mtime > ttl_seconds:
+                    fpath.unlink()
+                    removed += 1
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return removed
 
 
 def prune_pending_harvest(

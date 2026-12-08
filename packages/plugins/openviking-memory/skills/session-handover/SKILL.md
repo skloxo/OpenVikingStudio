@@ -53,8 +53,11 @@ description: "Session summary & cross-session handover SOP. Triggers: 总结会�
    - 如有必要，直接更新对应 `SKILL.md`，实现技能闭环进化。
 4. **看板留痕**：
    - 若当前工作区存在 `REFACTORING_PLAN.md`，更新任务卡片状态与验收勾选项。
+   - 提交阶段性 Git Commit 并按需打语义化 Git Tag（如 `git tag -a vX.Y.Z`）。
 
 ### 阶段三：零损耗无缝接力提示词结晶 (Handover Prompt Formulation)
+
+- **自动会话分裂执行入口（`openviking-memory v2.0.46+`）**：完成阶段一与阶段二写入、或收到 `⚠️ [会话体积预警]`（≥300 步 / 2MB）提示时，优先运行插件内 `python scripts/session_split.py --title "<新会话标题>" --brief-file <交接单路径>` 自动新建干净会话（内置四重熔断：屏蔽子代理/Swarm、幂等账本防重复分裂、24h 代际 `<5` 与 `300s` 冷却、默认 Idle 创建且未传 `--snapshot-dirty` 前拦截脏 Git 工作区）；若因沙箱限制 HTTP 403 或缺失 `ANTIGRAVITY_LS_ADDRESS`/`ANTIGRAVITY_CSRF_TOKEN` 环境变量，脚本会自动优雅降级，按下方六联装格式输出即可一键复制的交接 Brief。
 
 智能体在最终回复中，必须输出一个**可以直接一键复制的高密度接力 Prompt**。该 Prompt 必须严格遵循以下**【标准六联装结构】**：
 

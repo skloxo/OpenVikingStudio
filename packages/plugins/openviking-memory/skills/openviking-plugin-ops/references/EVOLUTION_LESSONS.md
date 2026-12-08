@@ -176,3 +176,20 @@
 + AGENTS.md 全局追加第十二条铁律
 
 ---
+
+#### 📌 Lesson 2026-12-07：Shared-Core 唯一修改源与 `sync_plugin_shared_core.py --check` 防覆写铁律
+- **CONTEXT**：改造插件时若只改单插件目录下的 `shared/antigravity_transcript.py`，随后执行 `scripts/sync_plugin_shared_core.py` 会从 `packages/shared-core/shared/` 用旧版本静默覆盖回去，导致单元测试突然回退失败。
+- **LESSON**：修改任何插件共享模块前必须先改唯一源码根 `packages/shared-core/`（或 `packages/openviking_plugin_common/`），紧接着执行 `python scripts/sync_plugin_shared_core.py` 并运行 `--check` 确认 `drifted=0`。
+
+#### 📌 Lesson 2026-12-07：Windows 管理员 SSH 用户目录偏移与三端 SHA-256 同频对账铁律
+- **CONTEXT**：通过 `ssh 2080ti` 以 `Administrator` 登录时，默认 `%USERPROFILE%` 为 `C:\Users\Administrator` 而非 `C:\Users\Skl`；且曾发生 3070、2080Ti Win、2080Ti WSL2 四处同标 `2.0.45` 但实际是 4 份不同代码并在根目录遗留旧 `ov_*.py`。
+- **LESSON**：跨节点部署必须显式锁定目标用户目录、密钥级合并 `config.json`、清理 `STALE_ROOT_FILES` 幽灵副本，并以 `setup.py --inspect --json` 加 `shared/` 核心文件 SHA-256 一致性作为唯一验收准绳。
+
+#### 📌 Lesson 2026-12-07：`PreInvocation` 全步触发三层去重与 `Stop <=50ms` 契约
+- **CONTEXT**：Antigravity `PreInvocation` 在同一回合每次工具调用步都会触发，早期仅按最近 `USER_INPUT` 回扫导致 3070 近期会话重复注入率达 84.8%、2080Ti 达 58.6%；且 `Stop` 钩子同步探测或并发 Miner 存在 3s 超时与 WinError 32 竞争隐患。
+- **LESSON**：`PreInvocation` 必须落实进程级 `stdout` 隔离、`O(1)` 64KB 尾读、分片原子写、Layer-1 输入游标短路、Layer-2 会话 URI 去重（含 Compaction 双信号复位）及实测定标阈值（`0.45`，缺字段 Fail-Open）；`Stop` 钩子 0 网络 IO（≤50ms），长逻辑下沉带单实例 PID 锁的后台 Miner。
+
+#### 📌 Lesson 2026-12-07：OpenViking 重复记忆清盘前 `dehydrate=false` 全量回读铁律
+- **CONTEXT**：比对 `master_memory/recipes/` 与 `resources/skills/` 7 组重名条目时，第 7 组腾讯云旧 recipe 与主 Skill 重合度为 0%（100% 互补），若仅凭文件名盲删将直接丢失过户零账单与停续费实战脚本。
+- **LESSON**：清理 OpenViking 重复项前必须先以 `dehydrate=false` 全量回读原文，先把互补章节合并至目标 Skill 或 `references/` 并做检索/断链核验，再调用 `DELETE /api/v1/fs` 删除旧副本，同时排查对端宿主机不存在会重新注入的定时同步任务。
+
