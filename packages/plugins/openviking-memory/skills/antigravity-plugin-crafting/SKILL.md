@@ -194,6 +194,11 @@ def detect_antigravity_runtime(payload: dict) -> str:
    python scripts/sync_all_plugins.py --verify-only
    ```
 
+### 发版后三项物理验真红线（防“假升级”与“半对齐”）
+1. **VK 插件中心双轨对齐验真**：单独执行 `pack_all_plugins.py` 仅同步 `dist/` 与 `public/` 的 `.tgz`，不会更新 WSL2 源码清单；发版后必须确认 WSL2 `/home/skloxo/services/openviking/{packages/plugins/<name>,integrations/antigravity/<name>}/plugin.json` 已同频，并实测 `/api/v1/plugins` 与 `/api/v1/system/client-capabilities?plugin_id=<name>` 均返回新版本号。
+2. **端侧常驻 stdio 进程生效验真**：覆盖 `~/.gemini/config/plugins/<name>/server.py` 不会热重载已启动的 Python 子进程；需核对进程 `CreationDate` 并重载 MCP/重启宿主，再调用 `openviking_whoami` 核实返回的新 `plugin_version`。
+3. **单测零硬编码版本 + 异步工具主辅轨隔离**：插件单测断言版本号必须动态读取 `plugin.json`（禁止写死 `"2.0.46"`）；将旧同步工具迁为原生 `async` 时，本地辅助文件写入必须加 `p.is_file()` 与 `try/except` 隔离，绝不因本地 I/O 异常阻断云端主写。
+
 ---
 
 ## 🏛️ 六、 OpenViking 官方技能中心标准四阶入库流水线
