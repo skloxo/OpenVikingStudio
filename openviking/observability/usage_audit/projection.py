@@ -14,6 +14,7 @@ from openviking.observability.http_error_context import (
     sanitize_public_http_error,
     serialize_public_error_details,
 )
+from openviking.observability.usage_audit.mcp_projection import project_mcp_tool_call
 
 UNKNOWN_IDENTITY = "__unknown__"
 VALID_CONTEXT_WRITE_OPERATIONS = frozenset(
@@ -185,6 +186,17 @@ def project_events(
                 event_date=event_date,
                 event_hour=event_hour,
                 payload=payload,
+            )
+            continue
+
+        if event.event_name == "mcp.tool_call":
+            project_mcp_tool_call(
+                event,
+                created_at=created_at,
+                audit_rows=audit_rows,
+                touched_audit_accounts=touched_audit_accounts,
+                normalize_identity=normalize_identity,
+                safe_float=safe_float,
             )
             continue
 
@@ -381,6 +393,8 @@ def context_write_operation_for_http(method: str, route: str, status_code: int) 
 
 def derive_api_type(route: str) -> str:
     """Derive the stable product-facing API type from a route template."""
+    if route == "/mcp" or route.startswith("/mcp/"):
+        return "mcp"
     if route == "/api/v1/search/find":
         return "search.find"
     if route == "/api/v1/search/search":
