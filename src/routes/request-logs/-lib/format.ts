@@ -56,6 +56,8 @@ export function methodTone(method: string): string {
       return 'text-amber-700 dark:text-amber-300'
     case 'DELETE':
       return 'text-destructive'
+    case 'MCP':
+      return 'text-violet-700 dark:text-violet-300'
     default:
       return 'text-muted-foreground'
   }

@@ -125,6 +125,14 @@ function RequestLogsRoute() {
     setPage(1)
   }
 
+  const handleToggleMcpOnly = () => {
+    const isMcpOnly = filters.apiType.trim().toLowerCase() === 'mcp'
+    const nextFilters = { ...draftFilters, apiType: isMcpOnly ? '' : 'mcp' }
+    setDraftFilters(nextFilters)
+    setFilters(nextFilters)
+    setPage(1)
+  }
+
   const handleRefresh = () => {
     if (zeroResult) return
     void audit.refetch()
@@ -257,6 +265,7 @@ function RequestLogsRoute() {
                 onRefresh={handleRefresh}
                 onReset={handleReset}
                 onSearch={handleSearch}
+                onToggleMcpOnly={handleToggleMcpOnly}
               />
             </>
           )}

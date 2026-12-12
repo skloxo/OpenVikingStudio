@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import { RefreshCwIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
+import { CpuIcon, RefreshCwIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '#/components/ui/button'
@@ -18,6 +18,7 @@ type RequestLogFiltersProps = {
   onRefresh: () => void
   onReset: () => void
   onSearch: () => void
+  onToggleMcpOnly: () => void
   zeroResult: boolean
 }
 
@@ -30,13 +31,15 @@ export function RequestLogFilters({
   onRefresh,
   onReset,
   onSearch,
+  onToggleMcpOnly,
   zeroResult,
 }: RequestLogFiltersProps) {
   const { t } = useTranslation('requestLogs')
+  const isMcpOnly = filters.apiType.trim().toLowerCase() === 'mcp'
 
   return (
     <form
-      className="grid min-w-0 grid-cols-[minmax(12rem,1fr)_6.5rem_9rem_auto_auto_auto_auto] items-center gap-2"
+      className="grid min-w-0 grid-cols-[minmax(10rem,1fr)_6rem_8rem_auto_auto_auto_auto_auto] items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         onSearch()
@@ -79,6 +82,20 @@ export function RequestLogFilters({
         placeholder={t('filters.apiTypePlaceholder')}
         className="w-full"
       />
+      <button
+        type="button"
+        onClick={onToggleMcpOnly}
+        disabled={isFetching}
+        className={cn(
+          'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors',
+          isMcpOnly
+            ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+            : 'border-border bg-background text-muted-foreground hover:border-cyan-500/30 hover:text-foreground',
+        )}
+      >
+        <CpuIcon className="size-3.5" />
+        仅看 MCP
+      </button>
       <div className="flex rounded-md border bg-background p-0.5">
         {LOG_TYPE_FILTERS.map((item) => (
           <button

@@ -10,7 +10,8 @@
 
 | 版本 / Tag | 卡片 ID | 核心交付摘要 | Commit | 状态 |
 | :--- | :--- | :--- | :--- | :---: |
-| **`v1.8.41`** | **Card-109** | `UsageAudit` 投影层 `mcp.tool_call` 归档与二次脱敏（`mcp_projection.py`，零表迁移落盘 `request_audit`） | `#602` | 已验收 |
+| **`v1.8.42`** | **Card-110** | Web Studio `request-logs` 新增「仅看 MCP」一键筛选胶囊、MCP 紫罗兰徽章与脱敏参数右侧详情抽屉（`mcp-detail-drawer.tsx`） | `#603` | 已验收 |
+| **`v1.8.41`** | **Card-109** | `UsageAudit` 投影层 `mcp.tool_call` 归档与二次脱敏（`mcp_projection.py`，零表迁移落盘 `request_audit`） | `32f4b0ef8` | 已验收 |
 | **`v1.8.40`** | **Card-108** | FastMCP 工具调用统一环绕拦截切面与 `mcp.tool_call` 异步事件发射（耗时/脱敏/截断/Fail-Open） | `83b65c9f9` | 已验收 |
 | **`v2.0.47`** | **MCP-Fix** | 根治 MCP 单线程 HoL 阻塞（8 并发代理 + 90s 超时 + 45s 写帽）、消除 `record_evolution_lesson` 自回环死锁与双轨清单对齐 | `fed99b232` | 已验收 |
 | **`v1.8.39`** | **#517/#574** | 拆分 `admin.ts` 与 `mcp_endpoint`/`session` 门面助手；插件 v2.0.46 三层 PreInvocation 去重与 Stop ≤50ms | `2b08c116d` | 已验收 |
@@ -27,5 +28,4 @@
 
 ## 二、当前已排期未开发项（详见 Tududi `P01 OpenViking (VK)`）
 
-仅剩 **MCP 调用审计观测链路** 1 张前端微步卡片（已立项至 Tududi 排期）：
-1. **Card-110**（#603）：Web Studio `request-logs` MCP 工具筛选胶囊与参数详情抽屉。
+当前 `P01 OpenViking (VK)` 排期卡片已全部清空验收（Card-108 / Card-109 / Card-110 三阶 MCP 审计观测链路已全链路闭环上线）。后续新需求统一在 Tududi **`P01 OpenViking (VK)`** 立项调度。

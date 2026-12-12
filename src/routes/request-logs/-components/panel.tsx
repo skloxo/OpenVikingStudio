@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import { ActivityIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -14,6 +14,7 @@ import type { ConsoleAuditLogItem } from '@ov-server/api/v1/console'
 
 import { EmptyLogsState } from './empty-logs-state'
 import { RequestLogFilters } from './filters'
+import { McpDetailDrawer } from './mcp-detail-drawer'
 import { RequestLogPagination } from './pagination'
 import { RequestLogRow } from './row'
 import type { AuditFilters, LogTypeFilter } from '../-types/audit'
@@ -34,6 +35,7 @@ type RequestLogPanelProps = {
   onRefresh: () => void
   onReset: () => void
   onSearch: () => void
+  onToggleMcpOnly: () => void
   page: number
   pageCount: number
   pageSize: number
@@ -57,6 +59,7 @@ export function RequestLogPanel({
   onRefresh,
   onReset,
   onSearch,
+  onToggleMcpOnly,
   page,
   pageCount,
   pageSize,
@@ -64,6 +67,7 @@ export function RequestLogPanel({
   zeroResult,
 }: RequestLogPanelProps) {
   const { t } = useTranslation('requestLogs')
+  const [selectedLog, setSelectedLog] = React.useState<ConsoleAuditLogItem | null>(null)
 
   return (
     <Card className="overflow-hidden">
@@ -81,6 +85,7 @@ export function RequestLogPanel({
             onRefresh={onRefresh}
             onReset={onReset}
             onSearch={onSearch}
+            onToggleMcpOnly={onToggleMcpOnly}
             zeroResult={zeroResult}
           />
         </div>
@@ -129,6 +134,7 @@ export function RequestLogPanel({
                     <TableHead>{t('table.requestId')}</TableHead>
                     <TableHead>{t('table.accountId')}</TableHead>
                     <TableHead>{t('table.userId')}</TableHead>
+                    <TableHead className="text-right">详情</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -136,6 +142,7 @@ export function RequestLogPanel({
                     <RequestLogRow
                       key={`${log.request_id ?? 'request'}-${log.created_at ?? index}`}
                       log={log}
+                      onSelect={setSelectedLog}
                     />
                   ))}
                 </TableBody>
@@ -152,6 +159,10 @@ export function RequestLogPanel({
           </>
         )}
       </CardContent>
+      <McpDetailDrawer
+        log={selectedLog}
+        onClose={() => setSelectedLog(null)}
+      />
     </Card>
   )
 }
