@@ -1,5 +1,4 @@
-import * as React from 'react'
-import { useQuery } from '@tanstack/react-query'
+﻿import { useQuery } from '@tanstack/react-query'
 import { AlertTriangleIcon, CpuIcon, ZapIcon } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import { Card, CardTitle } from '#/components/ui/card'

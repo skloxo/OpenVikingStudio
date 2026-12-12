@@ -5,6 +5,7 @@ import type {
   TextPart,
   ToolPart,
 } from './types/message'
+import type { SseMessage } from '#/lib/sse'
 import { parseSseStream, streamEventDataToText } from './sse'
 import { createBrowserId } from '../browser-crypto'
 import {
@@ -82,7 +83,7 @@ export class ChatStreamAccumulator {
 }
 
 export async function consumeChatStream(
-  response: Response,
+  response: AsyncIterable<SseMessage>,
   signal: AbortSignal,
   acc: ChatStreamAccumulator,
   callbacks: ChatStreamConsumerCallbacks,

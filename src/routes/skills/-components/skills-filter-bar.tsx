@@ -1,5 +1,4 @@
-import * as React from 'react'
-import { SearchIcon } from 'lucide-react'
+﻿import { SearchIcon } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import { cn } from '#/lib/utils'
 import type { SkillItem, SkillScopeFilter } from '../-lib/skill-types'

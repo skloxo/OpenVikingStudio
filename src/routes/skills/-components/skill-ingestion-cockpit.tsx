@@ -251,7 +251,7 @@ export function SkillIngestionCockpit() {
             ) : (
               provData.events.map((ev: ProvenanceEvent) => {
                 const isError = ev.action === 'VALIDATE' && ev.details?.is_valid === false
-                const isAutoHeal = ev.details?.stage === 'AUTO_HEAL' || ev.action === 'OPTIMIZE'
+                const isAutoHeal = ev.details?.stage === 'AUTO_HEAL' || (ev.action as string) === 'OPTIMIZE'
                 const actionBadgeStyle = isError
                   ? 'text-rose-700 bg-rose-50 border-rose-300 dark:text-rose-300 dark:bg-rose-950/50 dark:border-rose-800'
                   : isAutoHeal

@@ -2,16 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0
 
 import * as React from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  GitCommitIcon,
   GitBranchIcon,
-  ShieldCheckIcon,
-  ClockIcon,
   SearchIcon,
   ArrowRightIcon,
   RefreshCwIcon,
-  LayersIcon,
 } from 'lucide-react'
 import { ovClient } from '#/lib/ov-client'
 

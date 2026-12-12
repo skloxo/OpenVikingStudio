@@ -7,7 +7,6 @@ const LazyCodeEditor = lazy(() =>
   import('../code-editor').then((m) => ({ default: m.CodeEditor })),
 )
 
-const LARGE_FILE_PREVIEW_BYTES = 2 * 1024 * 1024
 
 interface JsonViewerProps {
   file: VikingFsEntry

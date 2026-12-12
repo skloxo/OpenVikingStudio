@@ -11,8 +11,6 @@ import {
   InboxIcon,
   RefreshCwIcon,
   SearchIcon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
@@ -93,7 +91,7 @@ export function B6ProvenanceMultiLedger() {
   const processBatchMutation = useMutation({
     mutationFn: async () =>
       (await ovClient.instance.post('/api/v1/skills/ingestion/process-batch?batch_size=5', {})).data,
-    onSuccess: (data: any) => {
+    onSuccess: () => {
       toast.success('已触发单批次自适应准入处理')
       queryClient.invalidateQueries({ queryKey: ['skills-ingestion-queue'] })
       queryClient.invalidateQueries({ queryKey: ['skills-provenance-events'] })
@@ -285,7 +283,6 @@ export function B6ProvenanceMultiLedger() {
                 </TableRow>
               ) : (
                 paginatedProv.map((ev) => {
-                  const isError = ev.action === 'VALIDATE' && ev.details?.is_valid === false
                   return (
                     <TableRow
                       key={ev.event_id}

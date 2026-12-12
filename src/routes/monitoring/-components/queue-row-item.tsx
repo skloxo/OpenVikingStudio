@@ -78,7 +78,7 @@ export function QueueRowItem({ row, isRowTotal, isTaskCard = false }: QueueRowIt
       <div className="col-span-8 flex items-center min-w-0 pr-2 overflow-hidden select-none">
         {engineDef ? (
           <Tooltip>
-            <TooltipTrigger asChild>
+            <TooltipTrigger>
               <span className="font-sans font-semibold text-xs text-foreground shrink-0 hover:text-primary hover:underline underline-offset-4 cursor-help transition-all">
                 {displayName}
               </span>
@@ -152,7 +152,7 @@ export function QueueRowItem({ row, isRowTotal, isTaskCard = false }: QueueRowIt
                 )}
                 {item.kind === 'single' ? (
                   <Tooltip>
-                    <TooltipTrigger asChild>
+                    <TooltipTrigger>
                       <span className="inline-flex items-center px-1 py-px rounded text-xs font-sans font-medium bg-muted/60 text-foreground/90 hover:text-foreground hover:bg-muted hover:border-primary/40 cursor-help border border-border/50 whitespace-nowrap shrink-0 transition-all shadow-2xs leading-none">
                         {isZh ? item.step.nameZh : item.step.nameEn}
                       </span>
@@ -195,7 +195,7 @@ export function QueueRowItem({ row, isRowTotal, isTaskCard = false }: QueueRowIt
                           </span>
                         )}
                         <Tooltip>
-                          <TooltipTrigger asChild>
+                          <TooltipTrigger>
                             <span className="hover:text-foreground hover:underline underline-offset-2 cursor-help transition-all">
                               {isZh ? st.nameZh : st.nameEn}
                             </span>

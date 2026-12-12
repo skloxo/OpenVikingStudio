@@ -20,7 +20,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { cn } from '#/lib/utils'
-import type { SkillDetail, SkillTocItem } from '../-lib/skill-types'
+import type { SkillDetail } from '../-lib/skill-types'
 import { extractSkillToc, extractSopOverview } from '../-lib/skill-data'
 import { BundleScenariosBrowser } from './bundle-scenarios-browser'
 import { copyTextToClipboard } from '#/lib/clipboard'

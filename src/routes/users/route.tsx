@@ -47,7 +47,6 @@ import { AddUserDialog } from './-components/add-user-dialog'
 import { UserDetailSheet } from './-components/user-detail-sheet'
 import { UserManagementDialogs } from './-components/user-management-dialogs'
 import { UserTable } from './-components/user-table'
-import { getErrorMessage } from './-lib/user-utils'
 import { showErrorToast } from '#/lib/error-toast'
 
 export const Route = createFileRoute('/users')({

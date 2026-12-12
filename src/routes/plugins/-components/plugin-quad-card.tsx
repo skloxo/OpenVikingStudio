@@ -23,7 +23,6 @@ export type PluginQuadCardProps = {
 export function PluginQuadCard({ plugin, onSelect }: PluginQuadCardProps) {
   const { connectionRole } = useAppConnection()
   const privilege = getPluginPrivilegeStatus(connectionRole, plugin.plugin_id)
-  const isHealthy = plugin.health.status === 'healthy'
   const toolCount = plugin.tools.length
   const hookCount = plugin.hooks.length
   const settingsCount = Object.keys(plugin.gui.settings_fields).length
@@ -100,7 +99,7 @@ export function PluginQuadCard({ plugin, onSelect }: PluginQuadCardProps) {
                 ? '服务就绪'
                 : plugin.health?.status === 'degraded'
                   ? '部分降级'
-                  : plugin.health?.status === 'down'
+                  : plugin.health?.status === 'unhealthy'
                     ? '离线异常'
                     : '检测中'}
             </span>

@@ -24,7 +24,6 @@ export type UserOverviewCardProps = {
 
 export function UserOverviewCard({
   user,
-  isCurrentIdentity,
   onRegenerateKey,
 }: UserOverviewCardProps) {
   const handleCopy = async (text: string, label: string) => {

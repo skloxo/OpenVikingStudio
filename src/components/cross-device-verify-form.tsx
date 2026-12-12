@@ -247,11 +247,3 @@ export function CrossDeviceVerifyForm({
   )
 }
 
-function extractMessage(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw) as { error?: { message?: string } }
-    return parsed.error?.message || raw.slice(0, 200)
-  } catch {
-    return raw.slice(0, 200)
-  }
-}

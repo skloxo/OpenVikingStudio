@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { LazyFilePreview } from '#/routes/resources/-components/lazy-file-preview'
@@ -42,7 +41,6 @@ import {
   cleanVikingUri,
   createEntryFromUri,
   getAncestorUris,
-  getErrorMessage,
   isDirectoryLevelFile,
   mergeExpanded,
   normalizePlaygroundResourceUri,

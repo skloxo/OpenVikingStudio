@@ -51,7 +51,7 @@ function SkillsRoute() {
     activeScopeFilter, setActiveScopeFilter,
     currentPage, setCurrentPage, pageSize, setPageSize,
     connectionUnavailable, harnessMetrics,
-    queueDepth, activeIngestionCount,
+    activeIngestionCount,
   } = data
 
   return (

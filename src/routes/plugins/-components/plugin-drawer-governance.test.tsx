@@ -1,8 +1,7 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 
-import * as React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PluginDetailDrawer } from './plugin-detail-drawer'
 import { PluginQuickstartSection } from './plugin-quickstart-section'

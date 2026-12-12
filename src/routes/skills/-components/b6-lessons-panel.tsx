@@ -1,7 +1,6 @@
-// Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
+﻿// Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 // SPDX-License-Identifier: AGPL-3.0
 
-import * as React from 'react'
 import { HarnessLessonsTable, type LessonItem } from '#/routes/harness-logs/-components/harness-lessons-table'
 
 interface B6LessonsPanelProps {

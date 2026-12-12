@@ -1,5 +1,4 @@
-import * as React from 'react'
-import { ShieldCheckIcon, AlertTriangleIcon, FileTextIcon } from 'lucide-react'
+﻿import { ShieldCheckIcon, AlertTriangleIcon, FileTextIcon } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import { Card } from '#/components/ui/card'
 import type { SkillOptAuditResult } from './skill-opt-types'

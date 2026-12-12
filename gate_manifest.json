@@ -153,6 +153,24 @@
         "tests/unit/test_card168_five_layer_anti_entropy.py"
       ],
       "isolated_pytest_cache": false
+    },
+    {
+      "id": "tsc",
+      "name": "TypeScript Typecheck (WSL2)",
+      "tier": "heavy",
+      "domains": [
+        "frontend"
+      ],
+      "cwd": ".",
+      "cmd": [
+        "wsl",
+        "-d",
+        "Ubuntu-24.04",
+        "--cd",
+        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
+        "./node_modules/.bin/tsc",
+        "--noEmit"
+      ]
     }
   ],
   "release": {

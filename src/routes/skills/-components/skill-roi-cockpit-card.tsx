@@ -82,7 +82,7 @@ const DEFAULT_ROI_DATA: SkillRoiData = {
 export function SkillRoiCockpitCard() {
   const [showDormant, setShowDormant] = React.useState(false)
 
-  const { data, isLoading, isFetching, refetch } = useQuery<SkillRoiData>({
+  const { data, isFetching, refetch } = useQuery<SkillRoiData>({
     queryKey: ['skills-telemetry-roi', 30],
     queryFn: async () => {
       try {

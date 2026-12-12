@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { EyeIcon, PlayIcon, ShieldAlertIcon, ShieldIcon } from 'lucide-react'
+import { EyeIcon, PlayIcon, ShieldIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 

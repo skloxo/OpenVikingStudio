@@ -99,7 +99,7 @@ export function Thread({ sessionId }: ThreadProps) {
         <h2 className="truncate text-sm font-medium text-foreground">
           {title || sessionId}
         </h2>
-        <MemoryImpact session={session} />
+        <MemoryImpact session={session ?? undefined} />
       </div>
 
       <div

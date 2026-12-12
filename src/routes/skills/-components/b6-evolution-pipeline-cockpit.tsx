@@ -4,15 +4,9 @@
 import * as React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  ActivityIcon,
-  ArrowRightIcon,
-  CheckCircle2Icon,
-  CpuIcon,
   LayersIcon,
   PlayIcon,
   RefreshCwIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
   WorkflowIcon,
 } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
@@ -20,7 +14,7 @@ import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
 import { ovClient } from '#/lib/ov-client'
 import { cn } from '#/lib/utils'
-import { B6_PIPELINE_STAGES, type B6PipelineStage } from '../-constants/b6-pipeline-stages'
+import { B6_PIPELINE_STAGES } from '../-constants/b6-pipeline-stages'
 import { useSkillEventBus } from '../-hooks/use-skill-event-bus'
 
 export function B6EvolutionPipelineCockpit() {

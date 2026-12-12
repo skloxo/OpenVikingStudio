@@ -51,11 +51,11 @@ export function HarnessGuardrailsCockpit() {
   })
 
   const metrics = harnessStatusQuery.data
-  const hasGates = Boolean(metrics?.gates && Object.keys(metrics.gates).length > 0)
-  const activeGatesCount = hasGates
-    ? Object.values(metrics.gates).filter((g: any) => g.status === 'active').length
+  const gates = metrics?.gates
+  const activeGatesCount = gates
+    ? Object.values(gates).filter((g: any) => g.status === 'active').length
     : null
-  const totalGatesCount = hasGates ? Object.keys(metrics.gates).length : null
+  const totalGatesCount = gates ? Object.keys(gates).length : null
 
   return (
     <div className="flex flex-col gap-4">

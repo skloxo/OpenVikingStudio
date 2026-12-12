@@ -1,5 +1,4 @@
-import * as React from 'react'
-import { HelpCircleIcon } from 'lucide-react'
+﻿import { HelpCircleIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '#/components/ui/badge'
 import { Card } from '#/components/ui/card'

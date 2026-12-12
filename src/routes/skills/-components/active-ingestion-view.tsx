@@ -5,14 +5,9 @@ import * as React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangleIcon,
-  CheckCircle2Icon,
-  ClockIcon,
   FastForwardIcon,
-  FileCode2Icon,
   InboxIcon,
   RefreshCwIcon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
   SparklesIcon,
 } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
@@ -47,7 +42,7 @@ interface ActiveIngestionViewProps {
   onSelectSkillDetail?: (skillName: string) => void
 }
 
-export function ActiveIngestionView({ onSelectSkillDetail }: ActiveIngestionViewProps) {
+export function ActiveIngestionView(_props: ActiveIngestionViewProps) {
   const queryClient = useQueryClient()
   const [selectedItem, setSelectedItem] = React.useState<IngestionItem | null>(null)
   const [statusFilter, setStatusFilter] = React.useState<string>('ALL')

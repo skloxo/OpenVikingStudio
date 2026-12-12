@@ -17,7 +17,6 @@ import {
   useVikingFsTree,
 } from './viking-fm'
 import { useListNavigation } from './use-list-navigation'
-import type { VikingFsEntry } from '../-types/viking-fm'
 
 export interface UsePaletteSearchOptions {
   query: string
@@ -68,29 +67,16 @@ export function usePaletteSearch({
     mode.kind === 'search' ? mode.query : '',
     400,
   )
-  const retrievalOptions = useMemo(
-    () => ({
-      contextTypes: [],
-      customPathInput: '',
-      ignoreCase: true,
-      includeProvenance: false,
-      levels: [],
-      resultCount: 20,
-      scope: 'custom' as const,
-      tags: [],
-      targetUri: isRoot ? undefined : findTargetUri,
-      timeField: 'updated_at' as const,
-    }),
-    [isRoot, findTargetUri],
-  )
   const retrievalQuery = useRetrievalQuery({
     enabled: mode.kind === 'search' && !isNameMode && debouncedQuery.length > 0,
+    ignoreCase: true,
     mode: searchMode as RetrievalMode,
-    options: retrievalOptions,
     query:
       searchMode === 'glob'
         ? normalizeGlobPattern(debouncedQuery)
         : debouncedQuery,
+    resultCount: 20,
+    targetUri: isRoot ? undefined : findTargetUri,
   })
 
   const filteredEntries = useMemo(() => {

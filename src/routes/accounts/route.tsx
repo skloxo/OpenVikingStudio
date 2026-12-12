@@ -19,7 +19,6 @@ import {
   UsersRoundIcon,
 } from 'lucide-react'
 import * as React from 'react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Badge } from '#/components/ui/badge'
@@ -66,7 +65,6 @@ export const Route = createFileRoute('/accounts')({
 })
 
 function AccountsManagementRoute() {
-  const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const {
@@ -121,7 +119,7 @@ function AccountsManagementRoute() {
         adminUserId: newAdminUserId.trim() || 'admin',
       })
     },
-    onSuccess: (result) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-accounts'] })
       toast.success(`空间 [${newAccountId}] 创建成功！初始管理员密钥已生成。`)
       setCreateDialogOpen(false)

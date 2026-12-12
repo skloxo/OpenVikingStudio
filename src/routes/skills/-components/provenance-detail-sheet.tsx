@@ -5,7 +5,6 @@ import * as React from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArchiveRestoreIcon,
-  CheckCircleIcon,
   CopyIcon,
   FileCodeIcon,
   FileTextIcon,
@@ -45,7 +44,7 @@ export function ProvenanceDetailSheet({
   onRollbackSuccess,
 }: ProvenanceDetailSheetProps) {
   const queryClient = useQueryClient()
-  const [copied, setCopied] = React.useState(false)
+  const [, setCopied] = React.useState(false)
 
   const rollbackMutation = useMutation({
     mutationFn: async ({

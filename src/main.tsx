@@ -33,7 +33,9 @@ const router = createRouter({
       triggerSmoothReload(error)
       return null
     }
-    const msg = error.message || 'Unknown routing error'
+    const msg =
+      (error instanceof Error ? error.message : String(error || '')) ||
+      'Unknown routing error'
     return (
       <div className="m-4 rounded-md border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-mono text-rose-400">
         <div className="font-semibold text-rose-300">[Route Error] 页面模块加载异常</div>

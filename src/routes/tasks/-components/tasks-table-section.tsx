@@ -78,7 +78,11 @@ export function TasksTableSection({
           pagination.setPage(1)
         }}
         dedupByResource={filters.dedupByResource}
-        setDedupByResource={filters.setDedupByResource}
+        setDedupByResource={(dedup) => {
+          const next =
+            typeof dedup === 'function' ? dedup(filters.dedupByResource) : dedup
+          filters.setDedupByResource(next)
+        }}
         hasFailedTasks={hasFailed}
         isClearingFailed={mutations.clearFailedMutation.isPending}
         onClearFilters={() => {

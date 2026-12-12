@@ -9,7 +9,6 @@ import {
   ZapIcon,
   ClockIcon,
   SparklesIcon,
-  AlertTriangleIcon,
 } from 'lucide-react'
 
 interface MemoryPurityReport {

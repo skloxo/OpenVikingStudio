@@ -9,7 +9,6 @@ import {
   LayersIcon,
   RefreshCwIcon,
   SearchIcon,
-  ShieldAlertIcon,
   ShieldCheckIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -187,7 +186,6 @@ export function B6HermesAheCockpit() {
   const proposedPatches = hermesSummary?.patches?.proposed ?? 0
   const activeManifests = aheSummary?.manifests?.active ?? 0
   const totalManifests = aheSummary?.manifests?.total ?? manifests.length
-  const violatedCount = aheSummary?.manifests?.violated ?? 0
 
   return (
     <div className="rounded-md border border-border/80 bg-card p-3.5 shadow-2xs space-y-3">

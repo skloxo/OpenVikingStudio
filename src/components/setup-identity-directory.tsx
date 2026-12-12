@@ -99,7 +99,7 @@ export function SetupIdentityDirectory({
 
       // 4. 验证受信任身份一致性 (对齐 /health 真实字段 auth_mode & healthy)
       try {
-        const headers = createConnectionHealthHeaders(connection, 'admin')
+        const headers = createConnectionHealthHeaders(connection, 'control')
         const health = await fetchServerHealth(baseUrl, headers)
         const authMode = health?.auth_mode
         const isUnhealthy = health?.healthy === false
@@ -195,7 +195,7 @@ export function SetupIdentityDirectory({
             disabled={disabled || loading || accounts.length === 0}
             value={accountId}
             onValueChange={(val) => {
-              onChange({ accountId: val, userId: '' })
+              onChange({ accountId: val ?? '', userId: '' })
             }}
           >
             <SelectTrigger className="h-8 text-xs font-mono">
@@ -219,7 +219,7 @@ export function SetupIdentityDirectory({
             disabled={disabled || loading || users.length === 0}
             value={userId}
             onValueChange={(val) => {
-              onChange({ userId: val })
+              onChange({ userId: val ?? '' })
             }}
           >
             <SelectTrigger className="h-8 text-xs font-mono">

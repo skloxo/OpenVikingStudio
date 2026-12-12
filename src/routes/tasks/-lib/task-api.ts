@@ -196,7 +196,7 @@ export async function executeTaskRetry(
   // 异步托管入库重新执行 (Retry Managed Ingestion)
   if (task.task_type === 'managed_ingestion' || task.task_type === 'valet_parking') {
     const resp = await ovClient.instance.post(
-      `/api/v1/tasks/${encodeURIComponent(task.task_id)}/retry`,
+      `/api/v1/tasks/${encodeURIComponent(task.task_id ?? '')}/retry`,
       { reason: 'ui_task_retry' },
     )
     const json = resp.data

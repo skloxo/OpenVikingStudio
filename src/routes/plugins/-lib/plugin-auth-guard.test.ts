@@ -32,6 +32,7 @@ describe('Plugin Auth Guard & 403 Privilege Interceptor (Card-144)', () => {
     const dangerousTool: ToolItem = {
       name: 'custom_delete',
       description: '高危删除',
+      category: 'ops',
       is_dangerous: true,
     }
 
