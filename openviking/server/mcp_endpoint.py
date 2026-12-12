@@ -3769,9 +3769,31 @@ async def openviking_record_evolution_lesson(
     user_exp_uri = _resolve_mcp_workspace_uri(user_exp_uri_raw, ctx)
 
     anchor_summary = f"{lesson_title}. {reflection} Rule: {lesson}"[:300]
+    canonical_entities: List[str] = []
+    canonical_skill = skill_name
+    try:
+        import importlib.util as _ilu
+        _eg_path = Path(__file__).resolve().parents[2] / "packages" / "shared-core" / "shared" / "entity_grounder.py"
+        if _eg_path.is_file():
+            _spec = _ilu.spec_from_file_location("ov_shared_entity_grounder", _eg_path)
+            if _spec and _spec.loader:
+                _eg_mod = _ilu.module_from_spec(_spec)
+                _spec.loader.exec_module(_eg_mod)
+                canonical_skill = _eg_mod.canonicalize_name(skill_name)
+                canonical_entities = _eg_mod.ground_entities(
+                    f"{skill_name} {lesson_title} {context} {reflection} {lesson}"
+                )
+    except Exception:
+        pass
     delta_section = f"\n## ⚡ Delta Replay (代码重放轨)\n```diff\n{delta.strip()}\n```\n" if delta and delta.strip() else ""
     mf_meta = json.dumps(
-        {"dual_track": True, "semantic_anchor": anchor_summary, "has_delta": bool(delta and delta.strip())},
+        {
+            "dual_track": True,
+            "semantic_anchor": anchor_summary,
+            "has_delta": bool(delta and delta.strip()),
+            "canonical_skill": canonical_skill,
+            "canonical_entities": canonical_entities,
+        },
         ensure_ascii=False,
     )
     mirror_content = f"""# Evolution Lesson: {lesson_title}
@@ -3822,6 +3844,8 @@ async def openviking_record_evolution_lesson(
             "lessons_count": lessons_count,
             "most_evolved_skill": skill_name,
             "local_written_file": local_written_file,
+            "canonical_skill": canonical_skill,
+            "canonical_entities": canonical_entities,
             "master_memory_uri": master_uri,
             "mirror_status": mirror_status,
             "user_experience_uri": user_exp_uri_raw,

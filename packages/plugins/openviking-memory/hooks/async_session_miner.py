@@ -82,6 +82,17 @@ def load_config() -> Tuple[str, str]:
     return (api or "http://127.0.0.1:1933").rstrip("/"), key
 
 
+def _ground_entities(text: str) -> List[str]:
+    shared_dir = PLUGIN_DIR / "shared"
+    if str(shared_dir) not in sys.path:
+        sys.path.insert(0, str(shared_dir))
+    try:
+        from entity_grounder import ground_entities
+        return ground_entities(text)
+    except Exception:
+        return []
+
+
 def _resolve_workspace_state(cwd: str = "") -> Dict[str, Any]:
     shared_dir = PLUGIN_DIR / "shared"
     if str(shared_dir) not in sys.path:
@@ -398,6 +409,10 @@ def main() -> None:
             pending_dir.mkdir(parents=True, exist_ok=True)
             prune_pending_harvest(pending_dir, ttl_seconds=7 * 86400)
             record_file = pending_dir / f"harvest_{chash}.json"
+            ground_text = " ".join(
+                [str(ws_state.get("workspace_root", "")), *result.get("error_summary", [])]
+            )
+            canonical_entities = _ground_entities(ground_text)
             try:
                 atomic_write_json(
                     record_file,
@@ -408,6 +423,7 @@ def main() -> None:
                         "workspace_root": ws_state.get("workspace_root", ""),
                         "timestamp": datetime.datetime.now().isoformat(),
                         "error_summary": result["error_summary"],
+                        "canonical_entities": canonical_entities,
                         "note": "检测到会话成功自愈报错但未显式写入体外大脑，已加入待结晶对账队列",
                     },
                     use_lock=False,
