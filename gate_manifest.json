@@ -3,8 +3,8 @@
   "project": {
     "name": "OpenVikingStudio",
     "stack": "fullstack_python_vite",
-    "version_file": "pyproject.toml",
-    "version_field": "project.version",
+    "version_file": "package.json",
+    "version_field": "version",
     "tag_prefix": "v"
   },
   "domains": {
