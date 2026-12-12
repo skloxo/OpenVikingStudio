@@ -197,6 +197,9 @@ class HybridRetriever:
         target_directories: Optional[List[str]] = None,
         k: int = 60,
         exclude_superseded: bool = False,
+        preserve_entailment: bool = True,
+        max_entailment_hops: int = 2,
+        max_entailment_extra: int = 5,
     ) -> List[FusedCandidate]:
         """
         Blend pre-fetched dense vector candidates with fast FTS5 BM25 matches via RRF.
@@ -292,6 +295,34 @@ class HybridRetriever:
         fused = fused[:limit]
         for idx, item in enumerate(fused, start=1):
             item.fused_rank = idx
+
+        if preserve_entailment and fused:
+            from openviking.retrieve.entailment_expander import expand_entailed_constraints
+
+            entailed = await asyncio.to_thread(
+                expand_entailed_constraints,
+                [item.uri for item in fused],
+                max_hops=max_entailment_hops,
+                max_extra=max_entailment_extra,
+            )
+            for ec in entailed:
+                fused.append(
+                    FusedCandidate(
+                        uri=ec.uri,
+                        title="",
+                        snippet=ec.reason,
+                        origin="entailment_constraint",
+                        rrf_score=0.0,
+                        normalized_score=0.0,
+                        fused_rank=len(fused) + 1,
+                        extra_metadata={
+                            "entailed_from": ec.entailed_from,
+                            "constraint_link_type": ec.link_type,
+                            "constraint_reason": ec.reason,
+                            "constraint_hop": ec.hop,
+                        },
+                    )
+                )
 
         latency_ms = (time.monotonic() - t0) * 1000.0
 

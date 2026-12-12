@@ -113,6 +113,9 @@ class GlobalHybridRetriever:
         request_now: Optional[datetime] = None,
         search_type: SearchType = "semantic",
         has_explicit_target: Optional[bool] = None,
+        preserve_entailment: bool = True,
+        max_entailment_hops: int = 2,
+        max_entailment_extra: int = 5,
     ) -> QueryResult:
         t0 = time.monotonic()
         telemetry = get_current_telemetry()
@@ -245,6 +248,33 @@ class GlobalHybridRetriever:
 
         matched = await self._convert_to_matched_contexts(passed_candidates, ctx=ctx)
         final = matched[:limit]
+
+        if preserve_entailment and final:
+            from openviking.retrieve.entailment_expander import expand_entailed_constraints
+
+            entailed = await asyncio.to_thread(
+                expand_entailed_constraints,
+                [m.uri for m in final],
+                max_hops=max_entailment_hops,
+                max_extra=max_entailment_extra,
+            )
+            for ec in entailed:
+                mc = MatchedContext(
+                    uri=ec.uri,
+                    context_type=ContextType.RESOURCE,
+                    level=2,
+                    abstract=ec.reason,
+                    category="entailment_constraint",
+                    score=0.0,
+                )
+                mc.extra_metadata = {
+                    "origin": "entailment_constraint",
+                    "entailed_from": ec.entailed_from,
+                    "constraint_link_type": ec.link_type,
+                    "constraint_reason": ec.reason,
+                    "constraint_hop": ec.hop,
+                }
+                final.append(mc)
 
         elapsed_ms = (time.monotonic() - t0) * 1000
         get_stats_collector().record_query(
