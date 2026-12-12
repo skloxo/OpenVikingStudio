@@ -35,7 +35,7 @@
    - **职责边界**：Windows 负责代码编辑、架构设计与 Git 追踪；WSL2 (`/home/skloxo/services/openviking`) 负责原生 ext4 前端构建与生产服务运行。
    - **9P 防卡死**：严禁在 `/mnt/c/...` 跨盘直接跑 `vite build` / `npm install`，前端打包统一用 `python scripts/sync_to_wsl.py -b`。
    - **极速单测**：日常业务单测执行 `wsl python3 -m pytest -o addopts='' -q --tb=short tests/unit/test_xxx.py`（~0.5s 反馈）。
-   - **防滥用热重启**：日常微步编码**严禁反复重启常驻后台或重复前端构建**（同步脚本带 `--skip-build`），仅在全量测试通过、封板打 Tag 前重启/构建验活 1 次；发布统一走 `scripts/release_step.py`。
+   - **防滥用热重启与标准发版**：日常微步编码**严禁反复重启常驻后台或重复前端构建**（同步脚本带 `--skip-build`）；功能/修复封板需要上线生效时，**严禁手跑裸 `vite build` + `systemctl restart`**，必须执行 `wsl ... python3 scripts/release_step.py --bump patch` 自动完成版本双写递增、范式 A 同步、原生构建、门禁与服务重启验活。
    - **Windows 探针安全**：严禁裸写未带 `-UseBasicParsing` 的 `Invoke-WebRequest`，本地 HTTP 探针统一使用 `curl.exe --noproxy "*" -s -m 3`（WSL 端口在 `wsl curl -s -m 3` 内探）。
 8. **知识分层与虚拟投影透明路由 (`Knowledge Hierarchy & SkillAliasingRouter`)**：
    - 顶层领域大包高内聚收敛，底层细分工序收口在 `scenarios/*.md`，由文件系统 Glob 自动扫描生效，并通过 `SkillAliasingRouter` 对历史单体名执行零破坏回退。
