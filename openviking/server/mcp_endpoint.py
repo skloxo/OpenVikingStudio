@@ -3255,10 +3255,11 @@ async def openviking_link(
     reason: str = "",
     link_type: str = "related_to",
     weight: float = 1.0,
+    supersede_existing: bool = False,
     source: str = "",
     target: str = "",
 ) -> str:
-    """建立记忆或资源节点间的拓扑关联边。兼容 (from_uri, to_uris) 与 (source, target)。"""
+    """建立记忆或资源节点间的拓扑关联边。支持 supersede_existing=True 自动非破坏性失效同类型旧边。"""
     import json
     from openviking.storage.relations_store import RelationStore
     service = get_service()
@@ -3270,11 +3271,21 @@ async def openviking_link(
     eff_to = [resolve_path_variables(u) for u in raw_to] if isinstance(raw_to, list) else resolve_path_variables(raw_to)
     try:
         if hasattr(service, "relations") and service.relations:
-            await service.relations.link(eff_from, eff_to, ctx=ctx, reason=reason, link_type=link_type, weight=weight)
+            await service.relations.link(
+                eff_from,
+                eff_to,
+                ctx=ctx,
+                reason=reason,
+                link_type=link_type,
+                weight=weight,
+                supersede_existing=supersede_existing,
+            )
         else:
             store = RelationStore.get_instance()
             if isinstance(eff_to, list):
                 store.add_links_batch(eff_from, eff_to, reason=reason, link_type=link_type, weight=weight)
+            elif supersede_existing:
+                store.supersede_relation(eff_from, eff_to, link_type=link_type, reason=reason, weight=weight)
             else:
                 store.add_link(eff_from, eff_to, reason=reason, link_type=link_type, weight=weight)
         return json.dumps({"status": "ok", "message": f"Linked {eff_from} -> {eff_to}"}, ensure_ascii=False)
@@ -3283,8 +3294,12 @@ async def openviking_link(
 
 
 @mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)
-async def openviking_get_relations(uri: str) -> str:
-    """查询指定记忆或资源节点的出向关联图谱。"""
+async def openviking_get_relations(
+    uri: str,
+    as_of: Optional[float] = None,
+    include_invalid: bool = False,
+) -> str:
+    """查询指定记忆或资源节点的出向关联图谱（默认仅返回现行有效边，支持 as_of 时点回溯与 include_invalid 审计）。"""
     import json
     from openviking.storage.relations_store import RelationStore
     service = get_service()
@@ -3292,10 +3307,12 @@ async def openviking_get_relations(uri: str) -> str:
     eff_uri = resolve_path_variables(uri)
     try:
         if hasattr(service, "relations") and service.relations:
-            res = await service.relations.relations(eff_uri, ctx=ctx)
+            res = await service.relations.relations(
+                eff_uri, ctx=ctx, as_of=as_of, include_invalid=include_invalid
+            )
         else:
             store = RelationStore.get_instance()
-            res = store.get_outbound(eff_uri)
+            res = store.get_outbound(eff_uri, as_of=as_of, include_invalid=include_invalid)
         return json.dumps({"status": "ok", "result": res}, ensure_ascii=False, indent=2)
     except Exception as e:
         return json.dumps({"status": "error", "error": str(e)}, ensure_ascii=False)

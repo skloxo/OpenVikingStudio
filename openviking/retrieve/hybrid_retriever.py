@@ -248,6 +248,9 @@ class HybridRetriever:
                 status = fsm_rec.status.value
                 if fsm_rec.superseded_by:
                     item.extra_metadata["superseded_by"] = fsm_rec.superseded_by
+                item.extra_metadata["valid_from"] = fsm_rec.valid_from
+                item.extra_metadata["valid_to"] = fsm_rec.valid_to
+                item.extra_metadata["temporally_valid"] = fsm_rec.is_valid_at()
             else:
                 meta = item.extra_metadata
                 nested_meta = meta.get("extra_metadata") if isinstance(meta.get("extra_metadata"), dict) else {}
@@ -277,7 +280,12 @@ class HybridRetriever:
             item.rrf_score = round(item.rrf_score * assessment.decay_factor, 6)
 
         if exclude_superseded:
-            fused = [item for item in fused if item.extra_metadata.get("status") != "superseded"]
+            fused = [
+                item
+                for item in fused
+                if item.extra_metadata.get("status") != "superseded"
+                and item.extra_metadata.get("temporally_valid", True)
+            ]
 
         # Re-sort after decay demotion
         fused.sort(key=lambda x: x.rrf_score, reverse=True)

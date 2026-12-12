@@ -52,6 +52,18 @@ class MemoryLifecycleRecord(BaseModel):
     supersedes_uri: Optional[str] = None
     disputed_reason: Optional[str] = None
     updated_at: float = Field(default_factory=time.time)
+    valid_from: float = Field(default_factory=time.time)
+    valid_to: Optional[float] = None
+    ingest_time: float = Field(default_factory=time.time)
+
+    def is_valid_at(self, as_of: Optional[float] = None) -> bool:
+        """Check whether this memory unit is valid at the given timestamp (default: now)."""
+        ts = as_of if as_of is not None else time.time()
+        if self.valid_from > ts:
+            return False
+        if self.valid_to is not None and self.valid_to <= ts:
+            return False
+        return True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -61,6 +73,9 @@ class MemoryLifecycleRecord(BaseModel):
             "supersedes_uri": self.supersedes_uri,
             "disputed_reason": self.disputed_reason,
             "updated_at": self.updated_at,
+            "valid_from": self.valid_from,
+            "valid_to": self.valid_to,
+            "ingest_time": self.ingest_time,
         }
 
 
@@ -81,6 +96,29 @@ class MemoryLifecycleStore(SQLiteStoreBase):
         )
         self.db_path = str(self._db_path)
 
+    _COLS = (
+        "uri, status, superseded_by, supersedes_uri, disputed_reason, "
+        "updated_at, valid_from, valid_to, ingest_time"
+    )
+
+    @staticmethod
+    def _row_to_record(row: Tuple[Any, ...]) -> MemoryLifecycleRecord:
+        updated_at = float(row[5])
+        valid_from = float(row[6]) if len(row) > 6 and row[6] is not None else updated_at
+        valid_to = float(row[7]) if len(row) > 7 and row[7] is not None else None
+        ingest_time = float(row[8]) if len(row) > 8 and row[8] is not None else updated_at
+        return MemoryLifecycleRecord(
+            uri=row[0],
+            status=MemoryStatus(row[1]),
+            superseded_by=row[2],
+            supersedes_uri=row[3],
+            disputed_reason=row[4],
+            updated_at=updated_at,
+            valid_from=valid_from,
+            valid_to=valid_to,
+            ingest_time=ingest_time,
+        )
+
     def _init_db(self) -> None:
         with self._connection() as conn:
             conn.execute("""
@@ -90,10 +128,30 @@ class MemoryLifecycleStore(SQLiteStoreBase):
                     superseded_by TEXT,
                     supersedes_uri TEXT,
                     disputed_reason TEXT,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    valid_from REAL,
+                    valid_to REAL,
+                    ingest_time REAL
                 );
             """)
+            existing_cols = {
+                row[1] for row in conn.execute("PRAGMA table_info(memory_lifecycle)").fetchall()
+            }
+            for col_name, col_def in (
+                ("valid_from", "REAL"),
+                ("valid_to", "REAL"),
+                ("ingest_time", "REAL"),
+            ):
+                if col_name not in existing_cols:
+                    conn.execute(f"ALTER TABLE memory_lifecycle ADD COLUMN {col_name} {col_def};")
+            conn.execute(
+                "UPDATE memory_lifecycle SET valid_from = updated_at WHERE valid_from IS NULL;"
+            )
+            conn.execute(
+                "UPDATE memory_lifecycle SET ingest_time = updated_at WHERE ingest_time IS NULL;"
+            )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_lifecycle_status ON memory_lifecycle(status);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_lifecycle_valid_to ON memory_lifecycle(valid_to);")
 
     def get_record(self, uri: str) -> Optional[MemoryLifecycleRecord]:
         clean_uri = uri.strip()
@@ -103,20 +161,12 @@ class MemoryLifecycleStore(SQLiteStoreBase):
 
         with self._get_connection() as conn:
             cursor = conn.execute(
-                "SELECT uri, status, superseded_by, supersedes_uri, disputed_reason, updated_at "
-                "FROM memory_lifecycle WHERE uri = ?",
+                f"SELECT {self._COLS} FROM memory_lifecycle WHERE uri = ?",
                 (clean_uri,),
             )
             row = cursor.fetchone()
             if row:
-                rec = MemoryLifecycleRecord(
-                    uri=row[0],
-                    status=MemoryStatus(row[1]),
-                    superseded_by=row[2],
-                    supersedes_uri=row[3],
-                    disputed_reason=row[4],
-                    updated_at=row[5],
-                )
+                rec = self._row_to_record(row)
                 with self._cache_lock:
                     if len(self._cache) < 10000:
                         self._cache[clean_uri] = rec
@@ -141,19 +191,11 @@ class MemoryLifecycleStore(SQLiteStoreBase):
         placeholders = ",".join("?" for _ in missing_uris)
         with self._get_connection() as conn:
             cursor = conn.execute(
-                f"SELECT uri, status, superseded_by, supersedes_uri, disputed_reason, updated_at "
-                f"FROM memory_lifecycle WHERE uri IN ({placeholders})",
+                f"SELECT {self._COLS} FROM memory_lifecycle WHERE uri IN ({placeholders})",
                 missing_uris,
             )
             for row in cursor.fetchall():
-                rec = MemoryLifecycleRecord(
-                    uri=row[0],
-                    status=MemoryStatus(row[1]),
-                    superseded_by=row[2],
-                    supersedes_uri=row[3],
-                    disputed_reason=row[4],
-                    updated_at=row[5],
-                )
+                rec = self._row_to_record(row)
                 results[rec.uri] = rec
                 with self._cache_lock:
                     if len(self._cache) < 10000:
@@ -164,15 +206,18 @@ class MemoryLifecycleStore(SQLiteStoreBase):
     def save_record(self, record: MemoryLifecycleRecord) -> None:
         with self._get_connection() as conn:
             conn.execute(
-                """
-                INSERT INTO memory_lifecycle (uri, status, superseded_by, supersedes_uri, disputed_reason, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                f"""
+                INSERT INTO memory_lifecycle ({self._COLS})
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(uri) DO UPDATE SET
                     status=excluded.status,
                     superseded_by=excluded.superseded_by,
                     supersedes_uri=excluded.supersedes_uri,
                     disputed_reason=excluded.disputed_reason,
-                    updated_at=excluded.updated_at
+                    updated_at=excluded.updated_at,
+                    valid_from=excluded.valid_from,
+                    valid_to=excluded.valid_to,
+                    ingest_time=COALESCE(memory_lifecycle.ingest_time, excluded.ingest_time)
                 """,
                 (
                     record.uri,
@@ -181,6 +226,9 @@ class MemoryLifecycleStore(SQLiteStoreBase):
                     record.supersedes_uri,
                     record.disputed_reason,
                     record.updated_at,
+                    record.valid_from,
+                    record.valid_to,
+                    record.ingest_time,
                 ),
             )
         with self._cache_lock:
@@ -190,15 +238,18 @@ class MemoryLifecycleStore(SQLiteStoreBase):
         """Atomically persist multiple lifecycle records within a single SQLite transaction."""
         if not records:
             return
-        query = """
-            INSERT INTO memory_lifecycle (uri, status, superseded_by, supersedes_uri, disputed_reason, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+        query = f"""
+            INSERT INTO memory_lifecycle ({self._COLS})
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(uri) DO UPDATE SET
                 status=excluded.status,
                 superseded_by=excluded.superseded_by,
                 supersedes_uri=excluded.supersedes_uri,
                 disputed_reason=excluded.disputed_reason,
-                updated_at=excluded.updated_at
+                updated_at=excluded.updated_at,
+                valid_from=excluded.valid_from,
+                valid_to=excluded.valid_to,
+                ingest_time=COALESCE(memory_lifecycle.ingest_time, excluded.ingest_time)
         """
         payload = [
             (
@@ -208,6 +259,9 @@ class MemoryLifecycleStore(SQLiteStoreBase):
                 r.supersedes_uri,
                 r.disputed_reason,
                 r.updated_at,
+                r.valid_from,
+                r.valid_to,
+                r.ingest_time,
             )
             for r in records
         ]
@@ -239,7 +293,7 @@ class MemoryLifecycleStore(SQLiteStoreBase):
                 if st in counts:
                     counts[st] = row[1]
 
-            query = "SELECT uri, status, superseded_by, supersedes_uri, disputed_reason, updated_at FROM memory_lifecycle"
+            query = f"SELECT {self._COLS} FROM memory_lifecycle"
             params: List[Any] = []
             if status:
                 query += " WHERE status = ?"
@@ -248,17 +302,7 @@ class MemoryLifecycleStore(SQLiteStoreBase):
             params.append(limit)
 
             cursor = conn.execute(query, params)
-            records = [
-                MemoryLifecycleRecord(
-                    uri=r[0],
-                    status=MemoryStatus(r[1]),
-                    superseded_by=r[2],
-                    supersedes_uri=r[3],
-                    disputed_reason=r[4],
-                    updated_at=r[5],
-                )
-                for r in cursor.fetchall()
-            ]
+            records = [self._row_to_record(r) for r in cursor.fetchall()]
 
             total = sum(counts.values())
             return records, total, counts
@@ -380,6 +424,7 @@ class MemoryLifecycleFSM:
         current_time = now_ts or time.time()
         superseded_by = record.superseded_by
         disputed_reason = record.disputed_reason
+        valid_to = record.valid_to
 
         if event == LifecycleTransitionEvent.SUPERSEDE:
             if not target_uri:
@@ -388,11 +433,14 @@ class MemoryLifecycleFSM:
                 )
             superseded_by = target_uri
             disputed_reason = reason or "Superseded by verified newer revision."
+            if valid_to is None:
+                valid_to = current_time
         elif event == LifecycleTransitionEvent.DISPUTE:
             disputed_reason = reason or "Marked disputed due to conflicting evidence."
         elif event in (LifecycleTransitionEvent.RESOLVE, LifecycleTransitionEvent.REVERT):
             superseded_by = None
             disputed_reason = None
+            valid_to = None
 
         updated = MemoryLifecycleRecord(
             uri=record.uri,
@@ -401,6 +449,9 @@ class MemoryLifecycleFSM:
             supersedes_uri=record.supersedes_uri,
             disputed_reason=disputed_reason,
             updated_at=current_time,
+            valid_from=record.valid_from,
+            valid_to=valid_to,
+            ingest_time=record.ingest_time,
         )
         if persist:
             active_store = store or MemoryLifecycleStore.get_instance()
@@ -432,6 +483,9 @@ class MemoryLifecycleFSM:
             status=MemoryStatus.ACTIVE,
             supersedes_uri=old_record.uri,
             updated_at=current_time,
+            valid_from=current_time,
+            valid_to=None,
+            ingest_time=current_time,
         )
         # Invariant: Atomic dual-write within single SQLite transaction (Zero dangling pointer)
         active_store.save_records_batch_atomic([updated_old, new_successor])
