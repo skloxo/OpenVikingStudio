@@ -123,3 +123,20 @@ class RelationService:
     def count_relations(self, include_invalid: bool = False) -> int:
         """查询显式关联总数。"""
         return self._store.count_links(include_invalid=include_invalid)
+
+    def preview_blast_radius(
+        self,
+        target_uris: List[str],
+        operation: str = "archive",
+        max_affected: int = 10,
+    ) -> Dict[str, Any]:
+        """只读预演批量图谱变更的爆炸半径（受影响节点、强约束断链与风险评级）。"""
+        from openviking.service.blast_radius import analyze_blast_radius
+
+        validated = [validate_viking_uri(u) for u in target_uris if u]
+        return analyze_blast_radius(
+            validated,
+            operation=operation,
+            max_affected=max_affected,
+            relation_store=self._store,
+        ).to_dict()

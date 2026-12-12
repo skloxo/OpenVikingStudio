@@ -3322,11 +3322,13 @@ async def openviking_get_relations(
 async def openviking_unlink(
     from_uri: str = "",
     to_uri: str = "",
+    dry_run: bool = False,
     source: str = "",
     target: str = "",
 ) -> str:
-    """解绑记忆或资源节点间的关联边。"""
+    """解绑记忆或资源节点间的关联边（默认非破坏性失效，支持 dry_run=True 预演影响面）。"""
     import json
+    from openviking.service.blast_radius import analyze_blast_radius
     from openviking.storage.relations_store import RelationStore
     service = get_service()
     ctx = _get_ctx()
@@ -3335,12 +3337,40 @@ async def openviking_unlink(
     if not eff_from or not eff_to:
         return json.dumps({"status": "error", "error": "unlink requires from_uri and to_uri"}, ensure_ascii=False)
     try:
+        if dry_run:
+            report = analyze_blast_radius([eff_from, eff_to], operation="unlink").to_dict()
+            return json.dumps({"status": "dry_run", "blast_radius": report}, ensure_ascii=False, indent=2)
         if hasattr(service, "relations") and service.relations:
             await service.relations.unlink(eff_from, eff_to, ctx=ctx)
         else:
             store = RelationStore.get_instance()
-            store.delete_link(eff_from, eff_to)
+            store.invalidate_link(eff_from, eff_to, reason="unlinked")
         return json.dumps({"status": "ok", "message": f"Unlinked {eff_from} -> {eff_to}"}, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"status": "error", "error": str(e)}, ensure_ascii=False)
+
+
+@mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)
+async def openviking_plan_blast_radius(
+    uris: List[str],
+    operation: str = "archive",
+    max_affected: int = 10,
+) -> str:
+    """只读预演批量图谱/记忆变更（archive/delete/mv/unlink/supersede）的爆炸半径与强约束断链风险。"""
+    import json
+    from openviking.service.blast_radius import analyze_blast_radius
+    service = get_service()
+    eff_uris = [resolve_path_variables(u) for u in uris if u]
+    try:
+        if hasattr(service, "relations") and service.relations:
+            report = service.relations.preview_blast_radius(
+                eff_uris, operation=operation, max_affected=max_affected
+            )
+        else:
+            report = analyze_blast_radius(
+                eff_uris, operation=operation, max_affected=max_affected
+            ).to_dict()
+        return json.dumps({"status": "ok", "blast_radius": report}, ensure_ascii=False, indent=2)
     except Exception as e:
         return json.dumps({"status": "error", "error": str(e)}, ensure_ascii=False)
 
