@@ -196,7 +196,7 @@ describe('B6RetinaRegressionCockpit (Card-177)', () => {
     fireEvent.click(verifyBtn)
 
     await waitFor(() => {
-      expect(screen.getByText(/100% 零退化保障/)).toBeDefined()
+      expect(screen.getByText(/物理阻断生效中/)).toBeDefined()
       expect(screen.getByText(/holdout >= baseline/)).toBeDefined()
     })
   })

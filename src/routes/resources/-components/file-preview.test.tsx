@@ -17,9 +17,7 @@ const previewState = vi.hoisted(() => ({
   override: null as { content: string; fileType: string } | null,
 }))
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}))
+vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: vi.fn() }, useTranslation: () => ({ t: (key: string) => key }) }))
 
 vi.mock('#/gen/ov-client/client.gen', () => ({
   client: {

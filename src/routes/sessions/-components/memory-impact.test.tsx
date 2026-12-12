@@ -16,6 +16,7 @@ vi.mock('#/lib/sessions/use-sessions', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: vi.fn() },
   useTranslation: () => ({
     i18n: { resolvedLanguage: 'en' },
     t: (key: string) => key,
