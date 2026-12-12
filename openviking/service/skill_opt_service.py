@@ -241,40 +241,38 @@ class SkillOptService:
 
     def batch_audit_skills(self, skills_dir: Optional[str] = None) -> BatchAuditSummary:
         """扫描本地已安装技能并汇总体检概览，支持全域动态探测与按名称去重。"""
-        candidate_dirs: List[Path] = []
-        if skills_dir:
-            candidate_dirs.append(Path(skills_dir))
-        else:
-            # 优先级多级动态探测链
-            env_paths = [
+        candidate_dirs: List[Path] = [Path(skills_dir)] if skills_dir else []
+        if not skills_dir:
+            home = Path.home()
+            raw_candidates = [
                 os.environ.get("OPENVIKING_SKILLS_PATH"),
                 os.environ.get("SKILLS_ROOT"),
+                str(home / ".openviking" / "data" / "viking" / "default" / "user" / "default" / "skills"),
+                str(home / ".openviking" / "data" / "viking" / "default" / "agent" / "skills"),
+                str(home / ".gemini" / "config" / "skills"),
             ]
-            for ep in env_paths:
-                if ep:
-                    p = Path(ep)
-                    if p.exists() and p.is_dir() and p not in candidate_dirs:
+            for raw in raw_candidates:
+                if raw:
+                    p = Path(raw)
+                    if p.is_dir() and p not in candidate_dirs:
                         candidate_dirs.append(p)
-
-            # 约定规范目录探测（优先采用 VikingFS 生产落地目录，物理对齐 759 个技能）
-            home = Path.home()
-            standard_candidates = [
-                home / ".openviking" / "data" / "viking" / "default" / "user" / "default" / "skills",
-                home / ".openviking" / "data" / "viking" / "default" / "agent" / "skills",
-            ]
-            for sc in standard_candidates:
-                if sc.exists() and sc.is_dir() and sc not in candidate_dirs:
-                    candidate_dirs.append(sc)
 
         results: List[SkillOptAuditResult] = []
         grade_counts = {"S": 0, "A": 0, "B": 0, "C": 0, "D": 0}
         seen_names = set()
 
         for c_dir in candidate_dirs:
-            if not (c_dir.exists() and c_dir.is_dir()):
+            if not c_dir.is_dir():
                 continue
-            for skill_path in c_dir.glob("*/SKILL.md"):
-                s_name = skill_path.parent.name
+            try:
+                entries = list(os.scandir(c_dir))
+            except OSError:
+                continue
+            for entry in entries:
+                s_name = entry.name
+                skill_path = Path(entry.path) / "SKILL.md"
+                if not entry.is_dir(follow_symlinks=True) or not skill_path.is_file():
+                    continue
                 if s_name.startswith(".") or "curator" in s_name.lower() or s_name in seen_names:
                     continue
                 seen_names.add(s_name)

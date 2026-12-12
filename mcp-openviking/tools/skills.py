@@ -28,6 +28,18 @@ from _core.config import (
     http_client,
 )
 from .observability import HARNESS_METRICS, _record_harness_call
+
+
+def _walk_skills_safe(base_dir: str):
+    """Walk base_dir following symlinks while preventing symlink cycle loops."""
+    visited_real_dirs = set()
+    for root, dirs, files in os.walk(base_dir, followlinks=True):
+        real_root = os.path.realpath(root)
+        if real_root in visited_real_dirs:
+            dirs[:] = []
+            continue
+        visited_real_dirs.add(real_root)
+        yield root, dirs, files
 from .skill_onboarder import ONBOARDING_QUEUE, generate_ai_skill_md
 
 from .skill_syncer import _auto_sync_skills, _desensitize_text, start_skill_sync_worker
@@ -206,7 +218,7 @@ def register_skills_tools(mcp: FastMCP, mcp_tool: Callable) -> Dict[str, Callabl
             for base in base_sources:
                 if not os.path.exists(base):
                     continue
-                for root, dirs, files in os.walk(base):
+                for root, dirs, files in _walk_skills_safe(base):
                     if any(skip in root for skip in ["node_modules", ".git", ".cache", ".npm", "cleanup-backup", "fastapi", ".venv"]):
                         continue
                     skill_name = os.path.basename(root)
@@ -279,7 +291,7 @@ def register_skills_tools(mcp: FastMCP, mcp_tool: Callable) -> Dict[str, Callabl
             for base in base_sources:
                 if not os.path.exists(base):
                     continue
-                for root, dirs, files in os.walk(base):
+                for root, dirs, files in _walk_skills_safe(base):
                     if any(skip in root for skip in ["node_modules", ".git", ".cache", ".npm", "cleanup-backup", "fastapi", ".venv"]):
                         continue
                     skill_name = os.path.basename(root)
@@ -369,7 +381,7 @@ def register_skills_tools(mcp: FastMCP, mcp_tool: Callable) -> Dict[str, Callabl
             for base in base_sources:
                 if not os.path.exists(base):
                     continue
-                for root, dirs, files in os.walk(base):
+                for root, dirs, files in _walk_skills_safe(base):
                     if os.path.basename(root) == skill_name:
                         target_dir = root
                         break
