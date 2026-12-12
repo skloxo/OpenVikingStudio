@@ -1,0 +1,6 @@
+id: no-debugger-tsx
+language: tsx
+severity: error
+message: Remove leftover debugger statement before release.
+rule:
+  pattern: debugger

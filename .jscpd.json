@@ -1,0 +1,25 @@
+{
+  "threshold": 2.5,
+  "minLines": 8,
+  "minTokens": 60,
+  "reporters": [
+    "console"
+  ],
+  "path": [
+    "build_support",
+    "openviking",
+    "openviking_cli",
+    "openviking_gateway",
+    "src"
+  ],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.venv/**",
+    "**/__pycache__/**",
+    "**/tests/**",
+    "**/*.lock",
+    "**/package-lock.json"
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "OpenVikingStudio",
+    "stack": "fullstack_python_vite",
+    "version_file": "pyproject.toml",
+    "version_field": "project.version",
+    "tag_prefix": "v"
+  },
+  "domains": {
+    "docs_only": [
+      "docs/**",
+      "*.md"
+    ],
+    "backend": [
+      "build_support/**",
+      "openviking/**",
+      "openviking_cli/**",
+      "openviking_gateway/**",
+      "tests/**"
+    ],
+    "frontend": [
+      "src/**"
+    ]
+  },
+  "full_triggers": [
+    "gate_manifest.json",
+    "sgconfig.yml",
+    ".jscpd.json",
+    "pyproject.toml",
+    "requirements*.txt",
+    "package*.json",
+    "vite.config.*",
+    "tsconfig*.json"
+  ],
+  "gates": [
+    {
+      "id": "secrets_guard",
+      "name": "Secrets & .env Isolation Guard",
+      "tier": "static",
+      "domains": [
+        "*"
+      ],
+      "builtin": "secrets_guard",
+      "config": {
+        "scan_roots": [
+          "build_support",
+          "openviking",
+          "openviking_cli",
+          "openviking_gateway",
+          "src"
+        ]
+      }
+    },
+    {
+      "id": "code_bloat",
+      "name": "Per-File Code Bloat Cap",
+      "tier": "static",
+      "domains": [
+        "backend",
+        "frontend"
+      ],
+      "builtin": "code_bloat",
+      "config": {
+        "scan_dirs": [
+          "build_support",
+          "openviking",
+          "openviking_cli",
+          "openviking_gateway",
+          "src"
+        ],
+        "soft_limit": 200,
+        "hard_cap": 300,
+        "ratchet": "scripts/bloat_ratchet.json"
+      }
+    },
+    {
+      "id": "ast_grep",
+      "name": "AST Anti-Hand-Roll Guard",
+      "tier": "static",
+      "domains": [
+        "backend",
+        "frontend"
+      ],
+      "builtin": "ast_grep",
+      "config": {
+        "targets": [
+          "build_support",
+          "openviking",
+          "openviking_cli",
+          "openviking_gateway",
+          "src"
+        ]
+      }
+    },
+    {
+      "id": "knip",
+      "name": "Knip Unused Code & Dependency Check",
+      "tier": "static",
+      "domains": [
+        "frontend"
+      ],
+      "builtin": "knip",
+      "config": {},
+      "optional": true
+    },
+    {
+      "id": "jscpd",
+      "name": "Code Duplication Ratchet (jscpd)",
+      "tier": "static",
+      "domains": [
+        "backend",
+        "frontend"
+      ],
+      "builtin": "jscpd",
+      "optional": true
+    },
+    {
+      "id": "pytest",
+      "name": "Python Unit Tests (WSL2)",
+      "tier": "heavy",
+      "domains": [
+        "backend"
+      ],
+      "cwd": ".",
+      "cmd": [
+        "wsl",
+        "-d",
+        "Ubuntu-24.04",
+        "--cd",
+        "/mnt/c/Users/Skl/Desktop/Workspace/coding/openviking",
+        "/home/skloxo/.local/bin/pytest",
+        "-o",
+        "addopts=",
+        "-q",
+        "--tb=short",
+        "tests/unit/test_bitemporal_memory_and_relations.py",
+        "tests/unit/test_entity_grounder_and_miner.py",
+        "tests/unit/test_entailment_expander_and_retrieval.py",
+        "tests/unit/test_blast_radius_preview.py"
+      ],
+      "isolated_pytest_cache": false
+    }
+  ],
+  "release": {
+    "health_url": "http://127.0.0.1:1933/health",
+    "version_field": "version",
+    "require_clean_tree": true,
+    "require_qa_stamp": true,
+    "require_qa_stamp_max_age_s": 1800
+  }
+}
