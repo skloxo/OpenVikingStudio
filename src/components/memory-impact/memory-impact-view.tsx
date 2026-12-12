@@ -250,8 +250,6 @@ export function UnifiedMemoryImpactView({
   )
 }
 
-export const UnifiedMemoryImpactPanel = UnifiedMemoryImpactView
-
 function formatDate(value: string, language?: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value

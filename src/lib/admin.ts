@@ -34,26 +34,9 @@ export type {
   CreateAccountInput,
   CreateUserInput,
   KeyResult,
-  ProbeConnectionInput,
-  ProbeState,
-  StudioConnectionProbe,
   UpdateUserRoleInput,
 } from './admin-types'
 export { probeStudioConnection } from './admin-probe'
-export {
-  activateUserAgent,
-  createUserAgent,
-  deleteUserAgent,
-  fetchUserAgentCounts,
-  fetchUserAgents,
-  updateUserAgent,
-} from './admin-agents'
-export type {
-  CreateAgentInput,
-  CreateAgentResponse,
-  UpdateAgentInput,
-  UserAgentItem,
-} from './admin-agents'
 
 function normalizeAccount(value: unknown): AdminAccount | null {
   if (!isRecord(value)) {

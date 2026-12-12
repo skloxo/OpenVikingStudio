@@ -1,10 +1,52 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "vite": false,
+  "ignoreExportsUsedInFile": true,
+  "paths": {
+    "#/*": ["src/*"],
+    "@/*": ["src/*"],
+    "@ov-server/*": ["types/ov-server/*"]
+  },
+  "entry": [
+    "src/main.tsx",
+    "src/routes/**/*.{ts,tsx}"
+  ],
   "project": [
     "src/**/*.{ts,tsx,js,jsx}"
   ],
   "ignore": [
     "**/*.d.ts",
-    "**/dist/**"
-  ]
+    "**/dist/**",
+    "src/gen/**",
+    "src/components/ui/**",
+    "src/i18n/locales/**",
+    "src/lib/ov-client/**",
+    "examples/**",
+    "server.js"
+  ],
+  "ignoreDependencies": [
+    "@codemirror/lint",
+    "@fontsource-variable/noto-sans",
+    "@hey-api/openapi-ts",
+    "@tailwindcss/typography",
+    "@tailwindcss/vite",
+    "@tanstack/devtools-vite",
+    "@tanstack/react-devtools",
+    "@tanstack/react-form",
+    "@tanstack/react-table",
+    "@tanstack/router-plugin",
+    "@vitejs/plugin-react",
+    "echarts",
+    "echarts-for-react",
+    "gsap",
+    "openapi-format",
+    "shadcn",
+    "tailwindcss",
+    "tw-animate-css",
+    "vite-tsconfig-paths",
+    "zustand"
+  ],
+  "rules": {
+    "duplicates": "off"
+  }
 }

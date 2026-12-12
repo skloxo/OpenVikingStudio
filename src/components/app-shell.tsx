@@ -49,7 +49,6 @@ import {
 } from './app-shell-nav'
 
 export { NAV_ITEMS, NAV_SECTIONS, resolveLanguage }
-export type { NavItem, NavSubItem }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (

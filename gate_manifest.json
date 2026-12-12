@@ -135,9 +135,22 @@
         "-q",
         "--tb=short",
         "tests/unit/test_bitemporal_memory_and_relations.py",
-        "tests/unit/test_entity_grounder_and_miner.py",
+        "tests/unit/test_blast_radius_preview.py",
+        "tests/unit/test_consume_pending_harvest.py",
         "tests/unit/test_entailment_expander_and_retrieval.py",
-        "tests/unit/test_blast_radius_preview.py"
+        "tests/unit/test_entity_grounder_and_miner.py",
+        "tests/unit/test_skill_audit_symlinks.py",
+        "tests/unit/test_memory_lifecycle_fsm.py",
+        "tests/unit/test_memory_conflict_resolver.py",
+        "tests/unit/test_relations_store_and_graph.py",
+        "tests/unit/test_relations_topology.py",
+        "tests/unit/test_card109_usage_audit_mcp_projection.py",
+        "tests/unit/test_card528a_backend_fake_metrics.py",
+        "tests/unit/test_card529a_boundaries_and_compat.py",
+        "tests/unit/test_card529b_parser_storage.py",
+        "tests/unit/test_card529c_server_cleanup_and_http_status.py",
+        "tests/unit/test_card587_backend_hygiene.py",
+        "tests/unit/test_card168_five_layer_anti_entropy.py"
       ],
       "isolated_pytest_cache": false
     }

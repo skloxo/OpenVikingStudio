@@ -1,28 +1,6 @@
-import { postBotV1Chat } from '#/gen/ov-client/sdk.gen'
-import { OvClientError, ovClient } from '#/lib/ov-client'
+import { ovClient } from '#/lib/ov-client'
 import { fetchSse } from '#/lib/sse'
-import type { BotChatRequest, BotChatResponse } from '@ov-server/bot/v1/chat'
-
-export function extractErrorMessage(text: string, fallback: string): string {
-  if (!text.trim()) return fallback
-
-  try {
-    const parsed = JSON.parse(text) as unknown
-    if (parsed && typeof parsed === 'object') {
-      const record = parsed as Record<string, unknown>
-      if (typeof record.detail === 'string') return record.detail
-      const error = record.error
-      if (error && typeof error === 'object') {
-        const message = (error as Record<string, unknown>).message
-        if (typeof message === 'string') return message
-      }
-    }
-  } catch {
-    // Fall through to raw text.
-  }
-
-  return text
-}
+import type { BotChatRequest } from '@ov-server/bot/v1/chat'
 
 export function buildFetchHeaders(): Record<string, string> {
   const conn = ovClient.getConnection()
@@ -63,22 +41,6 @@ export async function sendChatStream(
     }),
     signal,
   })
-}
-
-/** Send a non-streaming chat request. */
-export async function sendChat(
-  request: BotChatRequest,
-): Promise<BotChatResponse> {
-  const conn = ovClient.getConnection()
-  const response = await postBotV1Chat({
-    body: {
-      ...request,
-      user_id: request.user_id || conn.userId || undefined,
-    },
-    throwOnError: true,
-  } as unknown as NonNullable<Parameters<typeof postBotV1Chat<true>>[0]>)
-
-  return response.data as BotChatResponse
 }
 
 /**
