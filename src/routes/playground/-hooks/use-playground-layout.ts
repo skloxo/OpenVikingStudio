@@ -77,7 +77,9 @@ export function usePlaygroundLayout() {
           'openviking:playground:focus_mode',
           String(next),
         )
-      } catch {}
+      } catch (err) {
+        console.debug('Failed to persist playground focus mode:', err)
+      }
       return next
     })
   }, [])

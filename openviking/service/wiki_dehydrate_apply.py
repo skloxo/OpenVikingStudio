@@ -61,9 +61,6 @@ class ApplyDehydrationResult(BaseModel):
 from openviking.service.quarantine_backup import QuarantineBackupManager
 from openviking.storage.sqlite_base import get_openviking_data_dir
 
-logger = logging.getLogger(__name__)
-
-
 class WikiDehydrateApplyService:
     """Orchestrates real Wiki document discovery, quarantine snapshotting, and atomic write-back."""
 
