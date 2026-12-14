@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Beijing Volcano Engine Technology Co., Ltd.
 # SPDX-License-Identifier: AGPL-3.0
 """
-OpenViking 核心记忆反重力官方标准插件 (v2.0.47 - 全自动自举工业版)
+OpenViking 核心记忆反重力官方标准插件 (v2.0.48 - 全自动自举工业版)
 支持：
 1. 拓扑自适应：本地优先探测已有配置或环境变量，回退标准本地端口
 2. 幽灵清理门禁：--install 自动清理根目录遗留 STALE_ROOT_FILES (ov_*.py)

@@ -210,3 +210,15 @@ def test_antigravity_plugin_workspace_resolver_and_hooks(tmp_path: Path):
     )
     assert git_state["peer_id"] == "github.com-skloxo-openvikingstudio"
     assert git_state["peer_source"] == "workspace"
+
+    # Non-git directory falls back to configured machine peer instead of returning unresolved empty peer
+    non_git = tmp_path / "plain_workspace"
+    non_git.mkdir(parents=True)
+    fallback_state = mod.resolve_workspace_runtime(
+        cwd=str(non_git),
+        plugin_config={"actor_peer": "antigravity@2080Ti"},
+        env={**env, "OPENVIKING_ACTOR_PEER": "antigravity@2080Ti"},
+    )
+    assert fallback_state["peer_id"] == "antigravity@2080Ti"
+    assert fallback_state["peer_source"] == "fallback"
+    assert fallback_state["peer_origin"] == "machine_default"

@@ -377,6 +377,6 @@ def resolve_workspace_runtime(
                 "legacy_peer_id": "" if rendered == legacy_id else legacy_id,
             }
 
-    if fallback_machine_peer and str(src).strip() != "git":
+    if fallback_machine_peer:
         return {**out_base, "peer_id": fallback_machine_peer, "peer_source": "fallback", "peer_origin": "machine_default", "legacy_peer_id": legacy_id}
     return {**out_base, "peer_id": "", "peer_source": "none", "peer_origin": "unresolved", "legacy_peer_id": legacy_id}
