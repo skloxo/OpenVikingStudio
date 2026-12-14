@@ -172,10 +172,12 @@
         "-d",
         "Ubuntu-24.04",
         "--cd",
-        "/mnt/c/Users/Skl/Desktop/Workspace/coding/openviking",
-        "/home/skloxo/.local/bin/pytest",
+        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
+        "python3",
+        "scripts/wsl_fast_gate.py",
+        "pytest",
         "-n",
-        "auto",
+        "4",
         "-o",
         "addopts=",
         "-q",
@@ -208,25 +210,21 @@
     },
     {
       "id": "tsc",
-      "name": "TypeScript Typecheck (WSL2)",
+      "name": "TypeScript Typecheck (Native Node)",
       "tier": "heavy",
       "domains": [
         "frontend"
       ],
       "cwd": ".",
       "cmd": [
-        "wsl",
-        "-d",
-        "Ubuntu-24.04",
-        "--cd",
-        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
-        "./node_modules/.bin/tsc",
+        "node",
+        "./node_modules/typescript/bin/tsc",
         "--noEmit"
       ]
     },
     {
       "id": "vitest",
-      "name": "Frontend Vitest Unit Tests (WSL2)",
+      "name": "Frontend Vitest Unit Tests (WSL2 ext4)",
       "tier": "heavy",
       "domains": [
         "frontend"
@@ -238,7 +236,9 @@
         "Ubuntu-24.04",
         "--cd",
         "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
-        "./node_modules/.bin/vitest",
+        "python3",
+        "scripts/wsl_fast_gate.py",
+        "vitest",
         "run",
         "src",
         "--reporter=dot"
