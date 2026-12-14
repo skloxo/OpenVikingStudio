@@ -21,6 +21,9 @@
     ],
     "frontend": [
       "src/**"
+    ],
+    "examples_plugins": [
+      "examples/**"
     ]
   },
   "full_triggers": [
@@ -220,6 +223,69 @@
         "src",
         "--reporter=dot"
       ]
+    },
+    {
+      "id": "examples_node_test",
+      "name": "Examples Plugin Node Tests (WSL2)",
+      "tier": "heavy",
+      "domains": [
+        "examples_plugins"
+      ],
+      "cwd": ".",
+      "cmd": [
+        "wsl",
+        "-d",
+        "Ubuntu-24.04",
+        "--cd",
+        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
+        "node",
+        "--test",
+        "examples/cursor-memory-plugin/scripts/cursor-plugin.test.mjs",
+        "examples/opencode-plugin/servers/mcp-proxy.test.mjs",
+        "examples/opencode-plugin/tests/config.test.mjs",
+        "examples/opencode-plugin/tests/mcp-config.test.mjs",
+        "examples/opencode-plugin/tests/memory-recall.test.mjs",
+        "examples/opencode-plugin/tests/memory-session.test.mjs",
+        "examples/opencode-plugin/tests/utils-logger.test.mjs",
+        "examples/opencode-plugin/tests/viking-uri-guard.test.mjs",
+        "examples/trae-cli-memory-hooks/scripts/trae-cli-hooks.test.mjs",
+        "examples/trae-memory-hooks/scripts/trae-hooks.test.mjs",
+        "examples/zcode-memory-plugin/scripts/zcode-async.test.mjs",
+        "examples/zcode-memory-plugin/scripts/zcode-capture.test.mjs",
+        "examples/zcode-memory-plugin/scripts/zcode-hooks.test.mjs",
+        "examples/zcode-memory-plugin/scripts/zcode-turns.test.mjs",
+        "examples/dsh-memory-plugin/bundle.test.mjs",
+        "examples/dsh-memory-plugin/capture.test.mjs",
+        "examples/dsh-memory-plugin/client.test.mjs",
+        "examples/dsh-memory-plugin/config.test.mjs",
+        "examples/dsh-memory-plugin/lifecycle.test.mjs",
+        "examples/dsh-memory-plugin/live-recall.test.mjs",
+        "examples/dsh-memory-plugin/uri-guard.test.mjs",
+        "examples/claude-code-memory-plugin/scripts/auto-capture.test.mjs",
+        "examples/claude-code-memory-plugin/scripts/skill-experience.test.mjs",
+        "examples/claude-code-memory-plugin/scripts/uri-guard.test.mjs",
+        "examples/claude-code-memory-plugin/scripts/lib/pending-queue.test.mjs",
+        "examples/pi-coding-agent-extension/tests/capture-adapter.test.mjs",
+        "examples/pi-coding-agent-extension/tests/recall-deferred.test.mjs",
+        "examples/pi-coding-agent-extension/tests/recall-ledger.test.mjs",
+        "examples/pi-coding-agent-extension/tests/sync-barrier.test.mjs",
+        "examples/pi-coding-agent-extension/tests/takeover-core.test.mjs",
+        "examples/pi-coding-agent-extension/tests/uri-guard.test.mjs"
+      ]
+    },
+    {
+      "id": "playwright_smoke",
+      "name": "Web Studio Core Routes Playwright Smoke",
+      "tier": "heavy",
+      "domains": [
+        "frontend"
+      ],
+      "cwd": ".",
+      "cmd": [
+        "python",
+        "tests/e2e/test_studio_smoke.py"
+      ],
+      "optional": true
     }
   ],
   "shared_registry": [

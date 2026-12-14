@@ -17,9 +17,12 @@ setupChunkReloadGuard()
 // vite dev server's HMR doesn't play nicely with a SW intercepting requests.
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   const basePath = getRouterBasePath() || '/'
-  const swUrl = `${basePath}${basePath.endsWith('/') ? '' : '/'}service-worker.js`
+  const swScope = basePath.endsWith('/') ? basePath : `${basePath}/`
+  const swUrl = `${swScope}service-worker.js`
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register(swUrl, { scope: basePath })
+    void navigator.serviceWorker.register(swUrl, { scope: swScope }).catch((err) => {
+      console.debug('ServiceWorker registration skipped:', err)
+    })
   })
 }
 
