@@ -5,8 +5,7 @@ import collections
 import json
 import threading
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Union
-from uuid import uuid4
+from typing import Any, Dict, List, Optional, Union
 
 from openviking.pyagfs import AGFSSyncClientProtocol, AsyncAGFSClient
 from openviking.pyagfs.exceptions import (
@@ -119,8 +118,9 @@ class NamedQueue:
             logger.debug("[NamedQueue:%s] Failed to load persisted stats: %s", self.name, e)
 
     def _save_persisted_stats(self) -> None:
-        from openviking.storage.sqlite_base import SQLiteManager
         import time as _time
+
+        from openviking.storage.sqlite_base import SQLiteManager
 
         try:
             db_path = self._stats_db_path()
@@ -245,6 +245,10 @@ class NamedQueue:
         with self._lock:
             return self._dlq_store.get_entries(include_retried=include_retried, limit=limit)
 
+    def _deserialize_dlq_payload(self, payload: Any) -> Any:
+        """Hook for typed queue subclasses to rehydrate raw DLQ payloads before enqueue."""
+        return payload
+
     async def retry_failed(
         self,
         entry_ids: Optional[List[str]] = None,
@@ -262,7 +266,8 @@ class NamedQueue:
             if payload is None:
                 continue
             try:
-                new_msg_id = await self.enqueue(payload)
+                rehydrated = self._deserialize_dlq_payload(payload)
+                new_msg_id = await self.enqueue(rehydrated)
                 with self._lock:
                     self._dlq_store.mark_retried(entry["id"], new_msg_id)
                     # Self-heal: decrements error count so that retrying resolves the failure

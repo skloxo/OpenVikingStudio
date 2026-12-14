@@ -5,7 +5,7 @@
 import os
 import threading
 import time
-from typing import Optional
+from typing import Any, Optional
 
 from openviking.storage.sqlite_base import SQLiteManager, resolve_openviking_data_dir
 from openviking_cli.utils.logger import get_logger
@@ -131,18 +131,36 @@ class SemanticQueue(NamedQueue):
 
         return await super().enqueue(msg.to_dict())
 
-    async def dequeue(self) -> Optional[SemanticMsg]:
-        """Get message from queue and deserialize to SemanticMsg object."""
-        data_dict = await super().dequeue()
-        if not data_dict:
+    @staticmethod
+    def _parse_message(data_dict: Any) -> Optional[SemanticMsg]:
+        """Parse a SemanticMsg from envelope dict, JSON string, or bare dict."""
+        if isinstance(data_dict, SemanticMsg):
+            return data_dict
+        if isinstance(data_dict, str):
+            try:
+                return SemanticMsg.from_json(data_dict)
+            except Exception as e:
+                logger.debug(f"[SemanticQueue] Failed to parse message JSON: {e}")
+                return None
+        if not isinstance(data_dict, dict):
             return None
 
-        if "data" in data_dict and isinstance(data_dict["data"], str):
-            try:
-                return SemanticMsg.from_json(data_dict["data"])
-            except Exception as e:
-                logger.debug(f"[SemanticQueue] Failed to parse message data: {e}")
-                return None
+        if "data" in data_dict:
+            inner = data_dict["data"]
+            if isinstance(inner, str):
+                try:
+                    return SemanticMsg.from_json(inner)
+                except Exception as e:
+                    logger.debug(f"[SemanticQueue] Failed to parse message data: {e}")
+                    return None
+            if isinstance(inner, dict):
+                try:
+                    return SemanticMsg.from_dict(inner)
+                except Exception as e:
+                    logger.debug(
+                        f"[SemanticQueue] Failed to create SemanticMsg from data dict: {e}"
+                    )
+                    return None
 
         try:
             return SemanticMsg.from_dict(data_dict)
@@ -150,19 +168,23 @@ class SemanticQueue(NamedQueue):
             logger.debug(f"[SemanticQueue] Failed to create SemanticMsg from dict: {e}")
             return None
 
+    def _deserialize_dlq_payload(self, payload: Any) -> SemanticMsg:
+        """Rehydrate raw DLQ payload into SemanticMsg before re-enqueuing."""
+        msg = self._parse_message(payload)
+        if msg is None:
+            raise ValueError(f"Unable to deserialize SemanticMsg from DLQ payload: {type(payload).__name__}")
+        return msg
+
+    async def dequeue(self) -> Optional[SemanticMsg]:
+        """Get message from queue and deserialize to SemanticMsg object."""
+        data_dict = await super().dequeue()
+        if not data_dict:
+            return None
+        return self._parse_message(data_dict)
+
     async def peek(self) -> Optional[SemanticMsg]:
         """Peek at message from queue."""
         data_dict = await super().peek()
         if not data_dict:
             return None
-
-        if "data" in data_dict and isinstance(data_dict["data"], str):
-            try:
-                return SemanticMsg.from_json(data_dict["data"])
-            except Exception:
-                return None
-
-        try:
-            return SemanticMsg.from_dict(data_dict)
-        except Exception:
-            return None
+        return self._parse_message(data_dict)
