@@ -7,7 +7,6 @@ import math
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 from fastapi import APIRouter, Depends, Request
-from fastapi import Response as FastAPIResponse
 
 from openviking.core.path_variables import resolve_path_variables
 from openviking.core.uri_validation import validate_request_viking_uri

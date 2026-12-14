@@ -14,10 +14,6 @@ from openviking.retrieve.context_assembler import (
     REPORTED_CATEGORY_KEYS,
     DetailRequest,
 )
-from openviking.retrieve.context_assembler.recall_preset import (
-    DEFAULT_MAX_CHARS,
-    DEFAULT_MIN_SCORE,
-)
 from openviking.telemetry import TelemetryRequest
 from openviking.utils.time_decay import validate_event_time_decay_request
 

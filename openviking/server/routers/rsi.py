@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from openviking.core.rsi_credit_allocator import RSICreditAllocator
 from openviking.core.rsi_day_night_engine import DualSplitGateResult, RSIDayNightEngine, RSIPhase
-from openviking.core.rsi_holdout_benchmark import BenchmarkSuiteReport, RSIHoldoutBenchmark
+from openviking.core.rsi_holdout_benchmark import RSIHoldoutBenchmark
 from openviking.core.rsi_trajectory_store import RSITrajectoryStore
 from openviking.core.trainable_skill_policy import SurfaceInspectionResult, TrainableSkillDocument
 from openviking.server.auth import require_role

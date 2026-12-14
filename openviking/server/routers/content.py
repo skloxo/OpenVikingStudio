@@ -28,12 +28,7 @@ from openviking.server.error_mapping import map_exception
 from openviking.server.identity import RequestContext, Role
 from openviking.server.models import Response
 from openviking.server.routers.content_archive import (
-    _DIRECTORY_ARCHIVE_MAX_BYTES,
-    _DIRECTORY_ARCHIVE_MAX_ENTRIES,
-    _archive_entry_limit_error,
-    _archive_size_limit_error,
     _build_directory_archive,
-    _safe_archive_path,
 )
 from openviking.server.telemetry import run_operation
 from openviking.telemetry import TelemetryRequest

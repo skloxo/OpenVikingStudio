@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
-from openviking.retrieve.abstention_gate import AbstentionGate, AbstentionDecision, AbstentionTelemetrySnapshot
+from openviking.retrieve.abstention_gate import AbstentionGate
 from openviking.retrieve.minhash_dedup import MinHashDedup, ChunkDedupResult
 
 router = APIRouter(tags=["rag_abstention"])

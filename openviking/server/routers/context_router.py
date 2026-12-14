@@ -9,7 +9,7 @@ Exposes:
 - POST /api/v1/context-router/reset-stats
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 from fastapi import APIRouter, HTTPException
 
 from openviking.service.context_router_engine import ContextRouterEngine

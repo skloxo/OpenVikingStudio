@@ -10,8 +10,7 @@ First Principles:
 3. Observability & Lineage: Exposes forward/backward pointers for UI cockpit visualization.
 """
 
-import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -19,9 +18,7 @@ from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
 from openviking.service.memory_lifecycle_fsm import (
     MemoryLifecycleFSM,
-    MemoryLifecycleRecord,
     MemoryLifecycleStore,
-    MemoryStatus,
     LifecycleTransitionEvent,
     InvalidLifecycleTransitionError,
     _LIFECYCLE_REGISTRY,

@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from openviking.retrieve.asymmetric_decay import AsymmetricDecayEngine
-from openviking.retrieve.knowledge_hygiene import KnowledgeHygieneEngine, HygieneReport
+from openviking.retrieve.knowledge_hygiene import KnowledgeHygieneEngine
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext, Role
 from openviking.service.knowledge_hygiene_service import KnowledgeHygieneService

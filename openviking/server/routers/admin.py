@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from contextlib import nullcontext
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -55,7 +54,6 @@ from openviking.service.task_tracker import get_task_tracker
 from openviking.storage.viking_fs import get_viking_fs
 from openviking_cli.exceptions import FailedPreconditionError, InvalidArgumentError, NotFoundError
 from openviking_cli.session.user_id import UserIdentifier
-from openviking_cli.utils.config import get_openviking_config
 from openviking_cli.utils.logger import get_logger
 
 logger = get_logger(__name__)

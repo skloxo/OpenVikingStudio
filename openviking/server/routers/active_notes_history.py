@@ -12,10 +12,7 @@ from pydantic import BaseModel, Field
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
 from openviking.service.active_notes_history import (
-    ActiveNotes,
     ActiveNotesHistoryManager,
-    HistoryMessage,
-    HistorySearchResult,
 )
 from openviking_cli.utils.logger import get_logger
 

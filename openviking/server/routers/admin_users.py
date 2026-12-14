@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Body, Depends, Path, Query, Request
 
 from openviking.server.api_keys.models import validate_account_user_creation_role

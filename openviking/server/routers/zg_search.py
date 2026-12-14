@@ -9,12 +9,11 @@ Exposes POST /api/v1/search/zg, GET /api/v1/search/zg/stats, and POST /api/v1/se
 import asyncio
 import json
 from pathlib import Path
-import time
-from typing import Any, Dict, List, Optional, Tuple, Union
-from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Any, Dict, Optional, Tuple, Union
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from openviking.search.tiered_fetch import TieredFetchSummary, TierLevel
+from openviking.search.tiered_fetch import TieredFetchSummary
 from openviking.search.zg_engine import ZGSearchEngine, ZGStats
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext

@@ -225,7 +225,6 @@ def _skill_summary_from_meta(name: str, root_uri: str, meta: Dict[str, Any]) -> 
     }
 
 
-from pathlib import Path as FilePath
 
 def _read_skill_md_meta(skill_name: str) -> Dict[str, Any]:
     from openviking.service.skill_path_resolver import resolve_skills_root

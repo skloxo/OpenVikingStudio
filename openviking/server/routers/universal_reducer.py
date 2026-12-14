@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
 
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
@@ -27,8 +26,6 @@ from openviking.service.universal_audit_ledger import (
     UniversalAuditLedger,
 )
 from openviking.service.unified_lifecycle import (
-    LifecycleState,
-    LifecycleTransitionEvent,
     UnifiedLifecycleEngine,
 )
 

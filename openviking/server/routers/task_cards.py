@@ -3,7 +3,7 @@
 """Task card endpoints for autonomous agent issue filing and triage."""
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field

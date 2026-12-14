@@ -5,15 +5,14 @@ REST Endpoints for HG-RAG Hierarchical Compass Topology & Navigation.
 (Card-Knowledge-HG-RAG-HierarchicalCompass / v1.5.19)
 """
 
-from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
-from openviking.retrieve.compass_topology import CompassDirection, CompassNode, NavigationResult
-from openviking.retrieve.read_write_decoupling import KnowledgeDeskManager, KnowledgeDeskStats
+from openviking.retrieve.compass_topology import CompassDirection
+from openviking.retrieve.read_write_decoupling import KnowledgeDeskManager
 
 router = APIRouter(tags=["hg_compass"])
 

@@ -13,6 +13,7 @@ from openviking.server.auth import get_request_context, get_upload_request_conte
 from openviking.server.dependencies import get_service
 from openviking.server.identity import RequestContext
 from openviking.server.local_input_guard import require_remote_resource_source
+from openviking.server.models import Response
 from openviking.server.resource_ingest import ingest_temp_upload
 from openviking.server.responses import response_from_result
 from openviking.server.routers.filesystem import CpRequest, MvRequest

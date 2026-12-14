@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 
 from openviking.core.skill_kd_bifurcation import (
     AgentTrajectory,
-    BifurcationPoint,
     CandidateRulePatch,
     DecisionBifurcationExtractor,
     TrajectoryTurn,

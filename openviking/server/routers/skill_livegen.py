@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
 from openviking.service.skill_livegen_service import (
-    QuerySimulationItem,
     SkillLiveGenService,
     SkillPublishResult,
     SkillScaffoldRequest,

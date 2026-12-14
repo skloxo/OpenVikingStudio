@@ -26,9 +26,7 @@ from openviking.server.identity import Role
 from openviking.service.plugin_registry import PluginRegistry
 from openviking_cli.exceptions import PermissionDeniedError, UnauthenticatedError
 from openviking.storage.agent_principal_store import (
-    AgentPrincipal,
     AgentPrincipalStore,
-    DEFAULT_ALLOWED_TOOLS,
     generate_agent_id,
 )
 

@@ -5,7 +5,7 @@
 import asyncio
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from openviking.core.defensive import get_defensive_telemetry

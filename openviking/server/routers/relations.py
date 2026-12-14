@@ -6,7 +6,6 @@ Provides explicit link/unlink operations, topology graph extraction,
 and memory graph visualization (Card-20F: Card-Graph-RealTopology-DynamicWiring).
 """
 
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Query

@@ -6,7 +6,6 @@ Client Capabilities, Native Quad Plugin Assembly & Multi-Dimensional Probing Rou
 严格遵循 < 500 行安全红线与单一真实源哲学。
 """
 
-import asyncio
 import json
 import os
 from pathlib import Path

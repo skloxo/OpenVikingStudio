@@ -107,7 +107,8 @@
       "config": {
         "targets": [
           "build_support",
-          "openviking_gateway"
+          "openviking_gateway",
+          "openviking/server/routers"
         ],
         "select": [
           "E9",

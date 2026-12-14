@@ -14,17 +14,13 @@ Endpoints:
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from openviking.server.auth import get_request_context
 from openviking.server.identity import RequestContext
 from openviking.service.privacy_quarantine import PrivacyQuarantineEngine
-from openviking.service.privacy_quarantine_types import (
-    AuditAction,
-    QuarantineStatus,
-)
 
 router = APIRouter(prefix="/api/v1/privacy-gov", tags=["privacy-gov"])
 

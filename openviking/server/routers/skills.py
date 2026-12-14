@@ -5,7 +5,7 @@
 import asyncio
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Request, WebSocket
 from fastapi import Path as ApiPath
 from fastapi.responses import StreamingResponse
 
@@ -23,18 +23,12 @@ from openviking.server.routers.skills_helpers import (
     _agent_skills_root,
     _entry_looks_like_skill,
     _list_skills_from_root,
-    _parse_abstract_meta,
-    _relative_skill_path,
     _require_skill,
     _run_skills_retina,
-    _skill_file_kind,
     _skill_md_uri,
     _skill_name_from_uri,
-    _skill_root_from_hit_uri,
     _skill_root_uri,
-    _skill_summary_from_entry,
     _skill_summary_from_hit,
-    _skill_summary_from_meta,
     _sort_skills_by_roi,
     _validate_skill_name,
 )
@@ -44,17 +38,12 @@ from openviking.server.routers.skills_models import (
     ValidateSkillRequest,
 )
 from openviking.server.skill_source_metadata import (
-    SOURCE_METADATA_FILENAME,
     persist_skill_source_metadata,
     read_skill_source_metadata,
 )
 from openviking.server.telemetry import run_operation
 from openviking.service.skill_integrity import (
-    _list_skill_files,
     _read_skill_detail,
-    _restore_skill_privacy,
-    _skill_manifest_with_integrity,
-    _skill_snapshot_lock,
 )
 from openviking.service.skill_telemetry import SkillTelemetryStore
 from openviking.service.skill_updater import execute_skill_update
