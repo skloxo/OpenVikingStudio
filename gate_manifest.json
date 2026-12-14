@@ -94,6 +94,27 @@
       }
     },
     {
+      "id": "ruff",
+      "name": "Ruff Python Syntax & Undefined-Name Guard",
+      "tier": "static",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "ruff",
+      "config": {
+        "targets": [
+          "build_support",
+          "openviking_gateway"
+        ],
+        "select": [
+          "E9",
+          "F63",
+          "F7",
+          "F82"
+        ]
+      }
+    },
+    {
       "id": "knip",
       "name": "Knip Unused Code & Dependency Check",
       "tier": "static",
@@ -130,6 +151,8 @@
         "--cd",
         "/mnt/c/Users/Skl/Desktop/Workspace/coding/openviking",
         "/home/skloxo/.local/bin/pytest",
+        "-n",
+        "auto",
         "-o",
         "addopts=",
         "-q",
@@ -197,6 +220,32 @@
         "src",
         "--reporter=dot"
       ]
+    }
+  ],
+  "shared_registry": [
+    {
+      "id": "ui-clipboard",
+      "component": "src/lib/clipboard.ts",
+      "paths": ["src/components/**/*.tsx"],
+      "exclude": ["src/components/**/*.test.ts", "src/components/**/*.test.tsx"],
+      "forbid_patterns": ["navigator\\.clipboard\\.writeText\\s*\\("],
+      "message": "组件层禁止直接调用 navigator.clipboard.writeText，请复用 src/lib/clipboard.ts"
+    },
+    {
+      "id": "ui-no-native-dialog",
+      "component": "src/components/",
+      "paths": ["src/components/**/*.tsx"],
+      "exclude": ["src/components/**/*.test.ts", "src/components/**/*.test.tsx"],
+      "forbid_patterns": ["\\bwindow\\.(?:alert|confirm)\\s*\\("],
+      "message": "组件层禁止原生 window.alert/confirm，请复用受控 Dialog 组件"
+    },
+    {
+      "id": "gateway-no-utcnow",
+      "component": "datetime.now(timezone.utc)",
+      "paths": ["openviking_gateway/**/*.py", "build_support/**/*.py"],
+      "exclude": [],
+      "forbid_patterns": ["\\bdatetime\\.utcnow\\s*\\("],
+      "message": "禁止弃用的 datetime.utcnow()，请统一使用 datetime.now(timezone.utc)"
     }
   ],
   "release": {
