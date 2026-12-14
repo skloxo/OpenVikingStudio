@@ -38,6 +38,25 @@
   ],
   "gates": [
     {
+      "id": "version_ssot",
+      "name": "Version SSOT (package.json <-> openviking/_version.py)",
+      "tier": "static",
+      "domains": [
+        "*"
+      ],
+      "builtin": "version_ssot",
+      "config": {
+        "source_file": "package.json",
+        "source_field": "version",
+        "targets": [
+          {
+            "path": "openviking/_version.py",
+            "pattern": "__version__\\s*=\\s*(?:version\\s*=\\s*)?[\"']([^\"']+)[\"']"
+          }
+        ]
+      }
+    },
+    {
       "id": "secrets_guard",
       "name": "Secrets & .env Isolation Guard",
       "tier": "static",
@@ -273,6 +292,42 @@
         "examples/pi-coding-agent-extension/tests/takeover-core.test.mjs",
         "examples/pi-coding-agent-extension/tests/uri-guard.test.mjs"
       ]
+    },
+    {
+      "id": "api_contract",
+      "name": "Frontend-Backend OpenAPI Contract Guard",
+      "tier": "heavy",
+      "domains": [
+        "backend",
+        "frontend"
+      ],
+      "builtin": "api_contract",
+      "config": {
+        "frontend_dir": "src",
+        "api_prefix": "/api",
+        "openapi_cmd": [
+          "wsl",
+          "-d",
+          "Ubuntu-24.04",
+          "--cd",
+          "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
+          "python3",
+          "-c",
+          "import json, logging; logging.disable(logging.CRITICAL); from openviking.server.app import create_app; print(json.dumps(create_app().openapi()))"
+        ],
+        "ignore_paths": [
+          "/api/v1/admin/accounts/acct-1/bot",
+          "/api/v1/admin/bot/capabilities",
+          "/api/v1/admin/configuration/test-model",
+          "/api/v1/auth/oauth-verify",
+          "/api/v1/auth/session",
+          "/api/v1/hermes/patch/apply",
+          "/api/v1/hermes/patch/revert",
+          "/api/v1/sessions/{}/extract",
+          "/api/v1/watches/w1",
+          "/api/v1/watches/w1/trigger"
+        ]
+      }
     },
     {
       "id": "playwright_smoke",
