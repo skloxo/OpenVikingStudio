@@ -48,7 +48,7 @@ async def _probe_agfs_readiness() -> dict[str, object]:
     try:
         await viking_fs.system_sync_status("viking://", ctx=None)
         checks["multiwrite_sync"] = "ok"
-    except (AGFSInvalidOperationError, AGFSNotSupportedError):
+    except (AGFSInvalidOperationError, AGFSNotSupportedError, AttributeError):
         checks["multiwrite_sync"] = "not_supported"
 
     return {"status": "ok", "checks": checks}
@@ -244,3 +244,56 @@ def probe_system_host_resources() -> dict[str, Any]:
         }
 
     return _PROBE_CACHE.get_or_compute("host_resources", _compute)
+
+
+async def run_system_doctor(service: Any, ctx: Any) -> dict[str, Any]:
+    """Run read-only holistic diagnostics across AGFS, observers, host resources, and GPU."""
+    try:
+        from openviking._version import version as __version__
+    except Exception:
+        __version__ = "unknown"
+
+    initialized = bool(getattr(service, "_initialized", False))
+    errors: list[str] = []
+
+    try:
+        agfs = await _probe_agfs_readiness()
+    except Exception as e:
+        agfs = {"status": "error", "checks": {"filesystem": f"error: {e}"}}
+        errors.append(f"agfs: {e}")
+
+    components: dict[str, Any] = {}
+    observer_healthy = True
+    try:
+        sys_status = service.debug.observer.system(ctx=ctx)
+        observer_healthy = bool(getattr(sys_status, "is_healthy", True))
+        obs_errors = getattr(sys_status, "errors", None) or []
+        errors.extend(str(err) for err in obs_errors)
+        raw_components = getattr(sys_status, "components", None) or {}
+        for name, comp in raw_components.items():
+            components[name] = {
+                "name": getattr(comp, "name", name),
+                "is_healthy": bool(getattr(comp, "is_healthy", False)),
+                "has_errors": bool(getattr(comp, "has_errors", False)),
+                "status": str(getattr(comp, "status", "")),
+            }
+    except Exception as e:
+        observer_healthy = False
+        errors.append(f"observer: {e}")
+
+    host = probe_system_host_resources()
+    gpu = await probe_gpu_telemetry()
+
+    overall_healthy = initialized and _is_ready_check_ok(agfs) and observer_healthy
+    return {
+        "overall_healthy": overall_healthy,
+        "status": "healthy" if overall_healthy else "degraded",
+        "version": __version__,
+        "initialized": initialized,
+        "agfs": agfs,
+        "components": components,
+        "host": host,
+        "gpu": gpu,
+        "errors": errors,
+        "checked_at": round(time.time(), 3),
+    }

@@ -235,7 +235,7 @@ def openviking_memory_purity_report(
     sample_size: int = Field(default=100, description="抽样评估的记忆实体数量"),
 ) -> str:
     """评估体外大脑记忆纯度、概念漂移程度与信噪比 (SNR)。"""
-    return _api_request("GET", "/api/v1/system/purity-report", params={"sample_size": sample_size})
+    return _api_request("GET", "/api/v1/memory/purity/report", params={"sample_size": sample_size})
 
 
 @mcp.tool()

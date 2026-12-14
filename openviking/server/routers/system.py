@@ -54,6 +54,7 @@ from openviking.server.routers.system_probes import (
     _read_host_mem,
     probe_gpu_telemetry,
     probe_system_host_resources,
+    run_system_doctor,
 )
 from openviking.storage.viking_fs import get_viking_fs
 from openviking_cli.utils import get_logger
@@ -380,5 +381,28 @@ async def get_defensive_telemetry_endpoint(
         status="ok",
         result=get_defensive_telemetry(),
     ).model_dump(exclude_none=True)
+
+
+@router.get("/api/v1/system/doctor", tags=["system"])
+async def system_doctor(
+    ctx: RequestContext = require_role(Role.ROOT, Role.ADMIN),
+):
+    """Run holistic read-only system diagnostics (AGFS, observers, host, GPU)."""
+    service = get_service()
+    report = await run_system_doctor(service, ctx)
+    return Response(status="ok", result=report).model_dump(exclude_none=True)
+
+
+@router.get("/api/v1/system/purity-report", tags=["system"])
+async def system_purity_report_alias(
+    sample_size: Optional[int] = Query(default=None, ge=1, le=10000),
+    _ctx: RequestContext = Depends(get_request_context),
+):
+    """Backward-compatible alias for /api/v1/memory/purity/report."""
+    del sample_size
+    from openviking.service.memory_purity import MemoryPurityBenchmark
+
+    report = MemoryPurityBenchmark.get_instance().compute_purity_report()
+    return Response(status="ok", result=report.model_dump()).model_dump(exclude_none=True)
 
 
