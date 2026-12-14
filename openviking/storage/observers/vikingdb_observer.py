@@ -27,9 +27,29 @@ class VikingDBObserver(BaseObserver):
     Provides methods to query collection status and format output.
     """
 
-    _UNREADY_COUNT: int = 4257
+    _UNREADY_COUNT: int = 0
     _LAST_SCAN_TIME: float = 0.0
     _SCANNING: bool = False
+
+    @classmethod
+    def _scan_unready_directories(cls) -> int:
+        """Synchronously count directories whose .overview.md still has an unready placeholder."""
+        from openviking.storage.sqlite_base import resolve_openviking_data_dir
+
+        c = 0
+        base_dir = str(resolve_openviking_data_dir())
+        if not os.path.isdir(base_dir):
+            return 0
+        for root, _, files in os.walk(base_dir):
+            if ".overview.md" in files:
+                p = os.path.join(root, ".overview.md")
+                try:
+                    with open(p, "r", errors="ignore") as fp:
+                        if "[Directory overview is not" in fp.read(500):
+                            c += 1
+                except Exception:
+                    pass
+        return c
 
     @classmethod
     def get_unready_directories_count(cls) -> int:
@@ -39,18 +59,7 @@ class VikingDBObserver(BaseObserver):
 
             def _scan():
                 try:
-                    c = 0
-                    base_dir = os.path.expanduser("~/.openviking/data")
-                    for root, _, files in os.walk(base_dir):
-                        if ".overview.md" in files:
-                            p = os.path.join(root, ".overview.md")
-                            try:
-                                with open(p, "r", errors="ignore") as fp:
-                                    if "[Directory overview is not" in fp.read(500):
-                                        c += 1
-                            except Exception:
-                                pass
-                    cls._UNREADY_COUNT = c
+                    cls._UNREADY_COUNT = cls._scan_unready_directories()
                     cls._LAST_SCAN_TIME = time.monotonic()
                 except Exception as ex:
                     logger.warning(f"Error scanning unready directories: {ex}")
