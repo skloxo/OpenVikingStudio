@@ -2,7 +2,7 @@
 
 > **任务态唯一真相源 (SSOT)**：所有待办与排期统一托管于 Tududi **`P01 OpenViking (VK)`**（`https://todo.tide.red`），本文件仅保留当前版本基线与最近里程碑摘要（严格 ≤ 150 行）。
 > **历史全量归档**：[`DELIVERY_ARCHIVE.md`](file:///c:/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio/DELIVERY_ARCHIVE.md) ｜ [`docs/archive/REFACTORING_PLAN_ARCHIVE_202611.md`](file:///c:/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio/docs/archive/REFACTORING_PLAN_ARCHIVE_202611.md)
-> **当前基线**：线上服务 **`v1.8.39`**（WSL2 `openviking.service`）｜核心记忆插件 **`openviking-memory v2.0.47`**
+> **当前基线**：线上服务 **`v1.8.42`**（WSL2 `openviking.service`）｜核心记忆插件 **`openviking-memory v2.0.48`**｜运维插件 **`openviking-ops v1.0.10`**
 
 ---
 
