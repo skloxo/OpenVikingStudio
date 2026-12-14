@@ -356,17 +356,45 @@ def request_context() -> RequestContext:
     )
 
 
+def _reset_sqlite_store_singletons() -> None:
+    """Reset SQLiteStoreBase & PrivacyQuarantineEngine singletons to prevent prod DB leakage."""
+    try:
+        from openviking.storage.sqlite_base import SQLiteStoreBase
+
+        stack = list(SQLiteStoreBase.__subclasses__())
+        while stack:
+            sub = stack.pop()
+            sub.reset_instance()
+            stack.extend(sub.__subclasses__())
+    except Exception:
+        pass
+    try:
+        from openviking.service.privacy_quarantine import PrivacyQuarantineEngine
+
+        PrivacyQuarantineEngine._instance = None
+    except Exception:
+        pass
+
+
 @pytest.fixture(autouse=True)
 def sandbox_host_home_in_tests(tmp_path, monkeypatch, request):
-    """Isolate HOME/USERPROFILE/APPDATA/OPENVIKING_CONFIG_DIR to tmp_path unless @pytest.mark.live_host."""
+    """Isolate HOME/USERPROFILE/APPDATA/OPENVIKING_DATA_DIR to tmp_path unless @pytest.mark.live_host."""
     if request.node.get_closest_marker("live_host"):
+        yield
         return
     fake_home = tmp_path / "ov_test_home"
-    fake_home.mkdir(parents=True, exist_ok=True)
+    fake_data_dir = fake_home / ".openviking" / "data"
+    fake_data_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setenv("USERPROFILE", str(fake_home))
     monkeypatch.setenv("APPDATA", str(fake_home / "AppData" / "Roaming"))
     monkeypatch.setenv("OPENVIKING_CONFIG_DIR", str(fake_home / ".openviking"))
+    monkeypatch.setenv("OPENVIKING_DATA_DIR", str(fake_data_dir))
+    _reset_sqlite_store_singletons()
+    try:
+        yield
+    finally:
+        _reset_sqlite_store_singletons()
 
 
 @pytest.fixture(autouse=True)
