@@ -316,16 +316,11 @@
           "import json, logging; logging.disable(logging.CRITICAL); from openviking.server.app import create_app; print(json.dumps(create_app().openapi()))"
         ],
         "ignore_paths": [
-          "/api/v1/admin/accounts/acct-1/bot",
           "/api/v1/admin/bot/capabilities",
           "/api/v1/admin/configuration/test-model",
           "/api/v1/auth/oauth-verify",
           "/api/v1/auth/session",
-          "/api/v1/hermes/patch/apply",
-          "/api/v1/hermes/patch/revert",
-          "/api/v1/sessions/{}/extract",
-          "/api/v1/watches/w1",
-          "/api/v1/watches/w1/trigger"
+          "/api/v1/sessions/{}/extract"
         ]
       }
     },
