@@ -181,7 +181,7 @@ def openviking_reindex(
     wait: bool = Field(default=False, description="是否等待重建完毕"),
 ) -> str:
     """触发知识与向量库全盘或局部重索引。"""
-    return _api_request("POST", "/api/v1/system/reindex", body={"uri": target_uri, "wait": wait})
+    return _api_request("POST", "/api/v1/content/reindex", body={"uri": target_uri, "wait": wait})
 
 
 @mcp.tool()
@@ -190,7 +190,8 @@ def openviking_commit(
     wait: bool = Field(default=False, description="是否同步等待提交完成"),
 ) -> str:
     """工作区变更版本快照物理提交。"""
-    return _api_request("POST", "/api/v1/system/commit", body={"reason": reason, "wait": wait})
+    del wait
+    return _api_request("POST", "/api/v1/snapshot/commit", body={"message": reason})
 
 
 # SECTION: 2. 目录树与底层文件运维算子 (Filesystem Ops)
@@ -200,7 +201,7 @@ def openviking_mv(
     target: str = Field(description="目标位置 Viking URI"),
 ) -> str:
     """底层文件或目录安全原子重定位与移动。"""
-    return _api_request("POST", "/api/v1/fs/mv", body={"source": source, "target": target})
+    return _api_request("POST", "/api/v1/fs/mv", body={"from_uri": source, "to_uri": target})
 
 
 @mcp.tool()
@@ -209,7 +210,15 @@ def openviking_rename(
     new_name: str = Field(description="新文件名或新目录名"),
 ) -> str:
     """知识库文件或目录重命名。"""
-    return _api_request("POST", "/api/v1/fs/rename", body={"uri": target_uri, "name": new_name})
+    clean_name = (new_name or "").strip()
+    if not clean_name or "/" in clean_name or "\\" in clean_name or clean_name in (".", ".."):
+        return json.dumps({"error": "Invalid new_name: must be a single path segment"}, ensure_ascii=False)
+    stripped = (target_uri or "").rstrip("/")
+    if "/" not in stripped:
+        return json.dumps({"error": "Invalid target_uri"}, ensure_ascii=False)
+    parent = stripped.rsplit("/", 1)[0]
+    to_uri = f"{parent}/{clean_name}"
+    return _api_request("POST", "/api/v1/fs/mv", body={"from_uri": target_uri, "to_uri": to_uri})
 
 
 @mcp.tool()
@@ -243,7 +252,7 @@ def openviking_retry_dead_letter(
     max_count: int = Field(default=10, description="单次最大重试的死信消息数"),
 ) -> str:
     """触发死信队列消息自愈重试与故障排查。"""
-    return _api_request("POST", "/api/v1/system/dead-letters/retry", body={"max_count": max_count})
+    return _api_request("POST", "/api/v1/queue/retry_failed", body={"max_items": max_count})
 
 
 # SECTION: 4. 监听与生命周期管控算子 (Watches & Lifecycle)

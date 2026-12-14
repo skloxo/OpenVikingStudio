@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0
 """Request and response models for system and harness routers."""
 
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel
 
 
@@ -54,3 +54,15 @@ class BackendSyncRequest(BaseModel):
     """Request model for backend sync status and retry operations."""
 
     uri: str
+
+
+class ServerControlRequest(BaseModel):
+    """Request model for POST /api/v1/system/control."""
+
+    action: Literal["status", "reload", "drain", "restart"] = "status"
+
+
+class ServerInitRequest(BaseModel):
+    """Request model for POST /api/v1/system/init."""
+
+    force: bool = False

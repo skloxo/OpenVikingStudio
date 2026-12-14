@@ -41,6 +41,8 @@ from openviking.server.routers.system_models import (
     BisectionHealProbeRequest,
     ConsistencyRequest,
     MatchIntentRequest,
+    ServerControlRequest,
+    ServerInitRequest,
     TestGuardRequest,
     VerifyProbeRequest,
     WaitRequest,
@@ -404,5 +406,63 @@ async def system_purity_report_alias(
 
     report = MemoryPurityBenchmark.get_instance().compute_purity_report()
     return Response(status="ok", result=report.model_dump()).model_dump(exclude_none=True)
+
+
+@router.post("/api/v1/system/control", tags=["system"])
+async def system_control(
+    req: ServerControlRequest = Body(default_factory=ServerControlRequest),
+    _ctx: RequestContext = require_role(Role.ROOT, Role.ADMIN),
+):
+    """Safe lifecycle control endpoint for status, cache reload, queue drain, and restart guidance."""
+    service = get_service()
+    action = req.action
+    if action == "status":
+        return Response(
+            status="ok",
+            result={"action": "status", "initialized": bool(getattr(service, "_initialized", False))},
+        ).model_dump(exclude_none=True)
+    if action == "reload":
+        from openviking.server.routers.system_probes import _GPU_PROBE_CACHE, _PROBE_CACHE
+
+        _PROBE_CACHE.invalidate()
+        _GPU_PROBE_CACHE.invalidate()
+        return Response(
+            status="ok",
+            result={"action": "reload", "reloaded": True, "message": "Probe caches refreshed"},
+        ).model_dump(exclude_none=True)
+    if action == "drain":
+        drained = await service.resources.wait_processed(timeout=15.0)
+        return Response(
+            status="ok",
+            result={"action": "drain", "drained": drained},
+        ).model_dump(exclude_none=True)
+    return Response(
+        status="ok",
+        result={
+            "action": "restart",
+            "accepted": False,
+            "message": "Restart is managed by systemd (systemctl --user restart openviking.service); in-process self-kill refused.",
+        },
+    ).model_dump(exclude_none=True)
+
+
+@router.post("/api/v1/system/init", tags=["system"])
+async def system_init(
+    req: ServerInitRequest = Body(default_factory=ServerInitRequest),
+    _ctx: RequestContext = require_role(Role.ROOT, Role.ADMIN),
+):
+    """Idempotent storage/service initialization endpoint (never wipes existing data)."""
+    service = get_service()
+    already_initialized = bool(getattr(service, "_initialized", False))
+    if not already_initialized:
+        await service.initialize()
+    return Response(
+        status="ok",
+        result={
+            "initialized": True,
+            "already_initialized": already_initialized,
+            "force_ignored": bool(req.force and already_initialized),
+        },
+    ).model_dump(exclude_none=True)
 
 

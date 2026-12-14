@@ -138,3 +138,70 @@ def test_probe_agfs_readiness_handles_missing_system_sync_status():
         res = asyncio.run(_probe_agfs_readiness())
 
     assert res == {"status": "ok", "checks": {"filesystem": "ok", "multiwrite_sync": "not_supported"}}
+
+
+def test_system_control_and_init_rbac_and_actions():
+    user_client = _build_client(Role.USER)
+    with pytest.raises(PermissionDeniedError):
+        user_client.post("/api/v1/system/control", json={"action": "status"})
+    with pytest.raises(PermissionDeniedError):
+        user_client.post("/api/v1/system/init", json={"force": False})
+
+    mock_service = SimpleNamespace(
+        _initialized=True,
+        initialize=AsyncMock(),
+        resources=SimpleNamespace(wait_processed=AsyncMock(return_value={"processed": 0})),
+    )
+    admin_client = _build_client(Role.ADMIN)
+    with patch("openviking.server.routers.system.get_service", return_value=mock_service):
+        r_status = admin_client.post("/api/v1/system/control", json={"action": "status"})
+        r_reload = admin_client.post("/api/v1/system/control", json={"action": "reload"})
+        r_drain = admin_client.post("/api/v1/system/control", json={"action": "drain"})
+        r_restart = admin_client.post("/api/v1/system/control", json={"action": "restart"})
+        r_init = admin_client.post("/api/v1/system/init", json={"force": True})
+
+    assert r_status.status_code == 200 and r_status.json()["result"]["initialized"] is True
+    assert r_reload.status_code == 200 and r_reload.json()["result"]["reloaded"] is True
+    assert r_drain.status_code == 200 and r_drain.json()["result"]["action"] == "drain"
+    assert r_restart.status_code == 200 and r_restart.json()["result"]["accepted"] is False
+    assert r_init.status_code == 200 and r_init.json()["result"]["already_initialized"] is True
+    assert r_init.json()["result"]["force_ignored"] is True
+
+
+def test_openviking_ops_all_aligned_routes():
+    plugin_path = (
+        Path(__file__).resolve().parents[2]
+        / "integrations"
+        / "antigravity"
+        / "openviking-ops"
+        / "server.py"
+    )
+    spec = importlib.util.spec_from_file_location("ov_ops_server_all_test", plugin_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    captured: list[tuple[str, str, dict | None]] = []
+
+    def fake_api_request(method: str, endpoint: str, params=None, body=None, timeout=None) -> str:
+        captured.append((method, endpoint, body))
+        return '{"status": "ok"}'
+
+    with patch.object(mod, "_api_request", side_effect=fake_api_request):
+        mod.openviking_reindex(target_uri="viking://resources/a", wait=True)
+        mod.openviking_commit(reason="ops snapshot")
+        mod.openviking_mv(source="viking://resources/a", target="viking://resources/b")
+        mod.openviking_rename(target_uri="viking://resources/dir/old.md", new_name="new.md")
+        mod.openviking_retry_dead_letter(max_count=5)
+        mod.openviking_server_control(action="status")
+        mod.openviking_server_init(force=False)
+
+    assert captured == [
+        ("POST", "/api/v1/content/reindex", {"uri": "viking://resources/a", "wait": True}),
+        ("POST", "/api/v1/snapshot/commit", {"message": "ops snapshot"}),
+        ("POST", "/api/v1/fs/mv", {"from_uri": "viking://resources/a", "to_uri": "viking://resources/b"}),
+        ("POST", "/api/v1/fs/mv", {"from_uri": "viking://resources/dir/old.md", "to_uri": "viking://resources/dir/new.md"}),
+        ("POST", "/api/v1/queue/retry_failed", {"max_items": 5}),
+        ("POST", "/api/v1/system/control", {"action": "status"}),
+        ("POST", "/api/v1/system/init", {"force": False}),
+    ]
