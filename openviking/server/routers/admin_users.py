@@ -68,12 +68,7 @@ async def register_user(
     validate_config_input(body.user_config)
     await validate_initial_user_config(service, user_ctx, body.user_config)
     manager = get_api_key_manager(request, for_write=True)
-    user_key = await manager.register_user(
-        account_id,
-        body.user_id,
-        str(resolved_role),
-        seed=body.seed,
-    )
+    user_key = await manager.register_user(account_id, body.user_id, str(resolved_role), seed=body.seed)
     await service.initialize_user_directories(user_ctx)
     await write_initial_user_config(service, user_ctx, body.user_config)
     result = {"account_id": account_id, "user_id": body.user_id}

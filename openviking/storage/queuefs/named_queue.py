@@ -526,14 +526,11 @@ class NamedQueue:
                         prepared.append(metadata)
             await self._async_agfs.write(clear_file, b"")
             return True
-        except asyncio.CancelledError:
+        except BaseException as e:
             if self._task_work_index is not None:
                 for metadata in prepared:
                     self._task_work_index.rollback_ack(self.name, metadata)
-            raise
-        except Exception as e:
-            if self._task_work_index is not None:
-                for metadata in prepared:
-                    self._task_work_index.rollback_ack(self.name, metadata)
+            if isinstance(e, asyncio.CancelledError) or not isinstance(e, Exception):
+                raise
             logger.error(f"[NamedQueue] Clear failed for {self.name}: {e}")
             return False

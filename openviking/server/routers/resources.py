@@ -16,10 +16,13 @@ from openviking.server.local_input_guard import require_remote_resource_source
 from openviking.server.models import Response
 from openviking.server.resource_ingest import ingest_temp_upload
 from openviking.server.responses import response_from_result
-from openviking.server.routers.filesystem import CpRequest, MvRequest
-from openviking.server.routers.filesystem import cp as copy_filesystem_entry
-from openviking.server.routers.filesystem import mv as move_filesystem_entry
-from openviking.server.routers.filesystem import rm as remove_filesystem_entry
+from openviking.server.routers.filesystem import (
+    CpRequest,
+    MvRequest,
+    cp as copy_filesystem_entry,
+    mv as move_filesystem_entry,
+    rm as remove_filesystem_entry,
+)
 from openviking.server.routers.resources_models import AddResourceRequest, AddSkillRequest
 from openviking.server.skill_source_metadata import persist_skill_source_metadata
 from openviking.server.telemetry import run_operation
@@ -63,10 +66,7 @@ async def copy_resource(
     """Copy a shared resource to another location in the shared subtree."""
     from_uri = _validate_shared_resource_uri(request.from_uri, _ctx, field_name="from_uri")
     to_uri = _validate_shared_resource_uri(request.to_uri, _ctx, field_name="to_uri")
-    return await copy_filesystem_entry(
-        CpRequest(from_uri=from_uri, to_uri=to_uri, recursive=request.recursive),
-        _ctx=_ctx,
-    )
+    return await copy_filesystem_entry(CpRequest(from_uri=from_uri, to_uri=to_uri, recursive=request.recursive), _ctx=_ctx)
 
 
 @router.post("/resources/mv")
@@ -77,10 +77,7 @@ async def move_resource(
     """Rename or move a shared resource within the shared subtree."""
     from_uri = _validate_shared_resource_uri(request.from_uri, _ctx, field_name="from_uri")
     to_uri = _validate_shared_resource_uri(request.to_uri, _ctx, field_name="to_uri")
-    return await move_filesystem_entry(
-        MvRequest(from_uri=from_uri, to_uri=to_uri),
-        _ctx=_ctx,
-    )
+    return await move_filesystem_entry(MvRequest(from_uri=from_uri, to_uri=to_uri), _ctx=_ctx)
 
 
 @router.delete("/resources")
