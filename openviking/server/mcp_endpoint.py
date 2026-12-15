@@ -4002,11 +4002,8 @@ async def mcp_lifespan():
 
 
 def create_mcp_app() -> ASGIApp:
-    """Create the MCP ASGI app with identity middleware.
+    """Create the MCP ASGI app with identity middleware and probe guard."""
+    from openviking.server.mcp_probe_guard import McpUnsupportedMethodMiddleware
 
-    IMPORTANT: call `mcp_lifespan()` inside the FastAPI lifespan BEFORE
-    serving requests. The session manager task group must be initialized.
-    """
-    starlette_app = mcp.streamable_http_app()
-    handler = starlette_app.routes[0].app
-    return _IdentityASGIMiddleware(handler)
+    handler = mcp.streamable_http_app().routes[0].app
+    return McpUnsupportedMethodMiddleware(_IdentityASGIMiddleware(handler))
