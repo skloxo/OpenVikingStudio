@@ -359,8 +359,26 @@ def _auto_sync_skills():
         logger.warning("技能自动同步异常: %s", e)
 
 
+def _wait_local_api_ready(timeout_sec: float = 20.0) -> None:
+    """Wait until local OpenViking HTTP port accepts TCP connections to avoid startup Errno 111."""
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(getattr(http_client, "base_url", "http://127.0.0.1:1933"))
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=0.5):
+                return
+        except OSError:
+            time.sleep(0.5)
+
+
 def _periodic_skill_sync_loop(interval_sec: int = 300):
-    """周期性长效自愈守护循环：每 5 分钟巡检一次本地技能并自动收录"""
+    """周期性长效自愈守护循环：待服务端口就绪后执行首轮同步，随后每 5 分钟巡检一次"""
+    _wait_local_api_ready()
     while True:
         try:
             _auto_sync_skills()
@@ -370,12 +388,7 @@ def _periodic_skill_sync_loop(interval_sec: int = 300):
 
 
 def start_skill_sync_worker():
-    """启动技能同步与常驻守护后台线程"""
-    threading.Thread(
-        target=_auto_sync_skills,
-        daemon=True,
-        name="skill-sync-initial"
-    ).start()
+    """启动单一技能同步守护后台线程（避免启动期双线程竞态与未监听自回环报错）"""
     threading.Thread(
         target=_periodic_skill_sync_loop,
         daemon=True,
