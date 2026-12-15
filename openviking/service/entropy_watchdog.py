@@ -240,18 +240,17 @@ class EntropyWatchdog:
         try:
             while self._running:
                 await asyncio.sleep(self._check_interval_seconds)
-                # 1. Periodic watchdog dream enforcement check
+                # 1. Periodic watchdog dream enforcement & cold-archive sweep
                 try:
+                    from openviking.service.memory_auto_archive import maybe_run_auto_cold_archive
                     self.check_and_enforce_dream_watchdog(dry_run=False, force=False)
+                    maybe_run_auto_cold_archive(self)
                 except Exception as w_e:
                     logger.debug("[EntropyWatchdog] Background watchdog enforcement skipped: %s", w_e)
 
                 # 2. System idle check
                 if self.is_system_idle():
-                    logger.info(
-                        "[EntropyWatchdog] System idle detected (>= %.0fs). Triggering background crystallization.",
-                        self._idle_threshold_seconds,
-                    )
+                    logger.info("[EntropyWatchdog] System idle (>= %.0fs), triggering crystallization.", self._idle_threshold_seconds)
                     self.trigger_crystallization_cycle(reason="idle_auto_cycle")
                     self._last_activity_time = time.time()
         except asyncio.CancelledError:

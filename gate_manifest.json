@@ -245,6 +245,7 @@
         "tests/unit/test_entity_grounder_and_miner.py",
         "tests/unit/test_skill_audit_symlinks.py",
         "tests/unit/test_memory_lifecycle_fsm.py",
+        "tests/unit/test_memory_auto_archive.py",
         "tests/unit/test_memory_purity_benchmark.py",
         "tests/unit/test_memory_conflict_resolver.py",
         "tests/unit/test_relations_store_and_graph.py",
