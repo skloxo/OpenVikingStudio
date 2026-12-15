@@ -297,3 +297,6 @@ line-ending = "auto"
 dev = [
     "pytest>=9.0.2",
 ]
+
+[tool.deptry]
+known_first_party = ["openviking", "openviking_cli", "openviking_gateway", "build_support"]
