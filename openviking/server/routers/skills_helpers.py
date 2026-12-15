@@ -44,33 +44,26 @@ def _agent_skills_root(ctx: RequestContext, target_uri: Optional[str] = None) ->
 async def _list_skills_from_root(
     service, ctx: RequestContext, root_uri: str
 ) -> list[Dict[str, Any]]:
-    """List skills from a specific root URI.
-
-    Filters out directory entries that do not look like a valid skill — i.e.
-    their abstract metadata does not yield a valid ``name`` (matching the same
-    rules ``add_skill`` enforces via ``validate_skill_name``).  If the abstract
-    is missing or unreadable we fall back to checking whether a SKILL.md file
-    exists under the entry; only then is the directory accepted.  This keeps
-    nested directories like ``<skill>/scripts`` out of the listing.
-    """
+    """List valid skill directories under ``root_uri``."""
     try:
         entries = await service.fs.ls(
-            root_uri,
-            ctx=ctx,
-            output="agent",
-            abs_limit=1024,
-            node_limit=1000,
+            root_uri, ctx=ctx, output="agent", abs_limit=1024, node_limit=1000
         )
     except NotFoundError:
         return []
 
+    alias_map: Dict[str, Any] = {}
+    try:
+        from openviking.service.skill_aliasing_router import SkillAliasingRouter
+        alias_map = SkillAliasingRouter().get_alias_map()
+    except Exception:
+        alias_map = {}
+
     results: list[Dict[str, Any]] = []
     for entry in entries:
-        if not (isinstance(entry, dict) and entry.get("isDir", False)):
-            continue
-        if not await _entry_looks_like_skill(service, ctx, entry):
-            continue
-        results.append(_skill_summary_from_entry(entry))
+        if isinstance(entry, dict) and entry.get("isDir", False):
+            if await _entry_looks_like_skill(service, ctx, entry):
+                results.append(_skill_summary_from_entry(entry, alias_map=alias_map))
     return results
 
 
@@ -166,7 +159,13 @@ def _parse_abstract_meta(abstract: str) -> Dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def _skill_summary_from_meta(name: str, root_uri: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+def _skill_summary_from_meta(
+    name: str,
+    root_uri: str,
+    meta: Dict[str, Any],
+    *,
+    alias_map: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     is_bundle = False
     scenario_count = 0
     scenarios: list[str] = []
@@ -193,9 +192,9 @@ def _skill_summary_from_meta(name: str, root_uri: str, meta: Dict[str, Any]) -> 
 
     if not is_bundle:
         try:
-            from openviking.service.skill_aliasing_router import SkillAliasingRouter
-            router = SkillAliasingRouter()
-            alias_map = router.get_alias_map()
+            if alias_map is None:
+                from openviking.service.skill_aliasing_router import SkillAliasingRouter
+                alias_map = SkillAliasingRouter().get_alias_map()
             if name in alias_map:
                 entry = alias_map[name]
                 if isinstance(entry, tuple) and len(entry) > 0:
@@ -248,7 +247,11 @@ def _read_skill_md_meta(skill_name: str) -> Dict[str, Any]:
     return {}
 
 
-def _skill_summary_from_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+def _skill_summary_from_entry(
+    entry: Dict[str, Any],
+    *,
+    alias_map: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     root_uri = entry.get("uri", "")
     name = entry.get("name") or _skill_name_from_uri(root_uri)
     meta = _parse_abstract_meta(entry.get("abstract", ""))
@@ -258,7 +261,7 @@ def _skill_summary_from_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
             for k in ("triggers", "description", "tags", "allowed_tools"):
                 if not meta.get(k) and disk_meta.get(k):
                     meta[k] = disk_meta[k]
-    return _skill_summary_from_meta(name, root_uri, meta)
+    return _skill_summary_from_meta(name, root_uri, meta, alias_map=alias_map)
 
 
 def _skill_summary_from_hit(hit: Dict[str, Any]) -> Dict[str, Any]:
@@ -276,13 +279,7 @@ def _skill_summary_from_hit(hit: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _skill_root_from_hit_uri(hit_uri: str) -> str:
-    """Strip a trailing chunk filename (e.g. ``.abstract.md``) from a hit URI.
-
-    Search results point at the indexed chunk file (typically ``.abstract.md``
-    sitting alongside ``SKILL.md`` inside the skill directory).  The summary
-    consumed by the CLI expects the URI to identify the skill directory itself,
-    so we trim a single trailing filename when one is present.
-    """
+    """Strip a trailing indexed filename (e.g. ``.abstract.md``) from a hit URI."""
     if not hit_uri:
         return ""
     trimmed = hit_uri.rstrip("/")

@@ -267,12 +267,7 @@ async def add_skill(
     service = get_service()
     target_uri = resolve_path_variables(request.target_uri).strip() if request.target_uri else ""
     if target_uri:
-        target_uri = validate_content_target_uri(
-            target_uri,
-            _ctx,
-            kind="skill",
-            field_name="target_uri",
-        )
+        target_uri = validate_content_target_uri(target_uri, _ctx, kind="skill", field_name="target_uri")
     data = request.data
     allow_local_path_resolution = False
     resolved = None
@@ -315,6 +310,8 @@ async def add_skill(
                     target_file = resolve_skills_root("default") / parent_bundle / "scenarios" / sc_filename
                     if target_file.parent.exists():
                         target_file.write_text(data, encoding="utf-8")
+                        from openviking.server.routers.skills_list_cache import invalidate_skills_list_cache
+                        invalidate_skills_list_cache()
                         if resolved:
                             await resolved.cleanup()
                         return Response(status="ok", result={
@@ -327,17 +324,15 @@ async def add_skill(
         logger.warning("add_skill alias absorption check failed: %s", exc, exc_info=True)
 
     async def _add() -> dict[str, Any]:
+        from openviking.server.routers.skills_list_cache import invalidate_skills_list_cache
         try:
             result = await service.resources.add_skill(
-                data=data,
-                ctx=_ctx,
-                wait=request.wait,
-                timeout=request.timeout,
+                data=data, ctx=_ctx, wait=request.wait, timeout=request.timeout,
                 allow_local_path_resolution=allow_local_path_resolution,
-                source_path_hint=source_path_hint,
-                target_uri=target_uri,
+                source_path_hint=source_path_hint, target_uri=target_uri,
             )
             await persist_skill_source_metadata(service, _ctx, result, source_metadata)
+            invalidate_skills_list_cache()
         except HTTPException:
             raise
         except ValueError as ve:

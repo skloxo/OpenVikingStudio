@@ -1,0 +1,103 @@
+"""Unit tests for skills list TTL cache and evolution lesson alias compatibility (#804)."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from openviking.server.identity import RequestContext, Role
+from openviking.server.mcp_tools import evolution_tools
+from openviking.server.routers import skills as skills_router
+from openviking.server.routers.skills_list_cache import invalidate_skills_list_cache
+from openviking.service.skill_event_bus import SkillEvent, SkillEventBus
+from openviking_cli.session.user_id import UserIdentifier
+
+
+@pytest.mark.asyncio
+async def test_list_skills_uses_ttl_cache_and_invalidates_on_event(monkeypatch):
+    invalidate_skills_list_cache()
+    calls = 0
+
+    async def _fake_list_from_root(service, ctx, root_uri):
+        nonlocal calls
+        calls += 1
+        if root_uri == "viking://agent/skills":
+            return [{"name": f"skill-{calls}", "uri": root_uri}]
+        return []
+
+    fake_service = SimpleNamespace(viking_fs=None)
+    ctx = RequestContext(user=UserIdentifier("default", "alice"), role=Role.USER)
+    monkeypatch.setattr(skills_router, "get_service", lambda: fake_service)
+    monkeypatch.setattr(skills_router, "_list_skills_from_root", _fake_list_from_root)
+
+    first = await skills_router.list_skills(_ctx=ctx)
+    second = await skills_router.list_skills(_ctx=ctx)
+    assert first.result["skills"] == second.result["skills"]
+    assert calls == 2  # agent + user on first call only; second call served from cache
+
+    # Emitting a mutation event on SkillEventBus bumps epoch and invalidates cache
+    SkillEventBus.get_instance().emit(SkillEvent.SKILL_UPDATED, {"name": "skill-1"})
+    third = await skills_router.list_skills(_ctx=ctx)
+    assert calls == 4
+    assert third.result["skills"][0]["name"] == "skill-3"
+
+
+@pytest.mark.asyncio
+async def test_record_evolution_lesson_accepts_title_alias_and_default_skill_name(monkeypatch):
+    writes: list[str] = []
+
+    async def _fake_write(*, uri: str, content: str, ctx, mode: str, wait: bool):
+        writes.append(uri)
+        return {"uri": uri}
+
+    fake_service = SimpleNamespace(fs=SimpleNamespace(write=AsyncMock(side_effect=_fake_write)))
+    ctx = RequestContext(user=UserIdentifier("default", "alice"), role=Role.ADMIN)
+    monkeypatch.setattr(evolution_tools, "get_service", lambda: fake_service)
+    monkeypatch.setattr(evolution_tools, "_get_ctx", lambda: ctx)
+
+    raw = await evolution_tools.openviking_record_evolution_lesson(
+        title="通用排查教训：缺失 skill_name 与 title 别名兼容",
+        root_cause="历史调用常传 title 和 root_cause 且省略 skill_name",
+        lesson="兼容 title/root_cause 别名并默认归入 general",
+    )
+    payload = json.loads(raw)
+    assert payload["status"] == "ok"
+    assert payload["most_evolved_skill"] == "general"
+    assert any("general_" in u for u in writes)
+
+
+@pytest.mark.asyncio
+async def test_record_evolution_lesson_fastmcp_schema_and_call_tool(monkeypatch):
+    from openviking.server.mcp_tools.shared import mcp
+
+    tools = {t.name: t for t in mcp._tool_manager.list_tools()}
+    tool = tools["openviking_record_evolution_lesson"]
+    required = set(tool.parameters.get("required") or [])
+    props = tool.parameters.get("properties") or {}
+    assert "skill_name" not in required
+    assert "lesson_title" not in required
+    assert {"title", "root_cause", "tags"} <= set(props)
+
+    writes: list[str] = []
+
+    async def _fake_write(*, uri: str, content: str, ctx, mode: str, wait: bool):
+        writes.append(uri)
+        return {"uri": uri}
+
+    fake_service = SimpleNamespace(fs=SimpleNamespace(write=AsyncMock(side_effect=_fake_write)))
+    ctx = RequestContext(user=UserIdentifier("default", "alice"), role=Role.ADMIN)
+    monkeypatch.setattr(evolution_tools, "get_service", lambda: fake_service)
+    monkeypatch.setattr(evolution_tools, "_get_ctx", lambda: ctx)
+
+    result = await mcp._tool_manager.call_tool(
+        "openviking_record_evolution_lesson",
+        {"title": "FastMCP Schema Validation", "lesson": "Annotated defaults work via FastMCP", "tags": ["test"]},
+    )
+    text = result[0].text if isinstance(result, list) else str(result)
+    payload = json.loads(text)
+    assert payload["status"] == "ok"
+    assert payload["most_evolved_skill"] == "general"
+    assert any("general_" in u for u in writes)

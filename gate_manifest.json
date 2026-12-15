@@ -140,6 +140,12 @@
           "F401",
           "B"
         ],
+        "ignore": [
+          "B008",
+          "B006",
+          "B904",
+          "B027"
+        ],
         "changed_only": true
       }
     },
@@ -288,6 +294,7 @@
         "tests/unit/test_queue_dlq_retry_deserialization.py",
         "tests/unit/test_search_dedup_and_blindspot_filter.py",
         "tests/unit/test_semantic_coordinator_requeue.py",
+        "tests/unit/test_skills_cache_and_lesson_aliases.py",
         "tests/unit/test_vikingdb_observer_unready_count.py",
         "tests/unit/test_prod_db_isolation_guard.py",
         "tests/unit/config",

@@ -41,6 +41,12 @@ from openviking.server.skill_source_metadata import (
     persist_skill_source_metadata,
     read_skill_source_metadata,
 )
+from openviking.server.routers.skills_list_cache import (
+    get_cached_skills_response,
+    invalidate_skills_list_cache,
+    make_skills_cache_key,
+    set_cached_skills_response,
+)
 from openviking.server.telemetry import run_operation
 from openviking.service.skill_integrity import (
     _read_skill_detail,
@@ -89,6 +95,11 @@ async def list_skills(
             status="ok", result={"root_uri": resolved_uri, "skills": skills, "total": len(skills)}
         )
     # 核心公理：技能为公共能力资产，唯一真相源为 viking://agent/skills
+    cache_key = make_skills_cache_key(service, _ctx, sort_by=sort_by)
+    cached_result = get_cached_skills_response(cache_key)
+    if cached_result is not None:
+        return Response(status="ok", result=cached_result)
+
     agent_skills = await _list_skills_from_root(service, _ctx, "viking://agent/skills")
     if getattr(_ctx, "shared_brain", False) and getattr(service, "viking_fs", None) is not None:
         user_ids = await list_shared_user_ids(service.viking_fs, _ctx)
@@ -115,15 +126,14 @@ async def list_skills(
     if sort_by == "roi":
         _sort_skills_by_roi(deduped_skills)
 
-    return Response(
-        status="ok",
-        result={
-            "root_uris": ["viking://agent/skills"],
-            "skills": deduped_skills,
-            "total": len(deduped_skills),
-            "sort_by": sort_by or "default",
-        },
-    )
+    payload = {
+        "root_uris": ["viking://agent/skills"],
+        "skills": deduped_skills,
+        "total": len(deduped_skills),
+        "sort_by": sort_by or "default",
+    }
+    set_cached_skills_response(cache_key, payload)
+    return Response(status="ok", result=payload)
 
 
 @router.post("/find")
@@ -462,6 +472,7 @@ async def update_skill(
     )
     from openviking.service.skill_event_bus import SkillEventBus, SkillEvent
     SkillEventBus.get_instance().emit(SkillEvent.SKILL_UPDATED, {"name": skill_name})
+    invalidate_skills_list_cache()
     return Response(
         status="ok",
         result=execution.result,
@@ -490,6 +501,7 @@ async def delete_skill(
 
     from openviking.service.skill_event_bus import SkillEventBus, SkillEvent
     SkillEventBus.get_instance().emit(SkillEvent.SKILL_DELETED, {"name": skill_name})
+    invalidate_skills_list_cache()
 
     return Response(status="ok", result=response_result)
 
