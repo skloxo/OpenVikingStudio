@@ -94,7 +94,6 @@
   "openviking/server/config.py": 334,
   "openviking/server/config_models.py": 315,
   "openviking/server/error_mapping.py": 524,
-  "openviking/server/mcp_endpoint.py": 3553,
   "openviking/server/oauth/provider.py": 402,
   "openviking/server/oauth/router.py": 432,
   "openviking/server/oauth/storage.py": 703,
