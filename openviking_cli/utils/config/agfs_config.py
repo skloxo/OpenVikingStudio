@@ -19,6 +19,11 @@ from openviking_cli.utils.config.agfs_config_backends import (
     S3Config,
 )
 
+from openviking_cli.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+
 class AGFSConfig(BaseModel):
     """Configuration for RAGFS (Rust-based AGFS)."""
 

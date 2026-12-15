@@ -36,7 +36,7 @@ class _RuntimeConfigRefreshMixin:
         changed_sections: Optional[frozenset[str]] = None,
         old_settings: Any = _NO_OLD_SETTINGS,
         creating: bool = False,
-    ) -> A:
+    ) -> Any:
         """Build an Account model and run injected cross-publication checks."""
         account = self._build_account(settings)
         # The source may contain changes rejected by a previous refresh.

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0
 from __future__ import annotations
 
+import asyncio
 import threading
 import weakref
 from pathlib import Path
@@ -12,12 +13,8 @@ from pydantic import BaseModel, Field, PrivateAttr, ValidationInfo, model_valida
 from openviking_cli.utils.config.runtime_field import RuntimeField
 
 from .vlm_config_models import (
-    VLMCredential,
-    VLMMediaConfig,
-    _bind_token_usage_tracker,
-    _has_codex_auth_available,
-    _load_codex_auth_module,
-    _normalize_provider_name,
+    VLMCredential, VLMMediaConfig, _bind_token_usage_tracker,
+    _has_codex_auth_available, _load_codex_auth_module, _normalize_provider_name,
 )
 from .vlm_config_runtime import _VLMInstanceMixin
 

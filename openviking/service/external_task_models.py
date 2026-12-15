@@ -9,8 +9,11 @@ import base64
 import hashlib
 import json
 from dataclasses import asdict, dataclass, replace
-from typing import Any, Awaitable, Callable, Iterable, Mapping, Protocol
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterable, Mapping, Protocol
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    from openviking.service.external_task_service import ExternalTaskService
 
 from openviking.crypto.encryptor import MAGIC, build_credential_encryptor
 from openviking.pyagfs import GitConcurrentCommitError
@@ -143,7 +146,6 @@ __all__ = [
     "ExternalTaskError",
     "ExternalTaskRetryExhaustedError",
     "ExternalTaskProvider",
-    "ExternalTaskService",
     "ExternalTaskSnapshot",
     "get_external_task_service",
     "set_external_task_service",

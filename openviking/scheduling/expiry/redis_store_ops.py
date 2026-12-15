@@ -263,10 +263,8 @@ class _RedisExpiryOpsMixin:
         try:
             import redis.asyncio  # noqa: F401 - validate the optional dependency
         except ImportError as exc:
-            raise StoreOperationError(
-                "dependency_missing",
-                "Redis expiry scheduling requires the 'expiry' optional dependency",
-            ) from exc
+            raise StoreOperationError("dependency_missing", "Redis expiry scheduling requires the 'expiry' optional dependency") from exc
+        from .redis_store import create_redis_client
         self._client = create_redis_client(self._config)
         try:
             await self._client.ping()

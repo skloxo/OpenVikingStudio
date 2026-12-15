@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0
 from __future__ import annotations
 
-from typing import Any, Dict
+import logging
+from typing import TYPE_CHECKING, Any, Dict
 
 from pydantic import ValidationError
 
@@ -11,6 +12,10 @@ from .log_config import LogConfig
 from .memory_config import MemoryConfig
 from .open_viking_config_models import ParserRuntimeConfig
 from .open_viking_config_singleton import _get_config_logger
+
+if TYPE_CHECKING:
+    from .open_viking_config import OpenVikingConfig
+    from .vlm_config import VLMConfig
 
 
 class _OpenVikingConfigSerdeMixin:

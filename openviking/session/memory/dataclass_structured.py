@@ -138,6 +138,8 @@ class FaultTolerantBaseModel(BaseModel):
             return None
 
         if isinstance(origin_type, type) and issubclass(origin_type, Enum):
+            from openviking.session.memory.dataclass import LinkType
+
             if origin_type is LinkType:
                 try:
                     return origin_type(value)

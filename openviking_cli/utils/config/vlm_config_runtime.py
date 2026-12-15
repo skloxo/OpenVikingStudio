@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import threading
 import weakref
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
 
-from .vlm_config_models import VLMCredential, _bind_token_usage_tracker, _has_codex_auth_available
+from .vlm_config_models import VLMCredential, _bind_token_usage_tracker, _has_codex_auth_available, _load_codex_auth_module
 
 
 class _VLMInstanceMixin:
@@ -15,12 +16,7 @@ class _VLMInstanceMixin:
 
     def _has_legacy_provider_config(self) -> bool:
         """Check if there's legacy provider config (not credentials-based)."""
-        return (
-            self.provider is not None
-            or self.api_key is not None
-            or self.api_base is not None
-            or self.providers
-        )
+        return bool(self.provider is not None or self.api_key is not None or self.api_base is not None or self.providers)
 
     def _get_credential_api_key(self, cred: VLMCredential) -> str | None:
         """Get effective API key for a credential, checking providers dict."""
