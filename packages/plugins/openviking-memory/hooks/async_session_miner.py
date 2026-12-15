@@ -52,8 +52,8 @@ LOG_FILE = PLUGIN_DIR / "session_miner.log"
 STATE_DIR = PLUGIN_DIR / ".state"
 
 MINER_LOCK_STALE_SECONDS = 60.0
-SPLIT_SIZE_BYTES = 2 * 1024 * 1024  # 2MB
-SPLIT_STEP_THRESHOLD = 300
+SPLIT_SIZE_BYTES = int(os.environ.get("OPENVIKING_SPLIT_SIZE_MB", "8")) * 1024 * 1024  # 8MB
+SPLIT_STEP_THRESHOLD = int(os.environ.get("OPENVIKING_SPLIT_STEP_THRESHOLD", "1500"))
 
 
 def log(msg: str) -> None:
@@ -185,15 +185,17 @@ def maybe_write_split_advisory(
     """Write .state/split_advisory_<conv_hash>.json when session exceeds size/step threshold."""
     if not conv_id:
         return None
+    if os.environ.get("OPENVIKING_SPLIT_ADVISORY_ENABLED", "1").strip().lower() in ("0", "false", "off", "no"):
+        return None
     try:
         size_bytes = transcript_path.stat().st_size if transcript_path.exists() else 0
     except OSError:
         size_bytes = 0
 
     reasons: List[str] = []
-    if size_bytes >= size_threshold:
+    if size_threshold > 0 and size_bytes >= size_threshold:
         reasons.append(f"size>={size_threshold // (1024 * 1024)}MB")
-    if step_count >= step_threshold:
+    if step_threshold > 0 and step_count >= step_threshold:
         reasons.append(f"steps>={step_threshold}")
     if not reasons:
         return None

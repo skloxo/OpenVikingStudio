@@ -481,7 +481,10 @@ def test_d1_d2_split_advisory_written_by_miner_and_consumed_once_by_pre_hook(tmp
         encoding="utf-8",
     )
 
-    advisory_path = miner.maybe_write_split_advisory(state_dir, conv_id, transcript, step_count=305)
+    # Normal 305-step session should NOT trigger advisory under 1500-step default
+    assert miner.maybe_write_split_advisory(state_dir, conv_id, transcript, step_count=305) is None
+
+    advisory_path = miner.maybe_write_split_advisory(state_dir, conv_id, transcript, step_count=1505)
     assert advisory_path is not None and advisory_path.exists()
     advisory_data = json.loads(advisory_path.read_text(encoding="utf-8"))
     assert advisory_data["shown"] is False
@@ -492,12 +495,16 @@ def test_d1_d2_split_advisory_written_by_miner_and_consumed_once_by_pre_hook(tmp
     assert json.loads(advisory_path.read_text(encoding="utf-8"))["shown"] is True
 
     # Miner re-run does NOT reset shown=True back to False
-    assert miner.maybe_write_split_advisory(state_dir, conv_id, transcript, step_count=310) is None
+    assert miner.maybe_write_split_advisory(state_dir, conv_id, transcript, step_count=1510) is None
     assert json.loads(advisory_path.read_text(encoding="utf-8"))["shown"] is True
 
     # Next PreInvocation does NOT re-show advisory
     out2, _, _ = _run_pre_hook(plugin_dir, {"transcriptPath": str(transcript)}, search_items=[])
     assert out2 == {}
+
+    # Explicit env switch disables advisory even above threshold
+    with mock.patch.dict(os.environ, {"OPENVIKING_SPLIT_ADVISORY_ENABLED": "0"}):
+        assert miner.maybe_write_split_advisory(state_dir, "conv-disabled", transcript, step_count=5000) is None
 
 
 # --- D3 & D4: session_split.py 4-way circuit breakers & graceful fallback ---
