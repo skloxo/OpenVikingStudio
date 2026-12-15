@@ -392,6 +392,45 @@
         "tests/e2e/test_studio_smoke.py"
       ],
       "optional": true
+    },
+    {
+      "id": "smoke_roundtrip",
+      "name": "Isolated FastAPI Live HTTP Smoke Roundtrip (WSL2)",
+      "tier": "heavy",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "smoke_roundtrip",
+      "config": {
+        "smoke_cmd": [
+          "wsl",
+          "-d",
+          "Ubuntu-24.04",
+          "--cd",
+          "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
+          "python3",
+          "scripts/smoke_roundtrip_ovs.py"
+        ],
+        "timeout_s": 60
+      },
+      "optional": true
+    },
+    {
+      "id": "schemathesis",
+      "name": "OpenAPI Fuzz Contract Check (Schemathesis)",
+      "tier": "heavy",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "schemathesis",
+      "config": {
+        "schema": "http://127.0.0.1:1933/openapi.json",
+        "base_url": "http://127.0.0.1:1933",
+        "checks": "not_a_server_error",
+        "max_examples": 10,
+        "timeout_s": 120
+      },
+      "optional": true
     }
   ],
   "shared_registry": [
