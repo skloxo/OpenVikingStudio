@@ -8,6 +8,7 @@ endpoints to check completion, results, or errors.
 """
 
 import logging
+import time
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
@@ -33,6 +34,12 @@ from openviking_cli.exceptions import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["tasks"])
+_ROOT_STORE_SYNC_TTL_S = 10.0
+_ROOT_STORE_SYNC_AT: Dict[int, float] = {}
+
+
+def _invalidate_root_store_sync() -> None:
+    _ROOT_STORE_SYNC_AT.clear()
 
 
 def _scoped_user_id(ctx: RequestContext) -> Optional[str]:
@@ -377,41 +384,15 @@ async def list_tasks(
     fetch_limit = TaskTracker.MAX_TASKS if (pagination == "cursor" or q) else limit
     tasks_by_id = {}
     if _ctx.role == Role.ROOT:
-        all_store_tasks = []
-        if hasattr(tracker._store, "list_all"):
+        now = time.monotonic()
+        if hasattr(tracker._store, "list_all") and (now - _ROOT_STORE_SYNC_AT.get(id(tracker), 0.0)) >= _ROOT_STORE_SYNC_TTL_S:
             try:
-                for payload in await tracker._store.list_all():
-                    all_store_tasks.append(tracker._record_from_payload(payload))
+                all_store_tasks = [tracker._record_from_payload(p) for p in await tracker._store.list_all()]
                 tracker._merge_loaded_tasks(all_store_tasks)
+                _ROOT_STORE_SYNC_AT[id(tracker)] = time.monotonic()
             except Exception:
                 pass
-        system_tasks = await tracker.list_tasks(
-            task_type=task_type,
-            status=status,
-            resource_id=resource_id,
-            limit=fetch_limit,
-            account_id=SYSTEM_TASK_ACCOUNT_ID,
-            user_id=SYSTEM_TASK_USER_ID,
-        )
-        default_tasks = await tracker.list_tasks(
-            task_type=task_type,
-            status=status,
-            resource_id=resource_id,
-            limit=fetch_limit,
-            account_id="default",
-            user_id=None,
-        )
-        cached_tasks = await tracker.list_tasks(
-            task_type=task_type,
-            status=status,
-            resource_id=resource_id,
-            limit=fetch_limit,
-        )
-        for task in cached_tasks:
-            tasks_by_id[task.task_id] = task
-        for task in default_tasks:
-            tasks_by_id[task.task_id] = task
-        for task in system_tasks:
+        for task in await tracker.list_tasks(task_type=task_type, status=status, resource_id=resource_id, limit=fetch_limit):
             tasks_by_id[task.task_id] = task
     else:
         user_tasks = await tracker.list_tasks(
@@ -474,6 +455,7 @@ async def delete_task_endpoint(
             code="NOT_FOUND",
             details={"resource": task_id, "type": "task"},
         )
+    _invalidate_root_store_sync()
     return Response(status="ok", result={"task_id": task_id, "deleted": True})
 
 
@@ -489,6 +471,7 @@ async def clear_failed_tasks(
         account_id=account_id,
         user_id=user_id,
     )
+    _invalidate_root_store_sync()
     return Response(status="ok", result={"deleted_count": deleted_count})
 
 

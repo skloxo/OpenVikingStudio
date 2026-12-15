@@ -216,3 +216,65 @@ async def test_mcp_find_uses_bounded_overfetch_and_honors_limit(monkeypatch):
     out = await search_tools.find(query="GateKit", limit=4, read_content=False)
     assert captured_limits == [16]
     assert "Found 4 item(s):" in out
+
+
+@pytest.mark.asyncio
+async def test_client_caps_probe_cache_reuses_within_ttl_and_bypasses_on_full():
+    from openviking.server.routers.client_caps_probe_cache import get_or_run_probes, invalidate_probes_cache
+
+    invalidate_probes_cache()
+    calls = 0
+
+    async def _runner():
+        nonlocal calls
+        calls += 1
+        return {"memory": {"status": "ok", "seq": calls}}
+
+    key = ("default", "alice", "root", "openviking-memory", 34, 3)
+    first = await get_or_run_probes(key, _runner, force_refresh=False, ttl_seconds=30.0)
+    second = await get_or_run_probes(key, _runner, force_refresh=False, ttl_seconds=30.0)
+    third = await get_or_run_probes(key, _runner, force_refresh=True, ttl_seconds=30.0)
+    assert calls == 2
+    assert first["memory"]["seq"] == 1
+    assert second["memory"]["seq"] == 1
+    assert third["memory"]["seq"] == 2
+
+
+@pytest.mark.asyncio
+async def test_tasks_root_list_avoids_redundant_store_scans_within_ttl(monkeypatch):
+    from openviking.server.routers import tasks as tasks_router
+
+    tasks_router._invalidate_root_store_sync()
+    list_all_calls = 0
+    list_tasks_calls = 0
+
+    class _FakeStore:
+        async def list_all(self):
+            nonlocal list_all_calls
+            list_all_calls += 1
+            return [{"task_id": "t1"}]
+
+    class _FakeTracker:
+        _store = _FakeStore()
+
+        def _record_from_payload(self, p):
+            return SimpleNamespace(task_id=p["task_id"], created_at=1.0, to_dict=lambda: p)
+
+        def _merge_loaded_tasks(self, recs):
+            pass
+
+        async def list_tasks(self, **kwargs):
+            nonlocal list_tasks_calls
+            list_tasks_calls += 1
+            assert kwargs.get("account_id") is None
+            return [SimpleNamespace(task_id="t1", created_at=1.0, to_dict=lambda: {"task_id": "t1"})]
+
+    fake_tracker = _FakeTracker()
+    monkeypatch.setattr(tasks_router, "get_task_tracker", lambda: fake_tracker)
+    ctx = RequestContext(user=UserIdentifier("default", "root"), role=Role.ROOT)
+
+    r1 = await tasks_router.list_tasks(task_type=None, status=None, resource_id=None, q=None, pagination=None, cursor=None, limit=50, _ctx=ctx)
+    r2 = await tasks_router.list_tasks(task_type=None, status=None, resource_id=None, q=None, pagination=None, cursor=None, limit=50, _ctx=ctx)
+    assert list_all_calls == 1
+    assert list_tasks_calls == 2
+    assert len(r1.result) == 1 and len(r2.result) == 1

@@ -397,6 +397,8 @@ async def save_user_assembly(payload: UserAssemblyPayload, request: Request):
             detail=f"Cross-tenant assembly write denied for {target_user}@{target_account}",
         )
     _save_user_assembly_data(target_account, target_user, payload.selected_tools, payload.hooks_state)
+    from openviking.server.routers.client_caps_probe_cache import invalidate_probes_cache
+    invalidate_probes_cache()
     return {
         "status": "ok",
         "message": f"用户 [{target_user}] 插件能力装配策略已安全持久化到云端单一真相源！",
@@ -444,7 +446,8 @@ async def get_client_capabilities(
         authed_tools = OPS_17_TOOLS
         authed_hooks = [h for h in OPS_2_HOOKS if hooks_state.get(h["id"], True)]
         ops_ver = get_plugin_manifest_version("openviking-ops", "1.0.6")
-        probes = {} if skip_probes else await _run_full_probes(auth_info, ops_count=len(authed_tools), total_tools=len(authed_tools), active_hooks=len(authed_hooks), target_plugin="openviking-ops")
+        from openviking.server.routers.client_caps_probe_cache import get_or_run_probes
+        probes = {} if skip_probes else await get_or_run_probes((auth_info["account_id"], auth_info["user_id"], auth_info["role"], "openviking-ops", len(authed_tools), len(authed_hooks)), lambda: _run_full_probes(auth_info, ops_count=len(authed_tools), total_tools=len(authed_tools), active_hooks=len(authed_hooks), target_plugin="openviking-ops"), force_refresh=(probe_mode == "full"))
         return {
             "status": "ok", "authenticated": True, "version": __version__, "kernel_version": __version__, "plugin_version": ops_ver, "hot_reload_synced": True,
             "user_id": auth_info["user_id"], "account_id": auth_info["account_id"], "role": auth_info["role"],
@@ -465,7 +468,8 @@ async def get_client_capabilities(
         authed_tools = FLEET_2_TOOLS
         authed_hooks = [h for h in FLEET_1_HOOKS if hooks_state.get(h["id"], True)]
         fleet_ver = get_plugin_manifest_version("fleet-mesh", "1.0.2")
-        probes = {} if skip_probes else await _run_full_probes(auth_info, fleet_count=len(authed_tools), total_tools=len(authed_tools), active_hooks=len(authed_hooks), target_plugin="fleet-mesh")
+        from openviking.server.routers.client_caps_probe_cache import get_or_run_probes
+        probes = {} if skip_probes else await get_or_run_probes((auth_info["account_id"], auth_info["user_id"], auth_info["role"], "fleet-mesh", len(authed_tools), len(authed_hooks)), lambda: _run_full_probes(auth_info, fleet_count=len(authed_tools), total_tools=len(authed_tools), active_hooks=len(authed_hooks), target_plugin="fleet-mesh"), force_refresh=(probe_mode == "full"))
         return {
             "status": "ok", "authenticated": True, "version": __version__, "kernel_version": __version__, "plugin_version": fleet_ver, "hot_reload_synced": True,
             "user_id": auth_info["user_id"], "account_id": auth_info["account_id"], "role": auth_info["role"],
@@ -481,13 +485,8 @@ async def get_client_capabilities(
     authed_tools = [t for t in BATTLEFIELD_34_TOOLS if t["id"] in selected_tools_set] or BATTLEFIELD_34_TOOLS
     authed_hooks = [h for h in MEMORY_3_HOOKS if hooks_state.get(h["id"], True)]
     mem_ver = get_plugin_manifest_version("openviking-memory", "2.0.27")
-    probes = {} if skip_probes else await _run_full_probes(
-        auth_info,
-        mem_count=len(authed_tools),
-        total_tools=len(authed_tools),
-        active_hooks=len(authed_hooks),
-        target_plugin="openviking-memory",
-    )
+    from openviking.server.routers.client_caps_probe_cache import get_or_run_probes
+    probes = {} if skip_probes else await get_or_run_probes((auth_info["account_id"], auth_info["user_id"], auth_info["role"], "openviking-memory", len(authed_tools), len(authed_hooks)), lambda: _run_full_probes(auth_info, mem_count=len(authed_tools), total_tools=len(authed_tools), active_hooks=len(authed_hooks), target_plugin="openviking-memory"), force_refresh=(probe_mode == "full"))
     return {
         "status": "ok",
         "authenticated": auth_info["authenticated"],
