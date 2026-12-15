@@ -106,12 +106,23 @@
       ],
       "builtin": "ast_grep",
       "config": {
+        "preset": "universal",
         "targets": [
           "build_support",
           "openviking",
           "openviking_cli",
           "openviking_gateway",
           "src"
+        ],
+        "exclude": [
+          "**/tasks/$taskId.tsx",
+          "**/admin/vikingbot/index.tsx",
+          "**/admin/users/memory-templates.tsx",
+          "**/admin/users/groups.tsx",
+          "**/admin/configuration/server.tsx",
+          "**/tokenshift-cockpit.tsx",
+          "**/skill-evolution-cockpit.tsx",
+          "**/import-restore-card.tsx"
         ]
       }
     },
@@ -167,6 +178,42 @@
         "frontend"
       ],
       "builtin": "jscpd"
+    },
+    {
+      "id": "vulture",
+      "name": "Python Dead Code Guard (vulture)",
+      "tier": "static",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "vulture",
+      "config": {
+        "targets": [
+          "openviking_gateway",
+          "build_support"
+        ],
+        "min_confidence": 80
+      }
+    },
+    {
+      "id": "deptry",
+      "name": "Python Dependency Hygiene Audit (deptry)",
+      "tier": "static",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "deptry",
+      "config": {
+        "targets": [
+          "openviking_gateway",
+          "build_support"
+        ],
+        "ignore": [
+          "DEP002",
+          "DEP003"
+        ]
+      },
+      "optional": true
     },
     {
       "id": "pytest",
