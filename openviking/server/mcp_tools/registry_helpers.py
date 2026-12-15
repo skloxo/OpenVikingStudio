@@ -7,7 +7,6 @@ from mcp.server.fastmcp import FastMCP
 import asyncio
 import functools
 import inspect
-from pathlib import Path
 from typing import Any, Dict, Optional
 
 from openviking.server.mcp_tools.shared import _mcp_ctx, logger, mcp

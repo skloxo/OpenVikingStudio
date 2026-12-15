@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from openviking.server.mcp_tools.shared import _READ_ONLY_TOOL_ANNOTATIONS, _RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS
 
-import json
-import time
 from typing import Any, Dict
 
-from openviking.server.mcp_tools.shared import _get_ctx, get_service, logger, mcp
+from openviking.server.mcp_tools.shared import mcp
 
 
 @mcp.tool(annotations=_READ_ONLY_TOOL_ANNOTATIONS)

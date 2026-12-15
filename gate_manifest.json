@@ -119,7 +119,7 @@
     },
     {
       "id": "ruff",
-      "name": "Ruff Python Syntax & Undefined-Name Guard",
+      "name": "Ruff Python Lint & Bugbear Guard (changed_only)",
       "tier": "static",
       "domains": [
         "backend"
@@ -136,8 +136,11 @@
           "E9",
           "F63",
           "F7",
-          "F82"
-        ]
+          "F82",
+          "F401",
+          "B"
+        ],
+        "changed_only": true
       }
     },
     {
@@ -187,6 +190,28 @@
       }
     },
     {
+      "id": "import_guard",
+      "name": "Python Internal Import Integrity Guard",
+      "tier": "static",
+      "domains": [
+        "backend"
+      ],
+      "builtin": "import_guard",
+      "config": {
+        "targets": [
+          "build_support",
+          "openviking",
+          "openviking_cli",
+          "openviking_gateway"
+        ],
+        "ignore_modules": [
+          "openviking.storage.resource_rfv",
+          "openviking.service.task_store_mysql",
+          "openviking.resource.watch_store_mysql"
+        ]
+      }
+    },
+    {
       "id": "deptry",
       "name": "Python Dependency Hygiene Audit (deptry)",
       "tier": "static",
@@ -203,28 +228,39 @@
           "DEP002",
           "DEP003"
         ]
-      },
-      "optional": true
+      }
     },
     {
       "id": "pytest",
-      "name": "Python Unit Tests (WSL2)",
+      "name": "Python Unit Tests (WSL2 ext4)",
       "tier": "heavy",
       "domains": [
         "backend"
       ],
       "cwd": ".",
+      "wsl_ext4": {
+        "distro": "Ubuntu-24.04",
+        "stage_dir": "/tmp/ov_gate_pytest",
+        "sync_paths": [
+          "openviking",
+          "openviking_cli",
+          "openviking_gateway",
+          "scripts",
+          "tests",
+          "pyproject.toml"
+        ],
+        "symlink_paths": [
+          "examples",
+          "packages",
+          "build_support",
+          "docs",
+          "mcp-openviking"
+        ]
+      },
+      "auto_pytest_xdist": true,
+      "xdist_max_workers": 4,
       "cmd": [
-        "wsl",
-        "-d",
-        "Ubuntu-24.04",
-        "--cd",
-        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
-        "python3",
-        "scripts/wsl_fast_gate.py",
-        "pytest",
-        "-n",
-        "4",
+        "/home/skloxo/.local/bin/pytest",
         "-o",
         "addopts=",
         "-q",
@@ -287,15 +323,25 @@
         "frontend"
       ],
       "cwd": ".",
+      "wsl_ext4": {
+        "distro": "Ubuntu-24.04",
+        "stage_dir": "/tmp/ov_gate_vitest",
+        "sync_paths": [
+          "src",
+          "package.json",
+          "tsconfig.json",
+          "vite.config.ts"
+        ],
+        "symlink_paths": [
+          "docs",
+          {
+            "link": "node_modules",
+            "target": "/home/skloxo/services/openviking/node_modules"
+          }
+        ]
+      },
       "cmd": [
-        "wsl",
-        "-d",
-        "Ubuntu-24.04",
-        "--cd",
-        "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
-        "python3",
-        "scripts/wsl_fast_gate.py",
-        "vitest",
+        "./node_modules/.bin/vitest",
         "run",
         "src",
         "--reporter=dot"
@@ -407,8 +453,7 @@
           "scripts/smoke_roundtrip_ovs.py"
         ],
         "timeout_s": 60
-      },
-      "optional": true
+      }
     },
     {
       "id": "schemathesis",

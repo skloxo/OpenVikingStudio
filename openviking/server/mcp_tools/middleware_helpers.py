@@ -2,12 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0
 from __future__ import annotations
 
-import json
-import os
 from typing import Any, Optional
 from starlette.types import Scope
 
-from openviking.server.mcp_tools.shared import get_server_config, logger
 
 
 def _scope_to_origin(scope: Scope) -> Optional[str]:

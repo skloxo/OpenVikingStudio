@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from typing import Any, Dict, Literal, Optional, Union
 from pydantic import BaseModel, Field
 from openviking_cli.exceptions import DeadlineExceededError, InvalidArgumentError, NotFoundError
 
-from openviking.server.mcp_tools.shared import (_DESTRUCTIVE_TOOL_ANNOTATIONS, _RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, logger, mcp)
+from openviking.server.mcp_tools.shared import (_DESTRUCTIVE_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, logger, mcp)
 
 
 import os
@@ -122,7 +121,7 @@ async def write(
             if isinstance(ctx, dict):
                 ctx["skip_gatekeeper"] = True
             elif hasattr(ctx, "skip_gatekeeper"):
-                setattr(ctx, "skip_gatekeeper", True)
+                ctx.skip_gatekeeper = True
 
     effective_timeout = (
         timeout if timeout is not None else (_DEFAULT_MCP_WRITE_WAIT_TIMEOUT if wait else None)

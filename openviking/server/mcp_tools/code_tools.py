@@ -5,11 +5,9 @@ from __future__ import annotations
 from openviking.server.mcp_tools.shared import _READ_ONLY_TOOL_ANNOTATIONS, _resolve_mcp_workspace_uri
 from openviking.server.mcp_tools.search_tools import _format_search_result
 
-import json
-from pathlib import Path
 from openviking.server.identity import RequestContext
 
-from openviking.server.mcp_tools.shared import _get_ctx, get_service, logger, mcp
+from openviking.server.mcp_tools.shared import _get_ctx, get_service, mcp
 
 
 def _safe_resolve_target_uri(target_uri: str, ctx: RequestContext) -> str:

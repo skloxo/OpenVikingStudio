@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from openviking.server.mcp_tools.shared import _READ_ONLY_TOOL_ANNOTATIONS, _RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS, _resolve_mcp_workspace_uri
 
-import json
 from typing import List, Optional, Union
 from openviking.core.path_variables import resolve_path_variables
 
-from openviking.server.mcp_tools.shared import _get_ctx, get_service, logger, mcp
+from openviking.server.mcp_tools.shared import _get_ctx, get_service, mcp
 
 
 @mcp.tool(annotations=_RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS)

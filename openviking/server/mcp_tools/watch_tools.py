@@ -5,11 +5,9 @@ from __future__ import annotations
 from openviking.server.mcp_tools.shared import _RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS, _resolve_mcp_workspace_uri
 
 import os
-import re
-from typing import List, Optional
-from openviking_cli.exceptions import PermissionDeniedError
+from typing import Optional
 
-from openviking.server.mcp_tools.shared import (_DESTRUCTIVE_TOOL_ANNOTATIONS, _READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _request_url_ctx, get_server_config, get_service, logger, mcp)
+from openviking.server.mcp_tools.shared import (_READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _request_url_ctx, get_server_config, get_service, mcp)
 
 
 def _resolve_public_base_url() -> tuple[str, str]:

@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: AGPL-3.0
 from __future__ import annotations
 
-import json
-from typing import Any, List, Optional
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send

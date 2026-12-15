@@ -5,12 +5,10 @@ from __future__ import annotations
 from openviking.server.mcp_tools.shared import _RETRY_SAFE_DESTRUCTIVE_TOOL_ANNOTATIONS
 from openviking.server.mcp_tools.search_tools import _format_tags
 
-import asyncio
-import time
 from typing import Any, List, Literal, Optional
 from openviking_cli.exceptions import InvalidArgumentError, NotFoundError
 
-from openviking.server.mcp_tools.shared import (_DESTRUCTIVE_TOOL_ANNOTATIONS, _READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, logger, mcp)
+from openviking.server.mcp_tools.shared import (_READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, mcp)
 
 
 @mcp.tool(name="list", annotations=_READ_ONLY_TOOL_ANNOTATIONS)

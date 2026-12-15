@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from openviking.server.mcp_tools.shared import _DESTRUCTIVE_TOOL_ANNOTATIONS
 
-import asyncio
 import json
 from typing import Dict, List, Literal, Optional, Union
 from openviking.retrieve.context_assembler import DEFAULT_MAX_TOKENS, AssembleParams, assemble_context
@@ -12,7 +11,7 @@ from openviking.server.routers.search import resolve_search_filter
 from openviking.utils.tags import normalize_search_tags
 from openviking_cli.exceptions import InvalidArgumentError
 
-from openviking.server.mcp_tools.shared import (_READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, logger, mcp)
+from openviking.server.mcp_tools.shared import (_READ_ONLY_TOOL_ANNOTATIONS, _get_ctx, _resolve_mcp_workspace_uri, get_service, mcp)
 
 
 def _format_tags(tags: Optional[List[str]]) -> str:

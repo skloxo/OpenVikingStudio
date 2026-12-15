@@ -2,24 +2,19 @@
 # SPDX-License-Identifier: AGPL-3.0
 from __future__ import annotations
 
-import asyncio
 from pathlib import PurePosixPath
-from typing import List, Optional, Union
+from typing import Optional, Union
 from mcp.types import ContentBlock, TextContent
 from openviking_cli.exceptions import OpenVikingError
 
 from openviking.server.mcp_media_helpers import (
-    _MCP_AUDIO_EXTENSIONS,
-    _MCP_IMAGE_EXTENSIONS,
     _MCP_MEDIA_MAX_BYTES,
-    _MCP_VIDEO_EXTENSIONS,
     _is_mcp_audio_uri,
     _is_mcp_image_uri,
     _is_mcp_video_uri,
     _mcp_audio_content,
     _mcp_image_content,
     _mcp_media_download_hint,
-    _mcp_uri_suffix,
     _sniff_mcp_audio_mime_type,
     _sniff_mcp_image_mime_type,
 )

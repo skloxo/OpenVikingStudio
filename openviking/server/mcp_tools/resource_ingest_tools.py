@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from openviking.server.mcp_tools.shared import get_server_config
 
-import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import quote
@@ -16,9 +15,8 @@ from openviking.server.local_input_guard import TEMP_FILE_ID_RE, is_remote_resou
 from openviking.server.upload_token_store import upload_token_store
 from openviking_cli.exceptions import InvalidArgumentError, PermissionDeniedError
 
-from openviking.server.mcp_tools.shared import (_OPEN_WORLD_DESTRUCTIVE_TOOL_ANNOTATIONS, TempUploadStore, _get_ctx, _resolve_mcp_workspace_uri, get_service, ingest_temp_upload, logger, mcp)
+from openviking.server.mcp_tools.shared import (_OPEN_WORLD_DESTRUCTIVE_TOOL_ANNOTATIONS, TempUploadStore, _get_ctx, get_service, ingest_temp_upload, mcp)
 from openviking.server.mcp_tools.watch_tools import (_maybe_sitemap_hint, _resolve_public_base_url)
-from openviking.server.mcp_tools.write_tools import _indexing_hint
 
 
 _DEFAULT_UPLOAD_TTL_SECONDS = 600
