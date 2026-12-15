@@ -11,13 +11,13 @@ import hashlib
 import json
 import time
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from openviking.core.namespace_policy import is_system_uri
-from openviking.core.retrieval_types import SearchType
 from openviking.models.rerank import RerankClient
 from openviking.retrieve.rerank_scoring import Reranker
 from openviking.server.identity import RequestContext
+from openviking.service.search_result_dedup import deduplicate_find_result
 from openviking.storage.viking_fs import VikingFS
 from openviking.utils.image_search import (
     image_bytes_to_data_uri,
@@ -293,7 +293,7 @@ class SearchService:
         if events_time_decay_protection is not None:
             search_kwargs["events_time_decay_protection"] = events_time_decay_protection
 
-        result = await viking_fs.search(**search_kwargs)
+        result = deduplicate_find_result(await viking_fs.search(**search_kwargs))
         _record_deficit_if_missed(query, result, score_threshold, "search", ctx)
         try:
             from openviking.observability.events import try_publish_event
@@ -377,7 +377,7 @@ class SearchService:
         if events_time_decay_protection is not None:
             find_kwargs["events_time_decay_protection"] = events_time_decay_protection
 
-        result = await viking_fs.find(**find_kwargs)
+        result = deduplicate_find_result(await viking_fs.find(**find_kwargs))
         _record_deficit_if_missed(query, result, score_threshold, "find", ctx)
         self._set_cached(cache_key, result)
 

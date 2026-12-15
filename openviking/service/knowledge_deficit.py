@@ -60,14 +60,12 @@ _PURE_METADATA_RE = re.compile(
 
 
 def sanitize_blindspot_query(query: str) -> str:
-    """Strip IDE/hook XML wrappers and metadata; return '' for pure wrapper noise."""
-    text = str(query or "")
-    text = _XML_ADDITIONAL_METADATA_RE.sub(" ", text)
-    text = _XML_USER_REQUEST_TAG_RE.sub(" ", text)
-    text = _ARTIFACT_COMMENT_RE.sub(" ", text)
-    text = _OV_PREFETCH_RE.sub(" ", text)
+    """Strip IDE/hook XML wrappers and chatter; return '' for non-knowledge noise."""
+    from openviking.service.blindspot_filter import is_conversational_chatter
+
+    text = _OV_PREFETCH_RE.sub(" ", _ARTIFACT_COMMENT_RE.sub(" ", _XML_USER_REQUEST_TAG_RE.sub(" ", _XML_ADDITIONAL_METADATA_RE.sub(" ", str(query or "")))))
     clean = normalize_query(text)
-    if not clean or _PURE_METADATA_RE.match(clean):
+    if not clean or _PURE_METADATA_RE.match(clean) or is_conversational_chatter(clean):
         return ""
     return clean
 
