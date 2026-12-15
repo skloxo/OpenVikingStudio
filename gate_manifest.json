@@ -313,16 +313,9 @@
           "--cd",
           "/mnt/c/Users/Skl/Desktop/Workspace/coding/OpenVikingStudio",
           "python3",
-          "-c",
-          "import json, logging; logging.disable(logging.CRITICAL); from openviking.server.app import create_app; print(json.dumps(create_app().openapi()))"
+          "scripts/export_full_openapi.py"
         ],
-        "ignore_paths": [
-          "/api/v1/admin/bot/capabilities",
-          "/api/v1/admin/configuration/test-model",
-          "/api/v1/auth/oauth-verify",
-          "/api/v1/auth/session",
-          "/api/v1/sessions/{}/extract"
-        ]
+        "ignore_paths": []
       }
     },
     {

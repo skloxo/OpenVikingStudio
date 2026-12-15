@@ -7,7 +7,6 @@ import {
   getSessionIdContext,
   postSessions,
   postSessionIdCommit,
-  postSessionIdExtract,
   postSessionIdMessages,
   postSessionIdUsed,
 } from '#/gen/ov-client/sdk.gen'
@@ -233,11 +232,7 @@ export async function commitSession(
 }
 
 export async function extractSession(sessionId: string): Promise<unknown> {
-  return getOvResult<unknown>(
-    postSessionIdExtract({
-      path: { session_id: sessionId },
-    }),
-  )
+  return commitSession(sessionId)
 }
 
 export async function recordSessionUsed(
