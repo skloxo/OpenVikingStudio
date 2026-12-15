@@ -244,6 +244,22 @@ class RetrievalStatsCollector:
 
             logging.getLogger(__name__).debug("RetrievalStats operation skipped: %s", exc)
 
+        try:
+            from openviking.telemetry.telemetry_store import get_telemetry_store
+
+            get_telemetry_store().record_retrieval(
+                context_type=str(context_type or "unknown"),
+                result_count=int(result_count),
+                scores=list(scores or []),
+                latency_ms=float(latency_ms),
+                rerank_used=bool(rerank_used),
+                rerank_fallback=bool(rerank_fallback),
+            )
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).debug("TelemetryStore retrieval audit skipped: %s", exc)
+
     def snapshot(self) -> RetrievalStats:
         """Return a copy of the current stats."""
         with self._lock:

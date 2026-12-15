@@ -167,3 +167,52 @@ async def test_vector_delete_cleans_sync_tracker(monkeypatch):
 
     await _DummyFS()._delete_from_vector_store(["viking://resources/old.md"])
     assert removed == ["viking://resources/old.md"]
+
+
+def test_retrieval_stats_forwards_to_telemetry_store(monkeypatch, tmp_path):
+    from openviking.retrieve.retrieval_stats import RetrievalStatsCollector
+    from openviking.telemetry import telemetry_store
+
+    recorded: list[dict] = []
+    fake_store = SimpleNamespace(record_retrieval=lambda **kw: recorded.append(kw))
+    monkeypatch.setattr(telemetry_store, "get_telemetry_store", lambda: fake_store)
+
+    collector = RetrievalStatsCollector(persistence_file=tmp_path / "rstats.db")
+    collector.record_query(
+        context_type="resource",
+        result_count=3,
+        scores=[0.8, 0.7, 0.6],
+        rerank_used=True,
+        latency_ms=123.4,
+    )
+    assert len(recorded) == 1
+    assert recorded[0]["context_type"] == "resource"
+    assert recorded[0]["result_count"] == 3
+    assert recorded[0]["rerank_used"] is True
+
+
+@pytest.mark.asyncio
+async def test_mcp_find_uses_bounded_overfetch_and_honors_limit(monkeypatch):
+    from openviking.server.mcp_tools import search_tools
+
+    captured_limits: list[int] = []
+
+    async def _fake_find(**kwargs):
+        captured_limits.append(kwargs["limit"])
+        items = [
+            SimpleNamespace(uri=f"viking://resources/doc_{i}.md", abstract=f"doc {i}", score=0.9 - i * 0.05)
+            for i in range(10)
+        ]
+        return SimpleNamespace(memories=[], resources=items, skills=[])
+
+    fake_service = SimpleNamespace(
+        search=SimpleNamespace(find=AsyncMock(side_effect=_fake_find)),
+        fs=SimpleNamespace(read_visible=AsyncMock(return_value="body")),
+    )
+    ctx = RequestContext(user=UserIdentifier("default", "alice"), role=Role.ADMIN)
+    monkeypatch.setattr(search_tools, "get_service", lambda: fake_service)
+    monkeypatch.setattr(search_tools, "_get_ctx", lambda: ctx)
+
+    out = await search_tools.find(query="GateKit", limit=4, read_content=False)
+    assert captured_limits == [16]
+    assert "Found 4 item(s):" in out

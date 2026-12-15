@@ -52,7 +52,7 @@ async def find(
     if target_uri:
         target_uri = _resolve_mcp_workspace_uri(target_uri, ctx)
     # 扩大底层候选池 (over-fetch)，彻底防止被多篇近期聊天归档挤爆导致有效文档变为 0
-    raw_limit = max(limit * 8, 80)
+    raw_limit = min(max(limit * 2, 16), 30)
     context_filter = resolve_search_filter(
         request_filter=None,
         context_type=context_type,
@@ -82,7 +82,7 @@ async def find(
             filtered_mem = [m for m in result.memories if "archived_sessions" not in getattr(m, "uri", "") and "staging/" not in getattr(m, "uri", "")]
             result.memories = filtered_mem[:limit] if filtered_mem else result.memories[:limit]
 
-    return await _format_search_result(result, service=service, ctx=ctx, read_content=read_content)
+    return await _format_search_result(result, service=service, ctx=ctx, read_content=read_content, limit=limit)
 
 
 @mcp.tool(annotations=_DESTRUCTIVE_TOOL_ANNOTATIONS)
@@ -198,7 +198,7 @@ async def search(
     if session_id and service.search.is_intent_enabled():
         session = service.sessions.session(ctx, session_id)
         await session.load()
-    raw_limit = max(limit * 8, 80)
+    raw_limit = min(max(limit * 2, 16), 30)
     result = await service.search.search(
         query=target_q,
         ctx=ctx,
