@@ -233,7 +233,7 @@ export function SkillLiveGenSandbox({
           <div className={`p-2 rounded text-xs font-mono border ${publishFeedback.success ? 'bg-cyan-950/20 border-cyan-500/30 text-cyan-300' : 'bg-rose-950/20 border-rose-500/30 text-rose-300'}`}>
             {publishFeedback.success ? (
               <>
-                <div>✅ {publishFeedback.message}</div>
+                <div>✓ {publishFeedback.message}</div>
                 <div className="text-muted-foreground mt-0.5">指纹: {publishFeedback.content_hash} ｜ 路径: {publishFeedback.target_path}</div>
               </>
             ) : (

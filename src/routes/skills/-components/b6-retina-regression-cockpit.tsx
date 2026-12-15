@@ -372,7 +372,7 @@ export function B6RetinaRegressionCockpit() {
                     ? '暂无 Dual-Split 门禁采样记录'
                     : latestDualSplit.regression_detected
                     ? '🚨 门禁阻断: 存量保留集检测到退化，禁止合并至领域大包'
-                    : '✅ 零退化门禁通过: 存量场景能力无衰减，满足准入合并条件'}
+                    : '✓ 零退化门禁通过: 存量场景能力无衰减，满足准入合并条件'}
                 </span>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {latestDualSplit?.details || 'Invariants: holdout_pass_rate >= baseline && regression_detected == false'}

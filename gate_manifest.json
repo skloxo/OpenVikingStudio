@@ -371,6 +371,20 @@
       "exclude": [],
       "forbid_patterns": ["\\bdatetime\\.utcnow\\s*\\("],
       "message": "禁止弃用的 datetime.utcnow()，请统一使用 datetime.now(timezone.utc)"
+    },
+    {
+      "id": "visual-no-green-ever",
+      "component": "UI Visual SSOT (cyan-500 / amber-400)",
+      "paths": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.css"],
+      "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/gen/**"],
+      "forbid_patterns": [
+        "\\b(?:[a-z0-9-]+:)*(?:bg|text|border|ring|from|to|via|fill|stroke|outline|decoration|divide|placeholder|accent|caret)-(?:green|emerald|lime|teal)-\\d+(?:/\\d+)?\\b",
+        "#(?:10b981|22c55e|16a34a|4ade80|059669|14b8a6|15803d|047857)\\b",
+        "[🟢🟩✅]"
+      ],
+      "skip_comments": true,
+      "ignore_case": true,
+      "message": "违禁绿类名/色值/Emoji (NO GREEN EVER)，请使用 cyan-500 / amber-400"
     }
   ],
   "release": {

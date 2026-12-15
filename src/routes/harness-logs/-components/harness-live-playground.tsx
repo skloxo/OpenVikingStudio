@@ -149,7 +149,7 @@ export function HarnessLivePlayground() {
                   <CheckCircle2Icon className="size-4 text-cyan-400 shrink-0" />
                 )}
                 <span className="font-semibold">
-                  {guardResult.blocked ? '🚨 物理阻断 (Prohibited Write Blocked)' : '✅ 校验通过 (Clean Code Approved)'}
+                  {guardResult.blocked ? '🚨 物理阻断 (Prohibited Write Blocked)' : '✓ 校验通过 (Clean Code Approved)'}
                 </span>
               </div>
               <p className="mt-1 text-xs text-foreground/90">{guardResult.reason}</p>
@@ -243,7 +243,7 @@ export function HarnessLivePlayground() {
             <div className="mt-3 rounded-md border border-border/80 bg-background/90 p-2.5 font-mono text-xs">
               <div className="flex items-center justify-between border-b border-border/40 pb-1.5">
                 <span className="font-semibold text-foreground">
-                  验真报告: {probeResult.passed ? '✅ 门禁全部通过' : '🚨 门禁拦截拒收'}
+                  验真报告: {probeResult.passed ? '✓ 门禁全部通过' : '🚨 门禁拦截拒收'}
                 </span>
                 <Badge
                   variant="outline"

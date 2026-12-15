@@ -102,7 +102,7 @@ export function ActiveIngestionView(_props: ActiveIngestionViewProps) {
       case 'COMMITTED':
         return (
           <Badge variant="outline" className="text-xs font-mono font-medium border-cyan-500 bg-cyan-500/10 text-cyan-700 dark:border-cyan-500 dark:text-cyan-300">
-            ✅ 已结晶入库
+            ✓ 已结晶入库
           </Badge>
         )
       case 'REJECTED':
@@ -216,7 +216,7 @@ export function ActiveIngestionView(_props: ActiveIngestionViewProps) {
           )}
           onClick={() => setStatusFilter('COMMITTED')}
         >
-          <div className="text-xs text-cyan-700 dark:text-cyan-300 font-mono">✅ 已结晶入库</div>
+          <div className="text-xs text-cyan-700 dark:text-cyan-300 font-mono">✓ 已结晶入库</div>
           <div className="text-lg font-bold font-mono text-cyan-800 dark:text-cyan-200 mt-0.5">{depth.committed}</div>
         </Card>
       </div>

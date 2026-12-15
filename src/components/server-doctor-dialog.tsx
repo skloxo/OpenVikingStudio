@@ -125,7 +125,7 @@ export function ServerDoctorDialog({
 
     setHealingLogs((prev) => [
       ...prev,
-      `[${new Date().toLocaleTimeString()}] ✅ 1933 RPC 信道响应正常 (RTT: ${currentRtt}ms)`,
+      `[${new Date().toLocaleTimeString()}] ✓ 1933 RPC 信道响应正常 (RTT: ${currentRtt}ms)`,
       `[${new Date().toLocaleTimeString()}] 正在复位前端通讯上下文并刷新本地 React Query 数据缓存...`,
     ])
 
@@ -133,7 +133,7 @@ export function ServerDoctorDialog({
     setHealingStep(3)
     setHealingLogs((prev) => [
       ...prev,
-      `[${new Date().toLocaleTimeString()}] ✅ 客户端缓存与数据总线已成功复位`,
+      `[${new Date().toLocaleTimeString()}] ✓ 客户端缓存与数据总线已成功复位`,
       `[${new Date().toLocaleTimeString()}] ✨ 探针复测完成，服务通讯信道就绪。`,
     ])
     setIsHealing(false)
