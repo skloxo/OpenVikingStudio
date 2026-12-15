@@ -109,6 +109,43 @@ def test_purity_benchmark_snr_and_conflict_calculation(tmp_path):
     assert 0 <= report.purity_score <= 100
 
 
+def test_purity_benchmark_crystallized_superseded_not_penalized_as_noise(tmp_path):
+    """Crystallized records with superseded_by lineage must not invert SNR/purity."""
+    crystals_dir = tmp_path / "crystals"
+    crystals_dir.mkdir(parents=True, exist_ok=True)
+    (crystals_dir / "axiom_01.md").write_text("Axiom", encoding="utf-8")
+
+    bench = MemoryPurityBenchmark.get_instance(
+        ledger_path=tmp_path / "ledger.jsonl",
+        crystals_dir=crystals_dir,
+    )
+    now = time.time()
+    rec_c = get_or_create_lifecycle_record("viking://resources/crystals/axiom_01.md")
+    rec_c.updated_at = now
+
+    for idx in range(20):
+        rec = get_or_create_lifecycle_record(f"viking://resources/evolution_lessons/l_{idx}.md")
+        rec.status = MemoryStatus.SUPERSEDED
+        rec.superseded_by = "viking://resources/crystals/axiom_01.md"
+        rec.updated_at = now
+
+    report_crystallized = bench.compute_purity_report()
+    assert report_crystallized.superseded_count == 20
+    assert report_crystallized.snr_ratio == 3.0
+    assert report_crystallized.purity_score == 100
+
+    # Adding orphan superseded records (without superseded_by) must still reduce SNR.
+    for idx in range(4):
+        orphan = get_or_create_lifecycle_record(f"viking://resources/orphan_{idx}.md")
+        orphan.status = MemoryStatus.SUPERSEDED
+        orphan.superseded_by = None
+        orphan.updated_at = now
+
+    report_with_orphans = bench.compute_purity_report()
+    assert report_with_orphans.superseded_count == 24
+    assert report_with_orphans.snr_ratio < report_crystallized.snr_ratio
+
+
 def test_governance_stream_parsing(tmp_path):
     """Verify unified parsing of ingress admission and dream consolidation ledger entries."""
     ledger = tmp_path / "entropy_gatekeeper.jsonl"
@@ -151,13 +188,23 @@ def test_governance_stream_parsing(tmp_path):
 
 def test_watchdog_enforce_dream_triggers(tmp_path):
     """Verify check_and_enforce_dream_watchdog logic for force and watermark conditions."""
+    from datetime import datetime, timezone
+
     watchdog = EntropyWatchdog.get_instance()
     bench = MemoryPurityBenchmark.get_instance(
         ledger_path=tmp_path / "ledger.jsonl",
         crystals_dir=tmp_path / "crystals",
     )
 
-    with patch.object(OfflineDreamer, "run_dream_cycle") as mock_dream:
+    class _FixedDatetime:
+        @staticmethod
+        def now(tz=None):
+            return datetime(2026, 12, 15, 12, 0, 0, tzinfo=tz or timezone.utc)
+
+    with (
+        patch("openviking.service.entropy_watchdog.datetime", _FixedDatetime),
+        patch.object(OfflineDreamer, "run_dream_cycle") as mock_dream,
+    ):
         mock_dream.return_value = DreamCycleResult(
             status="ok",
             dream_id="mock_dream_1",

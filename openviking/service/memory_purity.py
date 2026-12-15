@@ -145,8 +145,12 @@ class MemoryPurityBenchmark:
         unconsolidated_fragments = max(0, active_count - canonical_count)
 
         # 4. Signal-to-Noise Ratio (SNR)
-        # Authoritative knowledge vs noise (superseded + unconsolidated fragments)
-        denominator = unconsolidated_fragments + (superseded_count * 0.5) + 1.0
+        # Only penalize unconsolidated fragments and orphan superseded records
+        # (records already crystallized into an axiom via `superseded_by` are lineage, not noise).
+        orphan_superseded_count = sum(
+            1 for r in superseded_recs if not (getattr(r, "superseded_by", None) or "").strip()
+        )
+        denominator = unconsolidated_fragments + (orphan_superseded_count * 0.5) + 1.0
         snr_ratio = round((authoritative_total + 1.0) / denominator, 3)
 
         # 5. Unresolved Conflict Rate
