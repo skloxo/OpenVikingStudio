@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from openviking.core.context import ContextType, ResourceContentType
-from openviking.models.embedder.base import EmbedResult, embed_compat
+from openviking.models.embedder.base import EmbedResult
 from openviking.server.identity import RequestContext, Role
 from openviking.storage.acl import ACL_CONTEXT_FIELDS, ACL_GRANT_FIELDS
 from openviking.storage.errors import (
@@ -506,9 +506,7 @@ class TextEmbeddingHandler(DequeueHandlerBase):
             from openviking.storage.queuefs.dlq_manager import DLQManager
             from openviking.service.vector_sync_tracker import VectorSyncTracker
 
-            uri = getattr(embedding_msg, "uri", None) if embedding_msg else raw_data.get("uri")
-            context_data = getattr(embedding_msg, "context_data", {}) if embedding_msg else {}
-            account_id = (context_data.get("account_id") if isinstance(context_data, dict) else None) or raw_data.get("account_id") or "default"
+            uri, account_id = self._extract_uri_account(embedding_msg, raw_data)
             msg_id = getattr(embedding_msg, "telemetry_id", None) if embedding_msg else raw_data.get("id")
 
             DLQManager.get_instance().record_dead_letter(
@@ -522,11 +520,7 @@ class TextEmbeddingHandler(DequeueHandlerBase):
                 account_id=account_id,
             )
             if uri:
-                VectorSyncTracker.get_instance().mark_failed(
-                    uri=uri,
-                    account_id=account_id,
-                    error=f"[{error_type}] {error_msg}",
-                )
+                VectorSyncTracker.get_instance().mark_failed(uri=uri, account_id=account_id, error=f"[{error_type}] {error_msg}")
         except Exception as dlq_err:
             logger.error(f"[TextEmbeddingHandler] Failed to record dead letter: {dlq_err}")
 
@@ -539,16 +533,19 @@ class TextEmbeddingHandler(DequeueHandlerBase):
         try:
             from openviking.service.vector_sync_tracker import VectorSyncTracker
 
-            uri = getattr(embedding_msg, "uri", None) if embedding_msg else raw_data.get("uri")
-            context_data = getattr(embedding_msg, "context_data", {}) if embedding_msg else {}
-            account_id = (context_data.get("account_id") if isinstance(context_data, dict) else None) or raw_data.get("account_id") or "default"
+            uri, account_id = self._extract_uri_account(embedding_msg, raw_data)
             if uri and record_id:
-                VectorSyncTracker.get_instance().mark_indexed(
-                    uri=uri,
-                    account_id=account_id,
-                )
+                VectorSyncTracker.get_instance().mark_indexed(uri=uri, account_id=account_id)
         except Exception as tracker_err:
             logger.debug(f"[TextEmbeddingHandler] Failed to update sync tracker: {tracker_err}")
+
+    @staticmethod
+    def _extract_uri_account(embedding_msg: Optional[Any], raw_data: Dict[str, Any]) -> Tuple[Optional[str], str]:
+        ctx = getattr(embedding_msg, "context_data", None) if embedding_msg else None
+        raw_ctx = raw_data.get("context_data") if isinstance(raw_data, dict) else None
+        uri = (getattr(embedding_msg, "uri", None) if embedding_msg else None) or (ctx.get("uri") if isinstance(ctx, dict) else None) or (raw_data.get("uri") if isinstance(raw_data, dict) else None) or (raw_ctx.get("uri") if isinstance(raw_ctx, dict) else None)
+        acc = (ctx.get("account_id") if isinstance(ctx, dict) else None) or (raw_data.get("account_id") if isinstance(raw_data, dict) else None) or "default"
+        return uri, acc
 
     def _initialize_embedder(self, config: "OpenVikingConfig"):
         """Initialize the embedder instance from config."""
@@ -600,7 +597,7 @@ class TextEmbeddingHandler(DequeueHandlerBase):
             from openviking.models.embedder.base import embed_compat_batch
             results = await embed_compat_batch(self._embedder, contents, is_query=False)
             if len(results) == len(batch):
-                for (_, fut), res in zip(batch, results):
+                for (_, fut), res in zip(batch, results, strict=False):
                     if not fut.done():
                         fut.set_result(res)
                 return

@@ -28,6 +28,14 @@ class _VectorMixin:
 
         try:
             await vector_store.delete_uris(real_ctx, uris)
+            try:
+                from openviking.service.vector_sync_tracker import VectorSyncTracker
+
+                tracker = VectorSyncTracker.get_instance()
+                for uri in uris:
+                    tracker.remove(uri)
+            except Exception as tracker_err:
+                logger.debug(f"[VikingFS] Sync tracker cleanup skipped: {tracker_err}")
             for uri in uris:
                 logger.debug(f"[VikingFS] Deleted from vector store: {uri}")
         except Exception as e:

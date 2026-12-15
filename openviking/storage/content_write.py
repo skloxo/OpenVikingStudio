@@ -251,9 +251,9 @@ class ContentWriteCoordinator:
         if isinstance(ctx, dict):
             explicit_supersedes = ctx.get("supersedes_uri") or ctx.get("replaces_uri")
         elif hasattr(ctx, "supersedes_uri"):
-            explicit_supersedes = getattr(ctx, "supersedes_uri")
+            explicit_supersedes = ctx.supersedes_uri
         elif hasattr(ctx, "replaces_uri"):
-            explicit_supersedes = getattr(ctx, "replaces_uri")
+            explicit_supersedes = ctx.replaces_uri
 
         if explicit_supersedes and isinstance(explicit_supersedes, str):
             try:
@@ -535,13 +535,11 @@ class ContentWriteCoordinator:
         if (created or updated) and normalized_root:
             try:
                 from openviking.service.vector_sync_tracker import VectorSyncTracker
-                account_id = getattr(ctx, "account_id", None) or (ctx.get("account_id") if isinstance(ctx, dict) else "default")
-                VectorSyncTracker.get_instance().mark_pending(
-                    uri=normalized_root,
-                    account_id=str(account_id or "default"),
-                )
+                acc = str(getattr(ctx, "account_id", None) or (ctx.get("account_id") if isinstance(ctx, dict) else "default") or "default")
+                fn = VectorSyncTracker.get_instance().mark_indexed if result.get("vector_status") in {"completed", "indexed", "ready"} else VectorSyncTracker.get_instance().mark_pending
+                fn(uri=normalized_root, account_id=acc)
             except Exception as _tracker_err:
-                logger.debug(f"[ContentWriteCoordinator] Failed to mark sync pending: {_tracker_err}")
+                logger.debug(f"[ContentWriteCoordinator] Failed to update sync tracker: {_tracker_err}")
 
         return result
 

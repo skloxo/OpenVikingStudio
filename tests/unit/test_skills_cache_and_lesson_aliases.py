@@ -127,3 +127,43 @@ def test_hermes_slug_validator_rejects_dotdot_and_allows_dots():
     assert ok.session_id == "sess_1.2-a"
     with pytest.raises(ValidationError):
         RecordExperienceRequest(session_id="sess..bad", role="user", content="hi")
+
+
+def test_embedding_terminal_success_extracts_uri_from_context_data(monkeypatch):
+    from openviking.service import vector_sync_tracker
+    from openviking.storage.collection_schemas import TextEmbeddingHandler
+    from openviking.storage.queuefs.embedding_msg import EmbeddingMsg
+
+    marked: list[tuple[str, str]] = []
+    fake_tracker = SimpleNamespace(
+        mark_indexed=lambda *, uri, account_id="default", content_hash=None: marked.append((uri, account_id))
+    )
+    monkeypatch.setattr(vector_sync_tracker.VectorSyncTracker, "get_instance", classmethod(lambda cls: fake_tracker))
+
+    handler = TextEmbeddingHandler.__new__(TextEmbeddingHandler)
+    msg = EmbeddingMsg(
+        message="sample content",
+        context_data={"uri": "viking://resources/master_memory/sample.md", "account_id": "default"},
+    )
+    handler._record_terminal_success(msg, {}, "rec-123")
+    assert marked == [("viking://resources/master_memory/sample.md", "default")]
+
+
+@pytest.mark.asyncio
+async def test_vector_delete_cleans_sync_tracker(monkeypatch):
+    from openviking.service import vector_sync_tracker
+    from openviking.storage.viking_fs._vector import _VectorMixin
+
+    removed: list[str] = []
+    fake_tracker = SimpleNamespace(remove=lambda uri: removed.append(uri))
+    monkeypatch.setattr(vector_sync_tracker.VectorSyncTracker, "get_instance", classmethod(lambda cls: fake_tracker))
+
+    class _DummyFS(_VectorMixin):
+        def _get_vector_store(self):
+            return SimpleNamespace(delete_uris=AsyncMock())
+
+        def _ctx_or_default(self, ctx):
+            return ctx or RequestContext(user=UserIdentifier("default", "alice"), role=Role.ADMIN)
+
+    await _DummyFS()._delete_from_vector_store(["viking://resources/old.md"])
+    assert removed == ["viking://resources/old.md"]
