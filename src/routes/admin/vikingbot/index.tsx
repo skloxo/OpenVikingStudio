@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { Input } from '#/components/ui/input'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { createRandomUuid } from '#/lib/browser-crypto'
@@ -42,6 +43,7 @@ export const Route = createFileRoute('/admin/vikingbot/')({
 
 function VikingBotAdminPage() {
   const { t } = useTranslation('vikingbot')
+  const { confirm, confirmDialog } = useConfirm()
   const { connection, connectionRole, identityScopeKey, serverMode } =
     useAppConnection()
   const queryClient = useQueryClient()
@@ -285,12 +287,8 @@ function VikingBotAdminPage() {
                       <Button
                         size="xs"
                         variant="destructive"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              t('deleteConfirm', { name: item.bot_name || item.app_id }),
-                            )
-                          ) {
+                        onClick={async () => {
+                          if (await confirm({ description: t('deleteConfirm', { name: item.bot_name || item.app_id }), destructive: true })) {
                             actionMut.mutate({ kind: 'delete', item })
                           }
                         }}
@@ -403,6 +401,7 @@ function VikingBotAdminPage() {
           )}
         </div>
       )}
+      {confirmDialog}
     </div>
   )
 }

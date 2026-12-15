@@ -1,16 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import {
-  Activity,
-  Copy,
-  FolderInput,
-  FolderOutput,
-  WandSparkles,
-} from 'lucide-react'
+import { Activity, Copy, FolderInput, FolderOutput, WandSparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { copyTextToClipboard } from '#/lib/clipboard'
 import { useInvalidateVikingFs } from '#/routes/resources/-hooks/viking-fm'
@@ -34,6 +29,7 @@ function CompileDetailPage() {
   const skillName = useCompileSkillName()
   const { taskId } = Route.useParams()
   const { t, i18n } = useTranslation('compile')
+  const { confirm, confirmDialog } = useConfirm()
   const { identityScopeKey, connectionRole } = useAppConnection()
   const client = useQueryClient()
   const { invalidateAll, invalidatePreview } = useInvalidateVikingFs()
@@ -137,8 +133,8 @@ function CompileDetailPage() {
                     task.status === 'cancelling' ||
                     stop.isPending
                   }
-                  onClick={() => {
-                    if (window.confirm(t('stopConfirm'))) stop.mutate()
+                  onClick={async () => {
+                    if (await confirm({ description: t('stopConfirm'), destructive: true })) stop.mutate()
                   }}
                 >
                   {t('stop')}
@@ -322,6 +318,7 @@ function CompileDetailPage() {
           </div>
         </>
       )}
+      {confirmDialog}
     </CompileShell>
   )
 }

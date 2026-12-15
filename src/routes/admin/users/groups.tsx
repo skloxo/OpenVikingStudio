@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { Input } from '#/components/ui/input'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { showErrorToast } from '#/lib/error-toast'
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/admin/users/groups')({
 
 function UserGroupsPage() {
   const { t } = useTranslation('adminConsole')
+  const { confirm, confirmDialog } = useConfirm()
   const { connection, connectionRole, identityScopeKey, serverMode } =
     useAppConnection()
   const queryClient = useQueryClient()
@@ -181,11 +183,12 @@ function UserGroupsPage() {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      window.confirm(
-                        t('groups.deleteGroupConfirm', { group: grp.group_id }),
-                      )
+                      await confirm({
+                        description: t('groups.deleteGroupConfirm', { group: grp.group_id }),
+                        destructive: true,
+                      })
                     ) {
                       deleteGroupMut.mutate(grp.group_id)
                     }
@@ -260,6 +263,7 @@ function UserGroupsPage() {
           )}
         </div>
       </div>
+      {confirmDialog}
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import {
   Field,
   FieldContent,
@@ -21,6 +22,7 @@ import { showErrorToast } from '#/lib/error-toast'
 
 export function ImportRestoreCard() {
   const { i18n, t } = useTranslation('settings')
+  const { confirm, confirmDialog } = useConfirm()
   const isZh = i18n.resolvedLanguage?.startsWith('zh')
 
   const [selectedPackFile, setSelectedPackFile] = React.useState<File | null>(null)
@@ -82,7 +84,7 @@ export function ImportRestoreCard() {
       )
       return
     }
-    if (!window.confirm(t('hub.dataOps.restoreConfirm'))) {
+    if (!(await confirm({ description: t('hub.dataOps.restoreConfirm'), destructive: true }))) {
       return
     }
     setIsRestoring(true)
@@ -255,6 +257,7 @@ export function ImportRestoreCard() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   )
 }

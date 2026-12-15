@@ -47,6 +47,7 @@
 | **Dialog** | `src/components/ui/dialog.tsx` | 居中模态对话框 | 子组件：`DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter` |
 | **Sheet** | `src/components/ui/sheet.tsx` | 侧滑抽屉 (Drawer) | 详情、日志、记忆影响、配置抽屉的标配底座。<br>`side`: `right` (默认) \| `left` \| `top` \| `bottom` |
 | **AlertDialog** | `src/components/ui/alert-dialog.tsx` | 危险操作二次确认弹窗 | 清理历史、重置配置、删除资源必须使用此弹窗，禁止原生 `window.confirm` |
+| **ConfirmDialog (`useConfirm`)** | `src/components/ui/confirm-dialog.tsx` | Promise 化受控二次确认 Hook | 基于 `AlertDialog` 封装的异步确认弹窗，页面与业务组件统一调用 `useConfirm()` 替代原生 `window.confirm` |
 | **Select** | `src/components/ui/select.tsx` | 标准单选下拉框 | 子组件：`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`<br>支持 `size="sm"` 高密紧凑样式 |
 | **DropdownMenu** | `src/components/ui/dropdown-menu.tsx` | 操作菜单下拉浮层 | 表格行操作、用户菜单、更多选项浮层 |
 | **Table** | `src/components/ui/table.tsx` | 高密数据表格基座 | 子组件：`TableHeader`, `TableBody`, `TableHead`, `TableRow`, `TableCell`<br>高密规范：行高推荐 `py-1.5` |

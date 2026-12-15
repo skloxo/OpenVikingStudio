@@ -114,16 +114,7 @@
           "openviking_gateway",
           "src"
         ],
-        "exclude": [
-          "**/tasks/$taskId.tsx",
-          "**/admin/vikingbot/index.tsx",
-          "**/admin/users/memory-templates.tsx",
-          "**/admin/users/groups.tsx",
-          "**/admin/configuration/server.tsx",
-          "**/tokenshift-cockpit.tsx",
-          "**/skill-evolution-cockpit.tsx",
-          "**/import-restore-card.tsx"
-        ]
+        "exclude": []
       }
     },
     {
@@ -448,11 +439,11 @@
     },
     {
       "id": "ui-no-native-dialog",
-      "component": "src/components/",
-      "paths": ["src/components/**/*.tsx"],
-      "exclude": ["src/components/**/*.test.ts", "src/components/**/*.test.tsx"],
+      "component": "src/components/ui/confirm-dialog.tsx",
+      "paths": ["src/components/**/*.tsx", "src/routes/**/*.tsx"],
+      "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
       "forbid_patterns": ["\\bwindow\\.(?:alert|confirm)\\s*\\("],
-      "message": "组件层禁止原生 window.alert/confirm，请复用受控 Dialog 组件"
+      "message": "前端禁止原生 window.alert/confirm，请复用 src/components/ui/confirm-dialog.tsx (useConfirm)"
     },
     {
       "id": "gateway-no-utcnow",

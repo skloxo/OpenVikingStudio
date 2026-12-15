@@ -19,6 +19,7 @@ import {
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { ovClient } from '#/lib/ov-client'
 import { CodeFilePicker } from './code-file-picker'
 import { TokenShiftKpiTiles } from './tokenshift-kpi-tiles'
@@ -37,6 +38,7 @@ import type {
 import { copyTextToClipboard } from '#/lib/clipboard'
 
 export function TokenShiftCockpit() {
+  const { confirm, confirmDialog } = useConfirm()
   const [code, setCode] = useState<string>(TOKENSHIFT_PRESETS[0].code)
   const [mode, setMode] = useState<TokenShiftMode>('skeleton')
   const [language, setLanguage] = useState<TokenShiftLanguage>('auto')
@@ -129,7 +131,7 @@ export function TokenShiftCockpit() {
     protectMutation.mutate({ code, language })
   }
 
-  const handleApply = (saveMode: 'skeleton_file' | 'in_place') => {
+  const handleApply = async (saveMode: 'skeleton_file' | 'in_place') => {
     if (!selectedFile) {
       setApplyError('请先从项目代码树中挑选一个目标文件进行回写')
       return
@@ -139,12 +141,7 @@ export function TokenShiftCockpit() {
       setApplyError('请先执行 AST 压缩生成优化代码')
       return
     }
-    if (saveMode === 'in_place') {
-      const confirmWrite = window.confirm(
-        `确定要原地覆写文件 ${selectedFile.rel_path} 吗？系统将在隔离区自动生成时间戳快照以备秒级还原。`
-      )
-      if (!confirmWrite) return
-    }
+    if (saveMode === 'in_place' && !(await confirm({ description: `确定要原地覆写文件 ${selectedFile.rel_path} 吗？系统将在隔离区自动生成时间戳快照以备秒级还原。`, destructive: true }))) return
     applyMutation.mutate({
       rel_path: selectedFile.rel_path,
       compressed_code: compressedCode,
@@ -403,6 +400,7 @@ export function TokenShiftCockpit() {
           />
         </Card>
       </div>
+      {confirmDialog}
     </div>
   )
 }

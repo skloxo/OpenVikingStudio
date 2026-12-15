@@ -3,19 +3,11 @@
 
 import * as React from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import {
-  CheckCircle2Icon,
-  ChevronRightIcon,
-  LayersIcon,
-  PlayIcon,
-  RefreshCwIcon,
-  RotateCcwIcon,
-  SparklesIcon,
-  ZapIcon,
-} from 'lucide-react'
+import { CheckCircle2Icon, ChevronRightIcon, LayersIcon, PlayIcon, RefreshCwIcon, RotateCcwIcon, SparklesIcon, ZapIcon } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { ovClient } from '#/lib/ov-client'
 
 interface ClusterCandidate {
@@ -85,6 +77,7 @@ interface PipelineRunResponse {
 }
 
 export function SkillEvolutionCockpit() {
+  const { confirm, confirmDialog } = useConfirm()
   const [lastReport, setLastReport] = React.useState<PipelineRunResponse | null>(null)
   const [selectedClusterDomain, setSelectedClusterDomain] = React.useState<string | null>(null)
   const [actionNotice, setActionNotice] = React.useState<string | null>(null)
@@ -287,8 +280,8 @@ export function SkillEvolutionCockpit() {
 
           <Button
             size="sm"
-            onClick={() => {
-              if (window.confirm('确认执行全域技能演进结晶？旧同质化碎片将安全备份至隔离区并从技能目录移出，结晶主技能将提权发布至 VikingFS。')) {
+            onClick={async () => {
+              if (await confirm({ description: '确认执行全域技能演进结晶？旧同质化碎片将安全备份至隔离区并从技能目录移出，结晶主技能将提权发布至 VikingFS。' })) {
                 runMutation.mutate({ dryRun: false, targetDomain: selectedClusterDomain || undefined })
               }
             }}
@@ -302,8 +295,8 @@ export function SkillEvolutionCockpit() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              if (window.confirm('确认从隔离快照回滚所有被结晶合并的原始技能？')) {
+            onClick={async () => {
+              if (await confirm({ description: '确认从隔离快照回滚所有被结晶合并的原始技能？', destructive: true })) {
                 rollbackMutation.mutate()
               }
             }}
@@ -446,6 +439,7 @@ export function SkillEvolutionCockpit() {
           })}
         </div>
       </div>
+      {confirmDialog}
     </div>
   )
 }

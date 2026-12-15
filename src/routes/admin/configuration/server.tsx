@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { Textarea } from '#/components/ui/textarea'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { showErrorToast } from '#/lib/error-toast'
@@ -30,6 +31,7 @@ export const Route = createFileRoute('/admin/configuration/server')({
 
 function ServerConfigurationPage() {
   const { t } = useTranslation('adminConsole')
+  const { confirm, confirmDialog } = useConfirm()
   const { connection, connectionRole, identityScopeKey, serverMode } =
     useAppConnection()
   const queryClient = useQueryClient()
@@ -77,7 +79,7 @@ function ServerConfigurationPage() {
 
   const handleRestart = async () => {
     if (!query.data?.revision || !query.data?.restart?.supported) return
-    if (!window.confirm(t('configuration.confirmRestart'))) return
+    if (!(await confirm({ description: t('configuration.confirmRestart'), destructive: true }))) return
     const controller = new AbortController()
     setRestarting(true)
     try {
@@ -234,6 +236,7 @@ function ServerConfigurationPage() {
           />
         </>
       )}
+      {confirmDialog}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { useConfirm } from '#/components/ui/confirm-dialog'
 import { Textarea } from '#/components/ui/textarea'
 import { useAppConnection } from '#/hooks/use-app-connection'
 import { showErrorToast } from '#/lib/error-toast'
@@ -50,6 +51,7 @@ export const Route = createFileRoute('/admin/users/memory-templates')({
 
 function MemoryTemplatesPage() {
   const { t } = useTranslation('memoryTemplates')
+  const { confirm, confirmDialog } = useConfirm()
   const { connection, connectionRole, identityScopeKey, serverMode } =
     useAppConnection()
   const queryClient = useQueryClient()
@@ -202,8 +204,8 @@ function MemoryTemplatesPage() {
                     disabled={
                       current.status !== 'custom' || resetMutation.isPending
                     }
-                    onClick={() => {
-                      if (window.confirm(t('confirmReset'))) {
+                    onClick={async () => {
+                      if (await confirm({ description: t('confirmReset'), destructive: true })) {
                         resetMutation.mutate()
                       }
                     }}
@@ -260,6 +262,7 @@ function MemoryTemplatesPage() {
           )}
         </div>
       )}
+      {confirmDialog}
     </div>
   )
 }
