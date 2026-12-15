@@ -139,6 +139,16 @@
       }
     },
     {
+      "id": "shared_registry",
+      "name": "Shared Component Registry Anti-Hand-Roll Guard",
+      "tier": "static",
+      "domains": [
+        "backend",
+        "frontend"
+      ],
+      "builtin": "shared_registry"
+    },
+    {
       "id": "knip",
       "name": "Knip Unused Code & Dependency Check",
       "tier": "static",
@@ -146,8 +156,7 @@
         "frontend"
       ],
       "builtin": "knip",
-      "config": {},
-      "optional": true
+      "config": {}
     },
     {
       "id": "jscpd",
@@ -157,8 +166,7 @@
         "backend",
         "frontend"
       ],
-      "builtin": "jscpd",
-      "optional": true
+      "builtin": "jscpd"
     },
     {
       "id": "pytest",
@@ -200,10 +208,16 @@
         "tests/unit/test_card529c_server_cleanup_and_http_status.py",
         "tests/unit/test_card587_backend_hygiene.py",
         "tests/unit/test_card168_five_layer_anti_entropy.py",
+        "tests/unit/test_queue_dlq_retry_deserialization.py",
+        "tests/unit/test_vikingdb_observer_unready_count.py",
+        "tests/unit/test_prod_db_isolation_guard.py",
         "tests/unit/config",
         "tests/unit/crypto",
+        "tests/unit/embedder",
         "tests/unit/models",
         "tests/unit/retrieve",
+        "tests/unit/service",
+        "tests/unit/session",
         "tests/unit/stats",
         "tests/unit/usage_reporter"
       ],

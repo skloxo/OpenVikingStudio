@@ -68,3 +68,6 @@ test_data/
 *.tgz
 
 reports/
+
+# Runtime-generated skills catalog synced by mcp-openviking/tools/skill_syncer.py
+public/all_skills.json

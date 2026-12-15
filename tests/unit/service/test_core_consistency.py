@@ -32,8 +32,11 @@ def test_service_passes_queue_worker_concurrency_to_storage(monkeypatch) -> None
             external_parse=SimpleNamespace(max_concurrent=9),
             add_resource=SimpleNamespace(max_concurrent=7),
             session_commit=SimpleNamespace(max_concurrent=5),
+            external_task=SimpleNamespace(max_concurrent=3),
         ),
         git=object(),
+        encryption=SimpleNamespace(model_dump=lambda: {"enabled": False}),
+        compile_api=None,
     )
 
     monkeypatch.setattr(

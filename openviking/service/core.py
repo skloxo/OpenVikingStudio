@@ -704,41 +704,40 @@ class OpenVikingService(_CoreRuntimeConfigMixin):
 
     async def close(self) -> None:
         """Close OpenViking and release resources."""
-        if self._watch_runtime is not None:
+        if getattr(self, "_watch_runtime", None) is not None:
             await self._watch_runtime.stop()
             self._watch_runtime = None
             logger.info("WatchRuntime stopped")
 
-        if self._compile_scheduler is not None:
+        if getattr(self, "_compile_scheduler", None) is not None:
             await self._compile_scheduler.stop()
             self._compile_scheduler = None
             logger.info("CompileScheduler stopped")
 
-        if self._ttl_adapter is None:
+        if getattr(self, "_ttl_adapter", None) is None and hasattr(self, "_stop_expiry"):
             await self._stop_expiry()
 
-        if self._runtime_config_manager is not None:
+        if getattr(self, "_runtime_config_manager", None) is not None:
             await self._runtime_config_manager.stop_refresh_loop()
             self._runtime_config_manager = None
             logger.info("Runtime config manager stopped")
 
-        if self._rule_cleanup_scheduler is not None:
+        if getattr(self, "_rule_cleanup_scheduler", None) is not None:
             await self._rule_cleanup_scheduler.stop()
             self._rule_cleanup_scheduler = None
             logger.info("RuleCleanupScheduler stopped")
 
-        await self._resource_service.close_background_tasks()
+        if getattr(self, "_resource_service", None) is not None:
+            await self._resource_service.close_background_tasks()
+        if getattr(self, "_watch_manager", None) is not None:
+            await self._watch_manager.close(); self._watch_manager = None
 
-        if self._watch_manager is not None:
-            await self._watch_manager.close()
-            self._watch_manager = None
-
-        if self._session_auto_commit_scheduler:
+        if getattr(self, "_session_auto_commit_scheduler", None):
             await self._session_auto_commit_scheduler.stop()
             self._session_auto_commit_scheduler = None
             logger.info("SessionAutoCommitScheduler stopped")
 
-        if self._queue_manager:
+        if getattr(self, "_queue_manager", None):
             await asyncio.to_thread(self._queue_manager.stop)
             self._queue_manager = None
             logger.info("Queue manager stopped")

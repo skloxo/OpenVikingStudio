@@ -283,7 +283,7 @@ class WorkingMemorySynthesizer:
             elif op_name == "UPDATE":
                 new_c = (op.get("content") or "").strip()
             elif op_name == "APPEND":
-                items = [str(s).strip() for s in (op.get("items") or []) if str(s).strip()]
+                items = [s.strip() for s in (op.get("items") or []) if isinstance(s, str) and s.strip()]
                 appended = "\n".join(f"- {s}" for s in items)
                 new_c = f"{old_c}\n{appended}" if old_c and appended else (old_c or appended)
             else:
