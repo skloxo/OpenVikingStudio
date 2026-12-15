@@ -256,6 +256,7 @@
         "tests/unit/test_card587_backend_hygiene.py",
         "tests/unit/test_card168_five_layer_anti_entropy.py",
         "tests/unit/test_queue_dlq_retry_deserialization.py",
+        "tests/unit/test_semantic_coordinator_requeue.py",
         "tests/unit/test_vikingdb_observer_unready_count.py",
         "tests/unit/test_prod_db_isolation_guard.py",
         "tests/unit/config",

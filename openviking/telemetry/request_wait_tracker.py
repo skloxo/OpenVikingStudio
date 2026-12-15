@@ -205,6 +205,16 @@ class RequestWaitTracker:
                 return True
             return not state.pending_semantic_roots and not state.pending_embedding_roots
 
+    def has_pending_semantic_except(self, telemetry_id: str, semantic_root_id: str) -> bool:
+        """Return whether other semantic roots for this request are still pending."""
+        if not telemetry_id:
+            return False
+        with self._lock:
+            state = self._states.get(telemetry_id)
+            if state is None:
+                return False
+            return bool(state.pending_semantic_roots - {semantic_root_id})
+
     def is_complete_except(self, telemetry_id: str, semantic_root_id: str) -> bool:
         """Return whether all work except one coordinating semantic root has settled."""
         if not telemetry_id:

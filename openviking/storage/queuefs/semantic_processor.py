@@ -48,6 +48,7 @@ from openviking.storage.abstract_overview import (
 from openviking.storage.acl import CreatorAclGrant
 from openviking.storage.errors import LockAcquisitionError
 from openviking.storage.queuefs.named_queue import DequeueHandlerBase
+from openviking.storage.queuefs.semantic_coordinator import settle_or_defer_coordinator
 from openviking.storage.queuefs.semantic_dag import DagStats, SemanticDagExecutor
 from openviking.storage.queuefs.semantic_lock import SemanticLockScope
 from openviking.storage.queuefs.semantic_msg import SemanticMsg, build_semantic_coalesce_key
@@ -105,6 +106,7 @@ class SemanticProcessor(DequeueHandlerBase):
             max_concurrent_llm: Maximum concurrent LLM calls
         """
         self.max_concurrent_llm = max_concurrent_llm
+        self._active_coordinators = 0
         self._default_ctx = RequestContext(user=UserIdentifier.the_default_user(), role=Role.ROOT)
         self._circuit_breaker = CircuitBreaker()
 
@@ -210,6 +212,7 @@ class SemanticProcessor(DequeueHandlerBase):
         msg: SemanticMsg,
         *,
         enqueue: Optional[Callable[[Any, SemanticMsg], Any]] = None,
+        log_debug: bool = False,
     ) -> None:
         """Re-enqueue a semantic message for later processing.
 
@@ -232,7 +235,10 @@ class SemanticProcessor(DequeueHandlerBase):
                 await semantic_queue.enqueue(msg)
             else:
                 await enqueue(semantic_queue, msg)
-            logger.info(f"Re-enqueued semantic message: {msg.uri}")
+            if log_debug:
+                logger.debug(f"Re-enqueued semantic message: {msg.uri}")
+            else:
+                logger.info(f"Re-enqueued semantic message: {msg.uri}")
         else:
             logger.warning(f"No queue manager available, cannot re-enqueue: {msg.uri}")
 
@@ -438,11 +444,13 @@ class SemanticProcessor(DequeueHandlerBase):
                 root_context_token = bind_root_observability_context(root_attrs)
                 try:
                     current_ctx = self._ctx_from_semantic_msg(msg)
-                    logger.info(
-                        f"Processing semantic generation for: {msg.uri} (recursive={msg.recursive})"
-                    )
-
-                    logger.info(f"Processing semantic generation for: {msg})")
+                    if msg.wait_for_request_completion:
+                        logger.debug(f"Settling semantic coordinator for: {msg.uri}")
+                    else:
+                        logger.info(
+                            f"Processing semantic generation for: {msg.uri} (recursive={msg.recursive})"
+                        )
+                        logger.info(f"Processing semantic generation for: {msg})")
 
                     semantic_lock = await SemanticLockScope.resolve(
                         msg.lock_handoff,
@@ -451,28 +459,12 @@ class SemanticProcessor(DequeueHandlerBase):
                             msg.uri, ctx=current_ctx
                         ),
                     )
-                    if (
-                        msg.wait_for_request_completion
-                        and not get_request_wait_tracker().is_complete_except(
-                            msg.telemetry_id, msg.id
-                        )
+                    if await settle_or_defer_coordinator(
+                        self,
+                        msg,
+                        semantic_lock,
+                        get_request_wait_tracker(),
                     ):
-                        # Keep a single-worker semantic queue moving while this
-                        # coordinator retains the producer's lease.
-                        await asyncio.sleep(0.05)
-
-                        async def _requeue_with_scope(q, m):
-                            if (
-                                semantic_lock is not None
-                                and semantic_lock.lock is not None
-                                and semantic_lock._owned
-                            ):
-                                await self._enqueue_semantic_retry(q, m, semantic_lock)
-                            else:
-                                await q.enqueue(m)
-
-                        await self._reenqueue_semantic_msg(msg, enqueue=_requeue_with_scope)
-                        await semantic_lock.close()
                         self.report_requeue()
                         self.report_success()
                         return None
