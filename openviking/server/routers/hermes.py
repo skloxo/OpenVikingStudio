@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from openviking.core.hermes_experience_store import HermesExperienceStore
 from openviking.core.hermes_nudge_engine import HermesNudgeEngine
@@ -28,7 +28,13 @@ from openviking.core.hermes_patch_engine import HermesPatchEngine, SkillPatch
 from openviking.server.auth import require_role
 from openviking.server.identity import Role
 
-_SLUG_PATTERN = r"^[A-Za-z0-9](?:[A-Za-z0-9_:/-]|\.[A-Za-z0-9_:/-]){0,127}$"
+_SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$"
+
+
+def _reject_dotdot(v: str) -> str:
+    if ".." in v:
+        raise ValueError("consecutive dots '..' are not allowed")
+    return v
 
 router = APIRouter(
     prefix="/api/v1/hermes",
@@ -52,6 +58,11 @@ class RecordExperienceRequest(BaseModel):
     tool_calls: Optional[Any] = None
     meta: Optional[Dict[str, Any]] = None
 
+    @field_validator("session_id")
+    @classmethod
+    def _validate_session_id(cls, v: str) -> str:
+        return _reject_dotdot(v)
+
 
 class RecordExperienceBatchRequest(BaseModel):
     messages: List[RecordExperienceRequest]
@@ -61,6 +72,11 @@ class RecordExperienceBatchRequest(BaseModel):
 class TriggerNudgeRequest(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
 
+    @field_validator("session_id")
+    @classmethod
+    def _validate_session_id(cls, v: str) -> str:
+        return _reject_dotdot(v)
+
 
 class ProposePatchRequest(BaseModel):
     skill_name: str = Field(..., min_length=1, max_length=128, pattern=_SLUG_PATTERN)
@@ -68,6 +84,11 @@ class ProposePatchRequest(BaseModel):
     target_content: str
     replacement_content: str
     reason: str
+
+    @field_validator("skill_name")
+    @classmethod
+    def _validate_skill_name(cls, v: str) -> str:
+        return _reject_dotdot(v)
 
 
 # ---------------------------------------------------------------------------

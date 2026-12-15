@@ -145,7 +145,7 @@ class ApiKeyAuthPlugin(AuthPlugin):
         current_fp: Optional[str] = None
         if api_key_manager is not None and hasattr(api_key_manager, "get_user_key_fingerprint"):
             current_fp = api_key_manager.get_user_key_fingerprint(record.account_id, record.user_id)
-        if not recorded_fp or not current_fp or not hmac.compare_digest(recorded_fp, current_fp):
+        if not recorded_fp or not current_fp or not hmac.compare_digest(recorded_fp.encode("utf-8"), current_fp.encode("utf-8")):
             raise UnauthenticatedError(
                 "OAuth token's authorizing API key has been rotated or revoked; "
                 "please re-authorize the client."

@@ -286,7 +286,7 @@ class LegacyAPIKeyManager(_APIKeyAdminCompatMixin):
         if not api_key:
             raise UnauthenticatedError("Missing API Key")
 
-        if hmac.compare_digest(api_key, self._root_key):
+        if hmac.compare_digest(api_key.encode("utf-8"), self._root_key.encode("utf-8")):
             return ResolvedIdentity(role=Role.ROOT)
 
         # Use prefix index to quickly locate candidate keys
@@ -304,7 +304,7 @@ class LegacyAPIKeyManager(_APIKeyAdminCompatMixin):
                     )
             else:
                 # Verify plaintext key
-                if hmac.compare_digest(api_key, entry.key_or_hash):
+                if hmac.compare_digest(api_key.encode("utf-8"), entry.key_or_hash.encode("utf-8")):
                     return ResolvedIdentity(
                         role=entry.role,
                         account_id=entry.account_id,

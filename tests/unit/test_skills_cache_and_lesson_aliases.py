@@ -101,3 +101,29 @@ async def test_record_evolution_lesson_fastmcp_schema_and_call_tool(monkeypatch)
     assert payload["status"] == "ok"
     assert payload["most_evolved_skill"] == "general"
     assert any("general_" in u for u in writes)
+
+
+@pytest.mark.asyncio
+async def test_trusted_auth_rejects_non_ascii_api_key_with_401_not_500():
+    from openviking.server.auth.plugins.trusted import TrustedAuthPlugin
+    from openviking_cli.exceptions import UnauthenticatedError
+
+    plugin = TrustedAuthPlugin()
+    req = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(config=SimpleNamespace(root_api_key="secret-ascii-key"), api_key_manager=None)),
+        headers={},
+        client=SimpleNamespace(host="127.0.0.1"),
+    )
+    with pytest.raises(UnauthenticatedError):
+        await plugin.resolve_identity(req, api_key="非ASCII密钥-🔑")
+
+
+def test_hermes_slug_validator_rejects_dotdot_and_allows_dots():
+    from pydantic import ValidationError
+
+    from openviking.server.routers.hermes import RecordExperienceRequest
+
+    ok = RecordExperienceRequest(session_id="sess_1.2-a", role="user", content="hi")
+    assert ok.session_id == "sess_1.2-a"
+    with pytest.raises(ValidationError):
+        RecordExperienceRequest(session_id="sess..bad", role="user", content="hi")

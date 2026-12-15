@@ -20,7 +20,6 @@ from openviking.server.api_keys.models import (
     AccountInfo,
     UserKeyEntry,
     validate_account_user_creation_role,
-    validate_account_user_role,
 )
 from openviking.server.identity import ResolvedIdentity, Role
 from openviking.storage.viking_fs import VikingFS
@@ -138,7 +137,7 @@ class NewAPIKeyManager(_APIKeyAdminCompatMixin):
             raise UnauthenticatedError("Missing API Key")
 
         # Check root key first - use legacy's root key
-        if hmac.compare_digest(api_key, self._legacy._root_key):
+        if hmac.compare_digest(api_key.encode("utf-8"), self._legacy._root_key.encode("utf-8")):
             return ResolvedIdentity(role=Role.ROOT)
 
         # Fast path for new format keys - decode identity directly from key
@@ -166,7 +165,7 @@ class NewAPIKeyManager(_APIKeyAdminCompatMixin):
                                 )
                         else:
                             # Plaintext key
-                            if hmac.compare_digest(api_key, stored_key_or_hash):
+                            if hmac.compare_digest(api_key.encode("utf-8"), stored_key_or_hash.encode("utf-8")):
                                 return ResolvedIdentity(
                                     role=Role(user_info.get("role", "user")),
                                     account_id=account_id,

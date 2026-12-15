@@ -94,7 +94,7 @@ def verify_local_trust_broker(request: Request) -> bool:
                 expected = None
     if not expected:
         return False
-    return hmac.compare_digest(presented, expected)
+    return hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
 
 
 def _configured_root_api_key(request: Request) -> Optional[str]:
@@ -188,7 +188,7 @@ class TrustedAuthPlugin(AuthPlugin):
 
         is_root = False
         if configured_root_api_key and api_key:
-            is_root = hmac.compare_digest(api_key, configured_root_api_key)
+            is_root = hmac.compare_digest(api_key.encode("utf-8"), configured_root_api_key.encode("utf-8"))
 
         if not is_root and api_key and api_key_manager:
             try:
